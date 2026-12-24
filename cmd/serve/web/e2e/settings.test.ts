@@ -223,6 +223,28 @@ test('search shows only what matches, and keeps what was typed in a form', async
 	await expect(page.getByLabel('New password', { exact: true })).toHaveValue('typed before');
 });
 
+test('a section in the address stays in view when a long list of devices arrives', async ({
+	page
+}) => {
+	await page.route('**/api/v1/sessions', async (route) => {
+		if (route.request().method() !== 'GET') return route.continue();
+		const response = await route.fetch();
+		const [device] = await response.json();
+		await route.fulfill({
+			response,
+			json: Array.from({ length: 20 }, (_, index) => ({
+				...device,
+				id: `${index}`,
+				is_current: !index
+			}))
+		});
+	});
+	await openSignedIn(page, '/settings/#api-key');
+
+	await expect(page.locator('#devices li')).toHaveCount(20);
+	await expect(page.getByRole('region', { name: 'API key' })).toBeInViewport();
+});
+
 test('the bar goes to a section and follows the page', async ({ page }) => {
 	await openSignedIn(page, '/settings/#devices');
 	const bar = page.getByRole('navigation', { name: 'On this page' });

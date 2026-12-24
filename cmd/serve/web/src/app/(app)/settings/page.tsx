@@ -1,7 +1,7 @@
 'use client';
 
 import { ArrowsClockwiseIcon } from '@phosphor-icons/react/ssr';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { EdgeMark, PageHeader } from '@/components/layout/page-header';
 import { Section } from '@/components/layout/section';
 import { About } from '@/components/settings/about';
@@ -19,7 +19,7 @@ import { EmptyState } from '@/components/states/empty-state';
 import { PageLoader } from '@/components/states/loaders';
 import { Button } from '@/components/ui/button';
 import { CHOICES, type ChoiceName } from '@/lib/preferences';
-import { useProfile, type Profile } from '@/lib/queries';
+import { useDevices, useProfile, type Profile } from '@/lib/queries';
 import { useTexts } from '@/lib/texts';
 
 export default function SettingsPage() {
@@ -60,10 +60,16 @@ function Settings({ profile }: { profile: Profile }) {
 	const [typed, setTyped] = useState('');
 	const query = typed.trim();
 
+	const { isPending } = useDevices();
+	const landedAt = useRef<number>(null);
+
+	// The sections weren't there yet when the browser looked for the one in the address. Once more
+	// when the devices are there, since a long list moves what follows, unless someone scrolled.
 	useEffect(() => {
-		// The sections weren't there yet when the browser looked for the one in the address.
+		if (landedAt.current !== null && landedAt.current !== window.scrollY) return;
 		document.getElementById(window.location.hash.slice(1))?.scrollIntoView();
-	}, []);
+		landedAt.current = window.scrollY;
+	}, [isPending]);
 
 	const sections = (
 		[
