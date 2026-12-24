@@ -14,7 +14,7 @@
 
 **Where this applies.** checkship shares this system with Watchtower, its sibling. The dashboard moves to it page by page, from `cmd/serve/front` (Svelte) to `cmd/serve/web` (Next.js). File paths below are inside `cmd/serve/web`.
 
-- Moved so far: sign-in, the application shell, Settings, page not found, crash page, logo.
+- Moved so far: sign-in, the application shell, Settings, targets, registries, jobs, applications, page not found, crash page, logo. The overview and Backups are left.
 - Pages still in `front` keep the previous design: `git show 8304691:DESIGN.md`.
 - Sections 8 to 10 and the pages in section 22 still describe Watchtower's own pages. Use them as patterns. Each one is replaced when the checkship page like it moves.
 
@@ -1535,6 +1535,28 @@ Use a chronological list.
 Group events by date when useful.
 
 Avoid cards for individual events.
+
+## Applications
+
+**The list.** A table with one row for each application: its logo or first letter, the name with its address, then the latest deployment of production and of staging, its target, and its last 12 deployments. `/` searches, and a target narrows it. The other actions are in one menu at the end of the row. "New application" is a menu: your own, or from a template.
+
+**One application.** A header with the name, the state of each environment, Visit and the Deploy menu, then tabs: Overview, Deployments, Compose file, Logs, Backups, Settings. A question about deploying again opens under the tabs, on the page where it was asked. An application that was never deployed shows one empty state (section 7.4), and one that is being deleted shows only that.
+
+**Deployments.** The list stays beside the open one (section 13.4), grouped by day, filtered by environment. One deployment shows its state, how long it waited and ran, its steps and its log.
+
+- What went wrong comes before the log: the reason in one sentence, what to check, and the error itself.
+- The log follows its end while it grows, and stops as soon as somebody scrolls up. Long downloads are one line each.
+- Redeploy, Promote and Cancel say what will happen before they do it. "Not now" and "Keep it" have the focus.
+
+**Logs.** The page is the log: filters in one row above it, the containers in a strip, then the lines, as high as the window. New lines wait while it is paused, and their number is shown. Text of a program is never translated, colored by guess, or cut without saying so.
+
+**Settings of an application.** `SettingRow`s (section 13.4). Variables and domains have pages of their own for each environment, with a bar at the bottom that saves. Nothing typed is lost without a question. Every domain shows its state, and what to do about it in one sentence.
+
+**Backups.** What is on disk, then the backups. Making, uploading and restoring one are pages. A restore shows its steps before it starts, and backs up what is there first unless that is switched off.
+
+**Templates.** A list with a search and kinds, then one page with only the fields the project needs. Passwords are made for you. What was chosen is found again on the Overview, under "Sign-in and connection".
+
+**Timelines.** `Path` has one axis: the line runs through the middle of every icon, in a row and in a column, and the text is centred under it. The way to a step is solid once it was reached, dashed until then, and red with the failed icon where it stopped.
 
 ## Settings
 

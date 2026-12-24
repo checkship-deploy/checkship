@@ -1,9 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
 
 /**
- * Application pages, drawers, drop zones and highlighted code (DESIGN.md §13.6) against the real Go
- * API. Creates its own target and application, so it runs on its own. Screenshots go to each
- * test's output folder (test-results/) for review.
+ * The pages that are still in Svelte, against the real Go API. Creates its own target and
+ * application, so it runs on its own. Screenshots go to each test's output folder (test-results/)
+ * for review.
  */
 
 const ADMIN = { email: 'admin@example.com', password: 'admin' };
@@ -69,232 +69,6 @@ function watchErrors(page: Page) {
 
 test.describe('desktop', () => {
 	test.use({ viewport: { width: 1440, height: 900 } });
-
-	test('new deployment drawer: compose drop zone, highlighted editor, then the preview', async ({
-		page
-	}) => {
-		const errors = watchErrors(page);
-		await signIn(page);
-		const { app } = await fixtures(page);
-
-		await page.goto(`/apps/${app}/`);
-		await expect(page.getByRole('heading', { level: 1, name: 'pages-app' })).toBeVisible();
-		// Tabs, the staging → production cards, and nothing deployed yet.
-		await expect(page.locator('main').getByRole('link', { name: 'Overview' })).toHaveAttribute(
-			'aria-current',
-			'page'
-		);
-		await expect(page.getByRole('heading', { level: 3, name: 'Staging' })).toBeVisible();
-		await expect(page.getByRole('heading', { level: 3, name: 'Production' })).toBeVisible();
-		await expect(page.getByText('Deploy to staging first, then promote it here')).toBeVisible();
-		// Side by side: production right of staging, on the same line and the same size.
-		const stagingCard = (await page
-			.locator('section[aria-labelledby="card-staging"]')
-			.boundingBox())!;
-		const productionCard = (await page
-			.locator('section[aria-labelledby="card-production"]')
-			.boundingBox())!;
-		expect(productionCard.x).toBeGreaterThan(stagingCard.x + stagingCard.width);
-		expect(Math.round(productionCard.y)).toBe(Math.round(stagingCard.y));
-		expect(Math.round(productionCard.width)).toBe(Math.round(stagingCard.width));
-		expect(Math.round(productionCard.height)).toBe(Math.round(stagingCard.height));
-		await shot(page, 'overview-empty');
-
-		// No Git on this application: one-click Deploy opens the drawer instead.
-		await page.getByRole('button', { name: 'Deploy', exact: true }).click();
-
-		// A floating drawer on the right, 560px, the page still behind it.
-		const drawer = page.getByRole('dialog', { name: 'New deployment' });
-		await expect(drawer).toBeVisible();
-		await expect.poll(async () => Math.round((await drawer.boundingBox())!.width)).toBe(560);
-		await expect
-			.poll(async () => {
-				const box = (await drawer.boundingBox())!;
-				return Math.round(box.x + box.width);
-			})
-			.toBe(1440 - 8);
-		await expect(drawer).toHaveCSS('border-radius', '10px');
-
-		// No Git on this application: compose file is the default source.
-		await expect(drawer.getByRole('radio', { name: 'Compose file' })).toHaveAttribute(
-			'aria-checked',
-			'true'
-		);
-		await expect(drawer.getByRole('radio', { name: 'Git' })).toHaveCount(0);
-
-		// Dropping (here: choosing) a compose.yml fills the editor.
-		await drawer.locator('input[type="file"]').setInputFiles({
-			name: 'compose.yml',
-			mimeType: 'text/yaml',
-			buffer: Buffer.from(COMPOSE)
-		});
-		await expect(drawer.getByText('compose.yml', { exact: true })).toBeVisible();
-		await expect(drawer.getByLabel('Compose file')).toHaveValue(COMPOSE);
-
-		// Highlighted with palette tokens: keys in accent.
-		const key = drawer.locator('pre span', { hasText: /^services$/ }).first();
-		await expect(key).toHaveAttribute('style', /--shiki-token-keyword/);
-		await expect(key).toHaveCSS('color', 'rgb(127, 149, 255)');
-
-		// The cURL command is highlighted too.
-		await drawer.getByRole('button', { name: 'Deploy this from CI with cURL' }).click();
-		await expect(drawer.locator('pre').filter({ hasText: 'curl -i -X POST' })).toBeVisible();
-		await shot(page, 'deploy-drawer-compose');
-
-		await drawer.getByRole('button', { name: 'Deploy', exact: true }).click();
-		const preview = page.getByRole('dialog', { name: 'Deployment #1' });
-		await expect(preview).toBeVisible();
-		await expect.poll(async () => Math.round((await preview.boundingBox())!.width)).toBe(680);
-		await expect(preview.getByRole('link', { name: 'Open full page' })).toBeVisible();
-		await shot(page, 'deployment-preview');
-
-		await page.keyboard.press('Escape');
-		await expect(preview).toHaveCount(0);
-		expect(errors).toEqual([]);
-	});
-
-	test('archive source: a wrong file is refused in its row', async ({ page }) => {
-		await signIn(page);
-		const { app } = await fixtures(page);
-		await page.goto(`/apps/${app}/deployments/new/`);
-		await expect(page.getByRole('heading', { level: 1, name: 'New deployment' })).toBeVisible();
-
-		await page.getByRole('radio', { name: 'Archive' }).click();
-		const zone = page.getByRole('button', { name: /Add a \.tar\.gz archive/ });
-		await expect(zone).toBeVisible();
-		await page.locator('input[type="file"]').setInputFiles({
-			name: 'notes.pdf',
-			mimeType: 'application/pdf',
-			buffer: Buffer.from('%PDF')
-		});
-		await expect(
-			page.getByRole('alert').filter({ hasText: 'isn’t a .tar.gz archive' })
-		).toBeVisible();
-		await shot(page, 'deploy-archive-invalid');
-
-		await page.getByRole('button', { name: 'Remove the file' }).click();
-		await page.locator('input[type="file"]').setInputFiles({
-			name: 'app.tar.gz',
-			mimeType: 'application/gzip',
-			buffer: Buffer.from([0x1f, 0x8b])
-		});
-		await expect(page.getByText('app.tar.gz')).toBeVisible();
-	});
-
-	test('settings: two columns, variables saved from their drawer, delete asks for the name', async ({
-		page
-	}) => {
-		await signIn(page);
-		const { app } = await fixtures(page);
-		await page.goto(`/apps/${app}/edit/`);
-		// The application header is the same on every tab: the app's name, with Settings current.
-		const tabs = page.getByRole('navigation', { name: 'Application' });
-		await expect(tabs.getByRole('link', { name: 'Settings' })).toHaveAttribute(
-			'aria-current',
-			'page'
-		);
-		const tabsTop = (await tabs.boundingBox())!.y;
-		await page.goto(`/apps/${app}/`);
-		expect((await tabs.boundingBox())!.y).toBe(tabsTop);
-		// The overview: this application's figures (the summary filtered by app) and each
-		// environment's last deploys as a strip.
-		await expect(
-			page.getByRole('region', { name: 'This application, last 30 days' })
-		).toBeVisible();
-		await page.goto(`/apps/${app}/edit/`);
-
-		// Section title on the left, fields on the right.
-		const general = page.getByRole('heading', { level: 2, name: 'General' });
-		const name = page.getByLabel('Name', { exact: true });
-		expect((await name.boundingBox())!.x).toBeGreaterThan((await general.boundingBox())!.x + 260);
-
-		await page.getByRole('button', { name: 'Variables' }).first().click();
-		const drawer = page.getByRole('dialog', { name: 'Production variables' });
-		await expect(drawer).toBeVisible();
-		await drawer.getByRole('button', { name: 'Add service' }).click();
-		await drawer.getByRole('textbox', { name: 'Service', exact: true }).fill('app');
-		await drawer.getByRole('textbox', { name: 'Variables', exact: true }).fill('LOG_LEVEL=debug');
-		await expect(drawer.locator('pre span', { hasText: 'LOG_LEVEL' }).first()).toBeVisible();
-		await shot(page, 'variables-drawer');
-		await drawer.getByRole('button', { name: 'Save variables' }).click();
-		await expect(drawer).toHaveCount(0);
-		await expect(page.getByText('1 service · 1 variable')).toBeVisible();
-
-		const saved = await (await page.request.get(`/api/v1/apps/${app}`)).json();
-		expect(saved.production.vars).toEqual({ app: { LOG_LEVEL: 'debug' } });
-		await shot(page, 'settings');
-
-		// An "On this page" index on wide screens; Delete lives in its own Danger zone section.
-		await expect(page.getByRole('navigation', { name: 'On this page' })).toBeVisible();
-		await expect(page.getByRole('heading', { level: 2, name: 'Danger zone' })).toBeVisible();
-
-		await page.getByRole('button', { name: 'Delete application' }).click();
-		const dialog = page.getByRole('alertdialog');
-		const confirm = dialog.getByRole('button', { name: 'Delete application' });
-		await expect(confirm).toBeDisabled();
-		await dialog.getByLabel('Type pages-app to confirm').fill('pages-app');
-		await expect(confirm).toBeEnabled();
-		await dialog.getByRole('button', { name: 'Cancel' }).click();
-	});
-
-	test('deployments tab: server-side filters and a menu on each row', async ({ page }) => {
-		await signIn(page);
-		const { app } = await fixtures(page);
-		// The first test queued #1 on production; make sure there is one either way.
-		const existing = await (await page.request.get(`/api/v1/apps/${app}/deployments`)).json();
-		if (existing.total === 0) {
-			await page.request.post(`/api/v1/apps/${app}/deployments`, {
-				data: { environment: 'production', raw: COMPOSE }
-			});
-		}
-
-		// The API filters: by number, and by a status no deployment has.
-		const byNumber = await (
-			await page.request.get(`/api/v1/apps/${app}/deployments?search=%231`)
-		).json();
-		expect(byNumber.data.map((d: { deployment_number: number }) => d.deployment_number)).toEqual([
-			1
-		]);
-		const none = await (
-			await page.request.get(`/api/v1/apps/${app}/deployments?status=3&search=nope`)
-		).json();
-		expect(none.total).toBe(0);
-
-		await page.goto(`/apps/${app}/deployments/`);
-		await expect(page.getByRole('link', { name: /Deployments/ })).toHaveAttribute(
-			'aria-current',
-			'page'
-		);
-		// A list grouped by day (DESIGN.md §5 Lists and tables), not a table.
-		await expect(page.getByRole('main').getByRole('table')).toHaveCount(0);
-		await expect(page.getByRole('heading', { level: 3, name: /^Today/ })).toBeVisible();
-		const row = page
-			.getByRole('main')
-			.getByRole('listitem')
-			.filter({ has: page.getByRole('button', { name: /^Deployment 1,/ }) });
-		await expect(row).toBeVisible();
-
-		await row.getByRole('button', { name: 'Actions for deployment #1' }).click();
-		await expect(page.getByRole('menuitem', { name: 'View logs' })).toBeVisible();
-		await expect(page.getByRole('menuitem', { name: 'Copy link' })).toBeVisible();
-		// Every menu item has its icon.
-		for (const item of await page.getByRole('menuitem').all()) {
-			await expect(item.locator('svg')).toHaveCount(1);
-		}
-		await shot(page, 'deployments-menu');
-		await page.keyboard.press('Escape');
-
-		await page.getByRole('searchbox', { name: 'Search' }).fill('no-such-branch');
-		await expect(page.getByRole('heading', { name: 'No deployment matches' })).toBeVisible();
-		// The empty state is a drawing on the page (DESIGN.md §11.5), decorative and with no box.
-		const empty = page.getByRole('heading', { name: 'No deployment matches' }).locator('..');
-		await expect(empty.locator('svg[aria-hidden="true"]').first()).toBeVisible();
-		await expect(empty).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
-		await expect(page.getByRole('button', { name: 'Clear filters' })).toBeVisible();
-		await page.getByRole('searchbox', { name: 'Search' }).fill('');
-		await expect(row).toBeVisible();
-		await shot(page, 'deployments-tab');
-	});
 
 	test('overview: bento tiles, filters, live activity and paging', async ({ page, request }) => {
 		const errors = watchErrors(page);
@@ -399,44 +173,16 @@ test.describe('desktop', () => {
 		expect(errors).toEqual([]);
 	});
 
-	test('every page renders without errors; unknown ids show not found', async ({ page }) => {
+	test('every page renders without errors', async ({ page }) => {
 		const errors = watchErrors(page);
 		await signIn(page);
-		const { app } = await fixtures(page);
+		await fixtures(page);
 
-		for (const path of [
-			'/',
-			'/apps/',
-			'/apps/new/',
-			`/apps/${app}/`,
-			`/apps/${app}/edit/`,
-			`/apps/${app}/deployments/new/`,
-			`/apps/${app}/deployments/`
-		]) {
+		for (const path of ['/', '/backups/', '/backups/storage/']) {
 			await page.goto(path);
 			await expect(page.locator('main h1')).toBeVisible();
 			await expect(page.getByText('not found', { exact: false })).toHaveCount(0);
 		}
-
-		await page.goto('/apps/does-not-exist/');
-		await expect(page.getByRole('heading', { name: 'Application not found' })).toBeVisible();
-		await expect(page.getByRole('link', { name: 'Back to applications' })).toBeVisible();
-		await shot(page, 'not-found');
 		expect(errors).toEqual([]);
 	});
-});
-
-test('phone 390: the drawer fills the screen, 44px controls', async ({ page }) => {
-	await page.setViewportSize({ width: 390, height: 844 });
-	await signIn(page);
-	const { app } = await fixtures(page);
-	await page.goto(`/apps/${app}/`);
-	await page.getByRole('button', { name: 'Deploy', exact: true }).click();
-	const drawer = page.getByRole('dialog', { name: 'New deployment' });
-	await expect.poll(async () => Math.round((await drawer.boundingBox())!.width)).toBe(390);
-	const radio = drawer.getByRole('radio', { name: 'Compose file' });
-	expect(Math.round((await radio.boundingBox())!.height)).toBe(36);
-	const deploy = drawer.getByRole('button', { name: 'Deploy', exact: true });
-	expect(Math.round((await deploy.boundingBox())!.height)).toBe(44);
-	await shot(page, 'phone-drawer');
 });

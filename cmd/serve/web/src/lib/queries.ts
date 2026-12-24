@@ -1,4 +1,5 @@
 import { useInfiniteQuery, useQueries, useQuery } from '@tanstack/react-query';
+import { useSyncExternalStore } from 'react';
 import { api } from './api';
 
 export type Profile = { id: string; email: string; api_key: string; registered_at: string };
@@ -19,41 +20,81 @@ export type Device = {
 export type Environment = 'production' | 'staging';
 export const ENVIRONMENTS: Environment[] = ['production', 'staging'];
 
-type State = { status: number; error_code?: string; started_at?: string; finished_at?: string };
+type State = {
+	status: number;
+	error_code?: string | null;
+	started_at?: string | null;
+	finished_at?: string | null;
+};
+
+/** What a deployment was made from. The data of an archive is its name, of raw its compose file. */
+export type Source =
+	| { discriminator: 'git'; data: { branch: string; hash: string } }
+	| { discriminator: 'archive' | 'raw'; data: string };
+
+type Person = { id: string; email: string };
+/** Without a name, the target was deleted since. */
+export type DeployedTo = {
+	id: string;
+	name?: string | null;
+	url?: string | null;
+	status?: number | null;
+};
 
 export type Deployment = {
+	app_id: string;
 	deployment_number: number;
 	environment: Environment;
+	target: DeployedTo;
+	source: Source;
 	state: State;
 	requested_at: string;
+	requested_by: Person;
 };
+
+export type AppTarget = { id: string; name: string; url?: string | null };
+
+/** The latest one of each environment. The server sends null for what is not there. */
+export type Latest<T> = Partial<Record<Environment, T | null>>;
 
 export type App = {
 	id: string;
 	name: string;
-	latest_deployments: Partial<Record<Environment, Deployment>>;
-	production_target: { id: string };
-	staging_target: { id: string };
+	/** It is being deleted. */
+	cleanup_requested_at?: string | null;
+	created_at: string;
+	created_by: Person;
+	latest_deployments: Latest<Deployment>;
+	production_target: AppTarget;
+	staging_target: AppTarget;
 };
 
 export type Target = {
 	id: string;
 	name: string;
 	/** Without one, the person routes the traffic. */
-	url?: string;
+	url?: string | null;
 	provider: {
 		kind: 'docker';
 		/** Without a host, it is the machine checkship runs on. The key is never sent back. */
-		data: { host?: string; user?: string; port?: number; private_key?: string };
+		data: {
+			host?: string | null;
+			user?: string | null;
+			port?: number | null;
+			private_key?: string | null;
+		};
 	};
 	/** 0 is set up now, 1 failed, 2 ready. */
-	state: { status: number; error_code?: string; last_ready_version?: string };
-	cleanup_requested_at?: string;
+	state: { status: number; error_code?: string | null; last_ready_version?: string | null };
+	cleanup_requested_at?: string | null;
 };
 
 export type Cloudflare = {
 	connected: boolean;
 	account_name?: string;
+	/** In every address of its dashboard, so not a secret. */
+	account_id?: string;
+	mode?: 'tunnel' | 'dns';
 	tunnel_allowed: boolean;
 	zones: string[];
 	tunnel?: { name: string; status: string; connections: number };
@@ -64,7 +105,7 @@ export type Registry = {
 	id: string;
 	name: string;
 	url: string;
-	credentials?: { username: string };
+	credentials?: { username: string } | null;
 };
 
 export type Job = {
@@ -84,20 +125,27 @@ export type Job = {
 
 /** Deployments of one day, or of the whole period. `other` ones were cancelled, or still run. */
 type Count = { succeeded: number; failed: number; other: number };
-export type Day = Count & { date: string };
-export type Summary = {
-	current: Count & {
-		deployments: number;
-		/** 0 to 1, of the finished ones. */
-		success_rate: number | null;
-		/** Seconds. */
-		median_duration: number | null;
-	};
-	series: Day[];
+export type Day = Count & {
+	date: string;
+	/** Seconds. */
+	median_duration: number | null;
+	max_duration: number | null;
 };
+export type Period = Count & {
+	deployments: number;
+	/** 0 to 1, of the finished ones. */
+	success_rate: number | null;
+	/** Seconds. */
+	median_duration: number | null;
+	max_duration: number | null;
+	/** From a failure to the next success. */
+	median_recovery: number | null;
+	recoveries: number;
+};
+export type Summary = { current: Period; previous: Period; series: Day[] };
 
 const SIDEBAR_REFRESH = 10_000;
-const REFRESH = 5_000;
+export const REFRESH = 5_000;
 
 export const useProfile = () =>
 	useQuery({ queryKey: ['profile'], queryFn: () => api<Profile>('GET', '/profile') });
@@ -120,12 +168,12 @@ export const useApps = () =>
 	});
 
 /** The last ones of an application, newest first. */
-export const useLastDeployments = (app: string, environment?: Environment) =>
+export const useLastDeployments = (app: string, environment?: Environment, count = 10) =>
 	useQuery({
-		queryKey: ['apps', app, 'deployments', environment],
+		queryKey: ['apps', app, 'deployments', 'last', environment, count],
 		queryFn: async () => {
 			const only = environment ? `&environment=${environment}` : '';
-			const path = `/apps/${app}/deployments?page=1&per_page=10${only}`;
+			const path = `/apps/${app}/deployments?page=1&per_page=${count}${only}`;
 			return (await api<{ data: Deployment[] }>('GET', path)).data;
 		},
 		refetchInterval: SIDEBAR_REFRESH
@@ -154,19 +202,35 @@ export const useCloudflare = (target: string, enabled: boolean) =>
 		enabled
 	});
 
+/** Where backups are kept: only on their target, in a storage checkship runs, or in one of yours. */
+export type BackupStorage = {
+	mode: 'local' | 'builtin' | 'external';
+	target_id?: string;
+	/** Of a storage of yours. */
+	bucket?: string;
+	status: 'ready' | 'configuring' | 'failed';
+	error_code?: string;
+};
+
+export const useBackupStorage = () =>
+	useQuery({
+		queryKey: ['backup-storage'],
+		queryFn: () => api<BackupStorage>('GET', '/backup-storage')
+	});
+
 /** The target that keeps the backups, when checkship runs their storage itself. */
 export const useStorageTarget = () =>
 	useQuery({
 		queryKey: ['backup-storage'],
-		queryFn: () => api<{ mode: string; target_id?: string }>('GET', '/backup-storage'),
+		queryFn: () => api<BackupStorage>('GET', '/backup-storage'),
 		select: ({ mode, target_id }) => (mode === 'builtin' ? target_id : undefined)
 	});
 
 /** The deployments of the last 30 days, in the days of this time zone. */
-const summary = (target?: string) => ({
-	queryKey: ['summary', target],
+const summary = (id?: string, of: 'target' | 'app' = 'target') => ({
+	queryKey: ['summary', of, id],
 	queryFn: () => {
-		const only = target ? `&target=${target}` : '';
+		const only = id ? `&${of}=${id}` : '';
 		const offset = -new Date().getTimezoneOffset();
 		return api<Summary>('GET', `/dashboard/summary?range=30&tz=${offset}${only}`);
 	},
@@ -174,7 +238,9 @@ const summary = (target?: string) => ({
 });
 
 export const useSummary = (target?: string) => useQuery(summary(target));
-export const useSummaries = (ids: string[]) => useQueries({ queries: ids.map(summary) });
+export const useAppSummary = (app: string) => useQuery(summary(app, 'app'));
+export const useSummaries = (ids: string[]) =>
+	useQueries({ queries: ids.map((id) => summary(id)) });
 
 export const useRegistries = () =>
 	useQuery({
@@ -237,13 +303,51 @@ export function deploymentOutcome(state?: State): DeploymentOutcome {
 	return (['waiting', 'running', 'failed', 'succeeded'] as const)[state?.status ?? 0] ?? 'waiting';
 }
 
-/** The applications opened last, which the pages in ../front remember. */
-export function recentApps(apps: App[], most = 3): App[] {
+const RECENT = 'checkship:recent-apps';
+
+const recentListeners = new Set<() => void>();
+
+function onRecentChange(listener: () => void) {
+	recentListeners.add(listener);
+	// Another tab opened one.
+	window.addEventListener('storage', listener);
+	return () => {
+		recentListeners.delete(listener);
+		window.removeEventListener('storage', listener);
+	};
+}
+
+function savedRecent() {
 	try {
-		const ids: unknown = JSON.parse(localStorage.getItem('checkship:recent-apps') ?? '[]');
-		if (!Array.isArray(ids)) return [];
-		return ids.flatMap((id) => apps.find((app) => app.id === id) ?? []).slice(0, most);
+		return localStorage.getItem(RECENT) ?? '[]';
+	} catch {
+		return '[]';
+	}
+}
+
+function toIds(saved: string): unknown[] {
+	try {
+		const ids: unknown = JSON.parse(saved);
+		return Array.isArray(ids) ? ids : [];
 	} catch {
 		return [];
+	}
+}
+
+/** The applications opened last, which the pages in ../front read too. */
+export function useRecentApps(apps: App[], most = 3): App[] {
+	const saved = useSyncExternalStore(onRecentChange, savedRecent, () => '[]');
+	return toIds(saved)
+		.flatMap((id) => apps.find((app) => app.id === id) ?? [])
+		.slice(0, most);
+}
+
+export function rememberApp(id: string) {
+	try {
+		const ids = [id, ...toIds(savedRecent()).filter((other) => other !== id)].slice(0, 5);
+		localStorage.setItem(RECENT, JSON.stringify(ids));
+		for (const listener of recentListeners) listener();
+	} catch {
+		// Without storage the sidebar only shows no recent ones.
 	}
 }

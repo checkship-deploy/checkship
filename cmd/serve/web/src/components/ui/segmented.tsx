@@ -1,4 +1,5 @@
 type SegmentedProps<Value extends string> = {
+	/** One for each group on the page. */
 	name: string;
 	label: string;
 	options: readonly { value: Value; label: string; lang?: string }[];

@@ -19,15 +19,15 @@ import { Tooltip } from '@/components/ui/tooltip';
 import { cn } from '@/lib/cn';
 import {
 	deploymentOutcome,
-	recentApps,
 	useApps,
 	useFailingTargets,
-	useQueuedJobs
+	useQueuedJobs,
+	useRecentApps
 } from '@/lib/queries';
 import { useTexts } from '@/lib/texts';
 
 /** The other pages are still in ../front, so they need a full page load. */
-const MOVED = ['/targets/', '/registries/', '/jobs/', '/settings/'];
+const MOVED = ['/apps/', '/targets/', '/registries/', '/jobs/', '/settings/'];
 
 export const NAV_ITEM =
 	'relative flex h-11 shrink-0 items-center gap-3 rounded-md px-3 text-muted transition-colors hover:bg-subtle hover:text-foreground';
@@ -45,7 +45,7 @@ export function Navigation({ id, isCollapsed = false, className }: NavigationPro
 	const { data: failingTargets = 0 } = useFailingTargets();
 	const { data: queuedJobs = 0 } = useQueuedJobs();
 	const { data: apps = [] } = useApps();
-	const recent = recentApps(apps);
+	const recent = useRecentApps(apps);
 
 	const links: [string, Icon, string, ReactNode?][] = [
 		['/', SquaresFourIcon, text.overview],
@@ -116,7 +116,7 @@ export function Navigation({ id, isCollapsed = false, className }: NavigationPro
 					{recent.map((app) => {
 						const outcome = deploymentOutcome(app.latest_deployments.production?.state);
 						return (
-							<a
+							<Link
 								key={app.id}
 								href={`/apps/${app.id}/`}
 								className={cn(NAV_ITEM, 'h-9 pointer-coarse:h-11')}
@@ -124,7 +124,7 @@ export function Navigation({ id, isCollapsed = false, className }: NavigationPro
 								<StatusIcon outcome={outcome} />
 								<span className="truncate">{app.name}</span>
 								<span className="sr-only">{text.outcomes[outcome]}</span>
-							</a>
+							</Link>
 						);
 					})}
 				</div>

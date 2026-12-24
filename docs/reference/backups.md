@@ -34,11 +34,11 @@ Named volumes are also the only data **checkship** keeps when you redeploy, so m
 
 ## Taking a backup {#taking}
 
-From the **Backups** tab of an application, **Back up now** opens a drawer:
+From the **Backups** tab of an application, **Back up now** opens a page:
 
 - **Environment**: production or staging.
 - **Volumes**: every named volume is ticked, each saying when it was last in a good backup and its size then. Untick the ones you don't need.
-- **Stop containers while copying**: on by default. The containers of the environment stop until the copy ends, then start again, so a database is copied in a consistent state. The environment is unavailable meanwhile. Turned off, containers keep running and a file that changes during the copy may be saved half-written, which can corrupt a database.
+- **Stop the containers while copying**: on by default. The containers of the environment stop until the copy ends, then start again, so a database is copied in a consistent state. The environment is unavailable meanwhile. Turned off, containers keep running and a file that changes during the copy may be saved half-written, which can corrupt a database.
 
 The backup shows in the list as **Running**, then **Succeeded** with its size and where it is stored. Its details show its steps: requested, copied (how long it took and its size), then stored on the storage or kept only on its target, with what it holds per volume and every restore made from it.
 
@@ -271,13 +271,13 @@ Once the storage is back, **Upload again** in the backup's menu copies it there 
 
 ## Restoring {#restoring}
 
-**Restore…** in a backup's menu, or in its details, opens a drawer:
+**Restore** in a backup's details, in the **Backups** tab of its application, opens a page. On the global Backups page it opens a drawer with the same choices:
 
-- **Into application** and **Environment**: where the volumes go. It defaults to where the backup came from, but any application that is not being deleted works. Volumes are matched by their **name in the compose file**, so a production backup restores into staging, or into a new application declaring the same volume names.
+- **Into** (application and environment): where the volumes go. It defaults to where the backup came from, but any application that is not being deleted works. Volumes are matched by their **name in the compose file**, so a production backup restores into staging, or into a new application declaring the same volume names.
 - **Volumes**: the volumes of the archive, each saying whether it replaces an existing volume or will be created by the restore.
 - **Back up the current data first**: on by default. The volumes about to be replaced are backed up first (trigger **Before restore**), so the restore can be undone with that backup.
 
-Before you confirm, the drawer lists **What will happen**, in the order below, following the volumes you tick; with **Back up the current data first** off, it warns that there is no way back. A dialog then names the volumes it replaces. When you confirm, a background job (`deployment.command.restore_volumes`):
+Before you confirm, **What will happen** lists the steps, in the order below, following the volumes you tick; with **Back up the current data first** off, it warns that there is no way back. A last question names the volumes it replaces. When you confirm, a background job (`deployment.command.restore_volumes`):
 
 1. waits for any deployment of the destination environment to finish;
 2. reads the whole archive and compares its SHA-256 with the one recorded when the backup was made: a damaged archive is refused (`checksum_mismatch`) before anything changes;
@@ -328,7 +328,7 @@ Volumes appear one after the other, in the order of the manifest. Owners, modes,
 
 ### Before deleting an application {#before-delete}
 
-The deletion dialog has **Back up volumes first**, on by default. Each environment's volumes are backed up before they are removed (trigger **Before delete**). If a backup fails, the cleanup job fails and is [retried](/reference/jobs), and **nothing is deleted** until it succeeds, or until you [cancel the cleanup](/reference/jobs#cancellation).
+Deleting asks with **Back up volumes first**, on by default. Each environment's volumes are backed up before they are removed (trigger **Before delete**). If a backup fails, the cleanup job fails and is [retried](/reference/jobs), and **nothing is deleted** until it succeeds, or until you [cancel the cleanup](/reference/jobs#cancellation).
 
 The backups stay under **Backups** after the application is gone, shown as `<name> (deleted)`, and can be restored into another application. From the API: `DELETE /api/v1/apps/:id?backup_volumes=false` skips them.
 

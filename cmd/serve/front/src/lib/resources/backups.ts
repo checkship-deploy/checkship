@@ -109,12 +109,6 @@ export type UpdateStorage = {
 	keep_local?: boolean;
 };
 
-export type RequestBackup = {
-	environment: Environment;
-	volumes: string[];
-	stop_containers: boolean;
-};
-
 export type RequestRestore = {
 	app_id?: string;
 	environment?: Environment;
@@ -125,29 +119,20 @@ export type RequestRestore = {
 const BACKUPS = '/api/v1/backups';
 const STORAGE = '/api/v1/backup-storage';
 
-/** A backup still being made or a restore still running: worth refreshing often. */
-export function isBusy(status: BackupStatus) {
-	return status === 'pending' || status === 'running';
-}
-
 export interface BackupsService {
 	queryAll(): QueryResult<Backup[]>;
-	queryByApp(appId: string): QueryResult<Backup[]>;
 	queryOne(id: string): QueryResult<BackupDetail>;
-	queryVolumes(appId: string, environment: Environment): QueryResult<AppVolumes>;
 	fetchVolumes(
 		appId: string,
 		environment: Environment,
 		options?: FetchOptions
 	): Promise<AppVolumes>;
-	request(appId: string, payload: RequestBackup): Promise<BackupDetail>;
 	upload(appId: string, archive: File, environment?: Environment): Promise<BackupDetail>;
 	restore(id: string, payload: RequestRestore): Promise<BackupDetail>;
 	retry(id: string): Promise<BackupDetail>;
 	store(id: string): Promise<void>;
 	delete(id: string): Promise<void>;
 	downloadUrl(id: string): string;
-	refresh(appId?: string): Promise<unknown>;
 	queryStorage(): QueryResult<BackupStorage>;
 	updateStorage(payload: UpdateStorage): Promise<BackupStorage>;
 	testStorage(external: ExternalStorage): Promise<void>;
@@ -168,21 +153,9 @@ export class RemoteBackupsService implements BackupsService {
 		return this._fetcher.query<Backup[]>(BACKUPS, { refreshInterval: this._pollingInterval });
 	}
 
-	queryByApp(appId: string) {
-		return this._fetcher.query<Backup[]>(`/api/v1/apps/${appId}/backups`, {
-			refreshInterval: this._pollingInterval
-		});
-	}
-
 	queryOne(id: string) {
 		return this._fetcher.query<BackupDetail>(`${BACKUPS}/${id}`, {
 			refreshInterval: this._pollingInterval
-		});
-	}
-
-	queryVolumes(appId: string, environment: Environment) {
-		return this._fetcher.query<AppVolumes>(`/api/v1/apps/${appId}/volumes`, {
-			params: { environment }
 		});
 	}
 
@@ -191,16 +164,6 @@ export class RemoteBackupsService implements BackupsService {
 			...options,
 			params: { environment }
 		});
-	}
-
-	request(appId: string, payload: RequestBackup) {
-		return this._fetcher.post<BackupDetail, RequestBackup>(
-			`/api/v1/apps/${appId}/backups`,
-			payload,
-			{
-				invalidate: this.invalidations(appId)
-			}
-		);
 	}
 
 	upload(appId: string, archive: File, environment?: Environment) {
@@ -235,13 +198,6 @@ export class RemoteBackupsService implements BackupsService {
 
 	downloadUrl(id: string) {
 		return `${BACKUPS}/${id}/download`;
-	}
-
-	refresh(appId?: string) {
-		return Promise.all([
-			this._fetcher.get(BACKUPS, { cache: 'no-store' }),
-			appId ? this._fetcher.get(`/api/v1/apps/${appId}/backups`, { cache: 'no-store' }) : null
-		]);
 	}
 
 	queryStorage() {

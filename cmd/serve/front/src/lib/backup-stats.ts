@@ -243,16 +243,3 @@ export function lastVolumeBackup(
 	}
 	return best;
 }
-
-/** "Last backed up 3 hours ago · 310 MB" or "Never backed up", with its freshness. */
-export function volumeLine(
-	backups: Backup[],
-	appId: string,
-	environment: Backup['environment'],
-	volume: string,
-	describe: (last: { at: string; size: number } | undefined) => string,
-	now = new Date()
-): { text: string; freshness: Freshness } {
-	const last = lastVolumeBackup(backups, appId, environment, volume);
-	return { text: describe(last), freshness: freshnessOf(last?.at, now) };
-}

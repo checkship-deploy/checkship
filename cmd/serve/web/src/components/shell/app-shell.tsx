@@ -42,9 +42,10 @@ export function AppShell({ crumb, children }: { crumb: ReactNode; children: Reac
 	);
 
 	return (
+		// Clipped: the marks on the last line would make the page a little longer than its sidebar.
 		<div
 			data-shell
-			className="min-h-svh transition-[grid-template-columns] duration-200 ease-out md:grid md:grid-cols-[var(--sidebar-width)_minmax(0,1fr)]"
+			className="min-h-svh overflow-y-clip transition-[grid-template-columns] duration-200 ease-out md:grid md:grid-cols-[var(--sidebar-width)_minmax(0,1fr)]"
 		>
 			<div className="sticky top-0 z-10 flex h-dvh flex-col border-r border-line bg-sidebar max-md:hidden">
 				<div className="relative flex h-14 shrink-0 items-center gap-2.5 border-b border-line px-4 text-md font-semibold">

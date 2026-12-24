@@ -21,11 +21,6 @@ export function isFailure(state: Pick<State, 'status' | 'error_code'>): boolean 
 	return state.status === DeploymentStatus.Failed && !isCancelled(state);
 }
 
-/** Pending or running: what Cancel applies to. */
-export function isCancellable(state: Pick<State, 'status'>): boolean {
-	return state.status === DeploymentStatus.Pending || state.status === DeploymentStatus.Running;
-}
-
 export function deploymentBadge(state: State): { state: BadgeState; label: string } {
 	if (isCancelled(state)) return { state: 'cancelled', label: l.translate('status.cancelled') };
 

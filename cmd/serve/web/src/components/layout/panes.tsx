@@ -1,6 +1,6 @@
 'use client';
 
-import { PlusIcon } from '@phosphor-icons/react/ssr';
+import { ArrowLeftIcon, PlusIcon } from '@phosphor-icons/react/ssr';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { createContext, useContext, useState, type KeyboardEvent, type ReactNode } from 'react';
@@ -12,10 +12,36 @@ import { Cross } from './cross';
 import { EdgeMark } from './page-header';
 
 type Note = { text: string; at: string };
-const NoteContext = createContext<(text: string, at?: string) => void>(() => {});
+const NoteContext = createContext<((text: string, at?: string) => void) | null>(null);
 
 /** Says what was done, above the page it was done on or, with `at`, the page that opens next. */
-export const useNote = () => useContext(NoteContext);
+export const useNote = () => useContext(NoteContext) ?? (() => {});
+
+/** The place of those notes. Inside another one it leaves them to that one. */
+export function Noted({ children }: { children: ReactNode }) {
+	const path = usePathname();
+	const isInside = useContext(NoteContext) !== null;
+	const [note, setNote] = useState<Note | null>(null);
+	const [lastPath, setLastPath] = useState(path);
+	if (path !== lastPath) {
+		setLastPath(path);
+		if (note?.at !== path) setNote(null);
+	}
+	if (isInside) return children;
+	return (
+		<>
+			{note && (
+				<div className="sticky top-0 z-30 border-b border-line bg-background px-(--gutter) py-3.5">
+					<Saved>{note.text}</Saved>
+					<EdgeMark />
+				</div>
+			)}
+			<NoteContext value={(text, at = path) => setNote(text ? { text, at } : null)}>
+				{children}
+			</NoteContext>
+		</>
+	);
+}
 
 type PanesProps = {
 	title: string;
@@ -26,19 +52,13 @@ type PanesProps = {
 	list: ReactNode;
 	/** Someone chose something in the list: where there is no room for both, the list goes. */
 	isDeep: boolean;
+	/** A link to the list, where it isn't beside what was chosen. */
+	back?: { href: string; label: string };
 	children: ReactNode;
 };
 
 /** A list, and beside it what was chosen in it. Phones show one or the other. */
-export function Panes({ title, action, search, list, isDeep, children }: PanesProps) {
-	const path = usePathname();
-	const [note, setNote] = useState<Note | null>(null);
-	const [lastPath, setLastPath] = useState(path);
-	if (path !== lastPath) {
-		setLastPath(path);
-		if (note?.at !== path) setNote(null);
-	}
-
+export function Panes({ title, action, search, list, isDeep, back, children }: PanesProps) {
 	return (
 		<div
 			className={cn(
@@ -69,17 +89,20 @@ export function Panes({ title, action, search, list, isDeep, children }: PanesPr
 					{list}
 				</div>
 			</section>
-			<div className="@container relative min-w-0">
-				<div className="flex flex-col">
-					{note && (
-						<div className="relative border-b border-line px-(--gutter) py-3.5">
-							<Saved>{note.text}</Saved>
-							<EdgeMark />
-						</div>
-					)}
-					<NoteContext value={(text, at = path) => setNote(text ? { text, at } : null)}>
-						{children}
-					</NoteContext>
+			<div className="min-w-0">
+				{isDeep && back && (
+					<div className="border-b border-line px-(--gutter) @min-[58rem]:hidden">
+						<Link
+							href={back.href}
+							className="inline-flex min-h-11 items-center gap-2 text-muted hover:text-foreground"
+						>
+							<ArrowLeftIcon size={16} aria-hidden="true" />
+							{back.label}
+						</Link>
+					</div>
+				)}
+				<div className="@container relative flex flex-col">
+					<Noted>{children}</Noted>
 				</div>
 			</div>
 		</div>

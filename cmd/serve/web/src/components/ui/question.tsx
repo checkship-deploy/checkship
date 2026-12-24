@@ -13,8 +13,12 @@ type QuestionProps = {
 	text: ReactNode;
 	/** Has to be typed first, for what takes a lot of work to get back. */
 	name?: string;
+	/** Something more to choose. */
+	children?: ReactNode;
 	confirm: string;
 	confirming: string;
+	/** Nothing is lost by saying yes. */
+	isSafe?: boolean;
 	/** The safe answer, where "Cancel" could mean both. */
 	keep?: string;
 	/** Other words for some answers of the server, by code. */
@@ -24,12 +28,14 @@ type QuestionProps = {
 	onCancel: () => void;
 };
 
-/** Asks before something that can't be undone, in the place where it was asked for. */
+/** Asks before something is done, in the place where it was asked for. */
 export function Question({
 	text,
 	name,
+	children,
 	confirm,
 	confirming,
+	isSafe = false,
 	keep,
 	refusals = {},
 	onConfirm,
@@ -47,7 +53,7 @@ export function Question({
 	};
 
 	const run = async () => {
-		if (!isReady) return;
+		if (!isReady || isBusy) return;
 		setIsBusy(true);
 		setProblem(null);
 		try {
@@ -70,23 +76,26 @@ export function Question({
 				{text}
 			</p>
 			{name && (
-				<TextField
-					id={`${id}-name`}
-					label={<Rich>{common.typeName(name)}</Rich>}
-					autoComplete="off"
-					autoCapitalize="none"
-					spellCheck={false}
-					autoFocus
-					value={typed}
-					readOnly={isBusy}
-					onChange={(event) => setTyped(event.target.value)}
-					onKeyDown={(event) => event.key === 'Enter' && run()}
-				/>
+				<div className="max-w-sm">
+					<TextField
+						id={`${id}-name`}
+						label={<Rich>{common.typeName(name)}</Rich>}
+						autoComplete="off"
+						autoCapitalize="none"
+						spellCheck={false}
+						autoFocus
+						value={typed}
+						readOnly={isBusy}
+						onChange={(event) => setTyped(event.target.value)}
+						onKeyDown={(event) => event.key === 'Enter' && run()}
+					/>
+				</div>
 			)}
+			{children}
 			{problem && <Notice>{problem}</Notice>}
 			<div className="flex flex-wrap gap-3">
 				<Button
-					variant="danger"
+					variant={isSafe ? 'primary' : 'danger'}
 					size="compact"
 					isLoading={isBusy}
 					isDisabled={!isReady}

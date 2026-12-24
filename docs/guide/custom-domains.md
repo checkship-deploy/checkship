@@ -28,17 +28,17 @@ visitor ──▶ notes-web.apps.acme.com ────────────�
 
 ### 1. Add the domain {#add}
 
-Open the application, then **Settings › Environments**, and press **Domains** on the environment's row. The drawer explains each part as you go.
+Open the application's **Settings**, and press **Open** next to **Domains** under the environment. The page explains each part as you go.
 
 - Under the service that should answer (the website, or the API), type the name only: `app.acme.com`. No `https://`, port or path.
 - Add as many as you need (up to 20 per service). Use **Another service** for a service that hasn't been deployed yet.
 - Internationalized names (`bücher.example`) are accepted, stored in their ASCII form (`xn--bcher-kva.example`) and shown in both.
 
-The drawer refuses, with the reason, a name another application already uses (and names it), a name inside the target's own domain (checkship already serves those), checkship's own address, wildcards, IP addresses and anything that isn't a hostname.
+The page refuses, with the reason, a name another application already uses (and names it), a name inside the target's own domain (checkship already serves those), checkship's own address, wildcards, IP addresses and anything that isn't a hostname.
 
 ### 2. Point DNS at the target {#dns}
 
-The drawer's **DNS records to create** lists the exact record for each domain:
+**Create these at your DNS provider** lists the exact record for each domain:
 
 | Your domain | Record | Value |
 | --- | --- | --- |
@@ -47,7 +47,7 @@ The drawer's **DNS records to create** lists the exact record for each domain:
 
 A bare domain can't have a CNAME in standard DNS, which is why it gets the addresses instead. (Cloudflare accepts a CNAME at the root and flattens it.)
 
-Create the record at your DNS provider, then press **Check again** in the drawer. Wait until the domain shows **Points here** (or **Behind Cloudflare**).
+Create the record at your DNS provider, then press **Check again**. Wait until the domain shows **Points here** (or **Behind Cloudflare**).
 
 ::: tip Point DNS before saving
 On an `https` target, Let's Encrypt allows only **5 failed validations per domain per hour**. A domain saved before its DNS points at the target fails its certificate until DNS is fixed, so check the status first.
@@ -66,7 +66,7 @@ Domains it can't serve are listed as warnings in the log, such as a service that
 ### 4. Check it {#check}
 
 - Open the domain in a browser. On an `https` target, the certificate is issued on the first visit, within a few seconds.
-- In the drawer, **Check again** should now show **Points here** and **Certificate OK**.
+- On the Domains page, **Check again** should now show **Works, with HTTPS** (**Points here** on an `http` target).
 - The overview shows the domain as the environment's address, with the default one under it.
 
 ## What the statuses mean {#statuses}
@@ -75,12 +75,12 @@ Domains it can't serve are listed as warnings in the log, such as a service that
 | --- | --- | --- |
 | Points here | DNS sends visitors to this target | Nothing |
 | Behind Cloudflare | Every address is Cloudflare's: the record is proxied | Nothing; the check can't see past Cloudflare |
-| Points elsewhere | DNS sends visitors to other addresses (shown) | Fix the record with the value in **DNS records to create** |
+| Points to another server | DNS sends visitors to other addresses (shown) | Fix the record with the value under **Create these at your DNS provider** |
 | No DNS record | The name doesn't exist yet | Create the record |
-| CAA blocks Let's Encrypt | A CAA record only allows other certificate authorities | Add `CAA 0 issue "letsencrypt.org"` |
-| Default certificate | HTTPS isn't issued yet | Visit the domain once, then check again |
-| Certificate OK | A valid certificate, with its issuer and expiry | Nothing: it renews on its own |
-| No answer on 443 | Nothing answered on port 443 of the target | Open port 443 in the server's firewall |
+| CAA blocks the certificate | A CAA record only allows other certificate authorities | Add `CAA 0 issue "letsencrypt.org"` |
+| Certificate not ready | HTTPS isn't issued yet | Visit the domain once, then check again |
+| Works, with HTTPS | A valid certificate, with its issuer and expiry | Nothing: it renews on its own |
+| No answer on port 443 | Nothing answered on port 443 of the target | Open port 443 in the server's firewall |
 
 The check only resolves DNS (A, AAAA, CNAME, CAA and NS records) and, for a domain that points at the target, opens a TLS handshake to port 443 of **the target's own address** to read the certificate. It never connects anywhere else.
 
@@ -131,7 +131,7 @@ Both default addresses keep answering too: `notes-api.apps.acme.com` and `notes-
 
 ## With the API {#api}
 
-Everything in the drawer is in the [API](/reference/api#custom-domains). Domains are part of an environment, next to its variables:
+Everything on the page is in the [API](/reference/api#custom-domains). Domains are part of an environment, next to its variables:
 
 ```sh
 curl -X PATCH -H "Authorization: Bearer <API key>" -H "Content-Type: application/json" \
@@ -143,7 +143,7 @@ Changing domains redeploys the environment. `GET /api/v1/apps/<app id>/domains/c
 
 ## Removing a domain {#remove}
 
-Remove it in the drawer and save: the environment is redeployed without it, and the name is free for another application. Then **delete its DNS record** at your provider. A record left pointing at a server that no longer serves the name (dangling DNS) could later be claimed by whatever answers there. The same goes for every domain of an application you delete. With [Connect Cloudflare](/guide/cloudflare), checkship deletes the records it created for you.
+Remove it on the Domains page and save: the environment is redeployed without it, and the name is free for another application. Then **delete its DNS record** at your provider. A record left pointing at a server that no longer serves the name (dangling DNS) could later be claimed by whatever answers there. The same goes for every domain of an application you delete. With [Connect Cloudflare](/guide/cloudflare), checkship deletes the records it created for you.
 
 ## Troubleshooting {#troubleshooting}
 

@@ -22,8 +22,10 @@ const apps: App[] = [
 		id: APP,
 		name: 'storefront',
 		latest_deployments: {},
-		production_target: { id: 't-production' },
-		staging_target: { id: 't-staging' }
+		production_target: { id: 't-production', name: 'one' },
+		staging_target: { id: 't-staging', name: 'two' },
+		created_at: '2026-01-01T00:00:00Z',
+		created_by: { id: 'u', email: 'you@example.com' }
 	}
 ];
 

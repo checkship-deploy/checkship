@@ -169,37 +169,34 @@ test.describe('desktop shell', () => {
 test.describe('pages', () => {
 	test.use({ viewport: { width: 1440, height: 900 } });
 
-	test('recent applications: an opened application shows in the sidebar', async ({ page }) => {
-		await signIn(page, '/apps/');
+	test('recent applications: one opened in ../web shows in the sidebar', async ({ page }) => {
+		await signIn(page);
 		const { id: target } = await (
 			await page.request.post('/api/v1/targets', {
 				data: { name: 'recent-target', docker: { host: 'recent.e2e.invalid' } }
 			})
 		).json();
-
 		const created = await page.request.post('/api/v1/apps', {
 			data: { name: 'e2e-app', production: { target }, staging: { target } }
 		});
 		expect(created.ok()).toBe(true);
-		const app = await created.json();
+		const { id } = await created.json();
 
-		await page.goto('/apps/');
-		const row = page.getByRole('main').getByRole('listitem').filter({ hasText: 'e2e-app' });
-		await expect(row).toContainText('No deployment yet');
+		await page.reload();
 		await expect(page.getByText('Recent', { exact: true })).toHaveCount(0);
-
-		await row.click();
-		await expect(page).toHaveURL(new RegExp(`/apps/${app.id}/$`));
-		await expect(page.getByText('Not found')).toHaveCount(0);
+		await page.locator('aside').getByRole('link', { name: 'Applications' }).click();
+		await expect(page).toHaveURL(/\/apps\/$/);
+		await page.goto(`/apps/${id}/`);
+		await expect(page.getByRole('heading', { level: 1, name: 'e2e-app' })).toBeVisible();
+		await page.goto('/');
 		await expect(page.getByText('Recent', { exact: true })).toBeVisible();
-		await expect(page.locator('aside').getByRole('link', { name: 'e2e-app' })).toBeVisible();
-		await page.goto('/apps/');
-		await shot(page, 'applications-with-recent');
+		await page.locator('aside').getByRole('link', { name: 'e2e-app' }).click();
+		await expect(page).toHaveURL(new RegExp(`/apps/${id}/$`));
 	});
 
 	test('pages fill the workspace: no max width, not centred', async ({ page }) => {
 		await page.setViewportSize({ width: 1920, height: 1000 });
-		await signIn(page, '/apps/');
+		await signIn(page);
 		const main = (await page.locator('main').boundingBox())!;
 		const title = (await page.getByRole('heading', { level: 1 }).boundingBox())!;
 		const action = (await page

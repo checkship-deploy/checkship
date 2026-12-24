@@ -1,5 +1,8 @@
+import { apps } from './apps/en';
+
 export const en = {
 	locale: 'en',
+	apps,
 	signIn: {
 		title: 'Sign in',
 		heading: 'Sign in to checkship',
@@ -313,6 +316,9 @@ export const en = {
 		typeName: (name: string) => `Type **${name}** to confirm`,
 		mayBeDeleted: 'It may have been deleted.',
 		notFound: 'Not found',
+		copyThis: (name: string) => `Copy: ${name}`,
+		actionsFor: (name: string) => `Actions for ${name}`,
+		environment: 'Environment',
 		optional: '(optional)',
 		brokenHere: 'Broken here',
 		environments: { production: 'Production', staging: 'Staging' },
@@ -320,19 +326,35 @@ export const en = {
 		environmentCount: (count: number) => (count === 1 ? '1 environment' : `${count} environments`),
 		ago: (duration: string) => `${duration} ago`
 	},
+	charts: {
+		withKeys: (label: string) => `${label}, use the arrow keys`,
+		hint: 'Point at a day, or use the arrow keys.',
+		asTable: 'Show as table',
+		asChart: 'Show chart',
+		day: 'Day'
+	},
+	files: {
+		choose: (what: string) => `Choose ${what}`,
+		orDrop: 'or drop it here',
+		remove: 'Remove the file'
+	},
 	deployments: {
 		title: 'Deployments, last 30 days',
 		logs: 'Logs',
 		logsOf: (app: string) => `Logs of ${app}`,
 		byDay: 'Deployments by day',
-		byDayKeys: 'Deployments by day, use the arrow keys',
-		hint: 'Point at a day, or use the arrow keys.',
+		lastDays: 'Last 30 days',
+		whatToShow: 'What to show',
+		count: 'Deployments',
+		time: 'Deploy time',
+		timeByDay: 'Deploy time by day',
+		usual: 'Usual',
+		slowest: 'Slowest',
+		took: (usual: string, slowest: string) => `usually ${usual}, slowest ${slowest}`,
+		noneThatDay: 'no deployment that worked',
 		deployments: (count: number) => (count === 1 ? '1 deployment' : `${count} deployments`),
 		failed: (count: number) => `${count} failed`,
 		other: (count: number) => `${count} cancelled or not finished`,
-		asTable: 'Show as table',
-		asChart: 'Show chart',
-		day: 'Day',
 		worked: 'Worked',
 		failedOnes: 'Failed',
 		otherOnes: 'Other',

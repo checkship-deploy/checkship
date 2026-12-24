@@ -2,7 +2,7 @@
 
 import { ListNumbersIcon } from '@phosphor-icons/react/ssr';
 import { QueueYard } from '@/components/brand/yards';
-import { Key } from '@/components/deployments/daily-chart';
+import { Key } from '@/components/ui/days-chart';
 import { DetailHeader, DetailSection, Numbers } from '@/components/layout/detail';
 import { EdgeMark } from '@/components/layout/page-header';
 import { DotMatrixLoader } from '@/components/ui/dot-matrix-loader';

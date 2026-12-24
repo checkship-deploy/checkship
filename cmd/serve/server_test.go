@@ -48,8 +48,8 @@ func Test_ServeDashboard(t *testing.T) {
 		{"/signin/", "next sign-in", ""},
 		{"/signin/?redirectTo=%2Fapps%2F", "next sign-in", ""},
 		{"/", "svelte dashboard", ""},
-		{"/apps/2aBc/", "svelte fallback", ""},
-		{"/apps/2aBc/deployments/3", "svelte fallback", ""},
+		{"/backups", "svelte fallback", ""},
+		{"/backups/storage/", "svelte fallback", ""},
 		{"/_next/static/chunk.js", "next script", forever},
 		{"/_next/static/font.woff2", "next font", ""},
 		{"/_app/start.js", "svelte script", forever},
@@ -72,7 +72,7 @@ func Test_ServeDashboard(t *testing.T) {
 		assert.Equal(t, "signin/?redirectTo=%2Fapps%2F", rec.Header().Get("Location"))
 	})
 
-	for _, target := range []string{"/nope", "/apps/2aBc/nope", "/apps/2aBc/deployments/3/nope", "/gone.js", "/api/v1/nope"} {
+	for _, target := range []string{"/nope", "/apps/2aBc/nope", "/backups/nope", "/gone.js", "/api/v1/nope"} {
 		t.Run("should not find "+target, func(t *testing.T) {
 			rec := get(target, next, svelte)
 
@@ -118,7 +118,7 @@ func Test_PagesWithAnID(t *testing.T) {
 		{"/apps/2aBc/index.txt?_rsc=1", "data 2aBc", text},
 		{"/apps/2aBc/runs/3/", "run 3 of 2aBc", html},
 		{"/apps/2aBc/runs/new/", "new run of 2aBc", html},
-		{"/apps/2aBc/edit/", "svelte fallback", html}, // Its parent moved, it did not
+		{"/backups/", "svelte fallback", html}, // It did not move
 	} {
 		t.Run("should serve "+tt.target, func(t *testing.T) {
 			rec := get(tt.target)
@@ -148,7 +148,10 @@ func Test_PagesWithAnID(t *testing.T) {
 
 func Test_FormerPages(t *testing.T) {
 	router := gin.New()
-	router.Use(serveDashboard(fstest.MapFS{}, fstest.MapFS{"fallback.html": {Data: []byte("svelte")}}))
+	router.Use(serveDashboard(
+		fstest.MapFS{"apps/__id__/edit/index.html": {Data: []byte("settings of __id__")}},
+		fstest.MapFS{"fallback.html": {Data: []byte("svelte")}},
+	))
 
 	get := func(target string) *httptest.ResponseRecorder {
 		rec := httptest.NewRecorder()
@@ -172,7 +175,7 @@ func Test_FormerPages(t *testing.T) {
 	}
 
 	t.Run("should leave the other edit pages where they are", func(t *testing.T) {
-		assert.Equal(t, "svelte", get("/apps/2aBc/edit").Body.String())
+		assert.Equal(t, "settings of 2aBc", get("/apps/2aBc/edit/").Body.String())
 	})
 
 	t.Run("should not put anything but an ID in the new address", func(t *testing.T) {

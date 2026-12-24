@@ -144,6 +144,19 @@
 	display: none;
 }
 
+/* For a picture that has its own dark version. Colors use light-dark(). */
+@custom-variant dark {
+	&:where([data-theme='dark'] *) {
+		@slot;
+	}
+
+	@media (prefers-color-scheme: dark) {
+		&:where([data-theme='system'] *) {
+			@slot;
+		}
+	}
+}
+
 /* The defaults are removed so only the design system's values exist. */
 @theme inline {
 	--color-*: initial;
@@ -224,7 +237,7 @@
 	}
 
 	/* Fields change their own border instead. The clear outline still shows in Windows contrast themes. */
-	:is(input:not([type='radio']), textarea):focus-visible {
+	:is(input:not([type='radio']), textarea, select):focus-visible {
 		outline-color: transparent;
 	}
 

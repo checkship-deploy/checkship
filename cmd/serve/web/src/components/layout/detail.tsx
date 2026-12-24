@@ -1,6 +1,9 @@
+'use client';
+
 import type { Icon } from '@phosphor-icons/react';
 import Link from 'next/link';
-import type { ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Fold } from '@/components/ui/fold';
 import { cn } from '@/lib/cn';
 import { Cross } from './cross';
 import { EdgeMark } from './page-header';
@@ -9,6 +12,8 @@ import { EdgeMark } from './page-header';
 
 type DetailHeaderProps = {
 	title: string;
+	/** The page around it already has a title. */
+	isNested?: boolean;
 	/** Before the title. */
 	mark?: ReactNode;
 	children?: ReactNode;
@@ -16,34 +21,48 @@ type DetailHeaderProps = {
 	drawing?: ReactNode;
 };
 
-export const DetailHeader = ({ title, mark, children, actions, drawing }: DetailHeaderProps) => (
-	<header
-		className={cn(
-			'relative border-b border-line px-(--gutter) py-(--header-space)',
-			drawing &&
-				'flex flex-col py-4 @min-[40rem]:flex-row @min-[40rem]:items-center @min-[40rem]:justify-between @min-[40rem]:gap-6'
-		)}
-	>
-		<div className="min-w-0">
-			<div className="flex items-center gap-3.5">
-				{mark}
-				<h1 className="min-w-0 text-2xl font-semibold tracking-tight [overflow-wrap:anywhere]">
-					{title}
-				</h1>
+export const DetailHeader = ({
+	title,
+	isNested,
+	mark,
+	children,
+	actions,
+	drawing
+}: DetailHeaderProps) => {
+	const Title = isNested ? 'h2' : 'h1';
+	return (
+		<header
+			className={cn(
+				'relative border-b border-line px-(--gutter) py-(--header-space)',
+				drawing &&
+					'flex flex-col py-4 @min-[40rem]:flex-row @min-[40rem]:items-center @min-[40rem]:justify-between @min-[40rem]:gap-6'
+			)}
+		>
+			<div className="min-w-0">
+				<div className="flex items-center gap-3.5">
+					{mark}
+					<Title className="min-w-0 text-2xl font-semibold tracking-tight [overflow-wrap:anywhere]">
+						{title}
+					</Title>
+				</div>
+				{children && <div className="mt-1.5 text-muted">{children}</div>}
+				{actions && (
+					<div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-3">{actions}</div>
+				)}
 			</div>
-			{children && <div className="mt-1.5 text-muted">{children}</div>}
-			{actions && <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-3">{actions}</div>}
-		</div>
-		{drawing && (
-			<div className="w-52 shrink-0 self-center @min-[40rem]:-my-2 @min-[40rem]:w-60">
-				{drawing}
-			</div>
-		)}
-		<EdgeMark />
-	</header>
-);
+			{drawing && (
+				<div className="w-52 shrink-0 self-center @min-[40rem]:-my-2 @min-[40rem]:w-60">
+					{drawing}
+				</div>
+			)}
+			<EdgeMark />
+		</header>
+	);
+};
 
 type DetailSectionProps = {
+	/** For a link to it. */
+	id?: string;
 	icon?: Icon;
 	/** Without a title it needs a label. */
 	title?: string;
@@ -53,8 +72,16 @@ type DetailSectionProps = {
 	children: ReactNode;
 };
 
-export const DetailSection = ({ icon: Icon, title, label, end, children }: DetailSectionProps) => (
+export const DetailSection = ({
+	id,
+	icon: Icon,
+	title,
+	label,
+	end,
+	children
+}: DetailSectionProps) => (
 	<section
+		id={id}
 		aria-label={title ?? label}
 		className="relative border-b border-line px-(--gutter) py-(--header-space)"
 	>
@@ -71,6 +98,19 @@ export const DetailSection = ({ icon: Icon, title, label, end, children }: Detai
 		<EdgeMark />
 	</section>
 );
+
+/** A section that stays closed until someone wants it. */
+export function FoldSection({ title, children }: { title: string; children: ReactNode }) {
+	const [isOpen, setIsOpen] = useState(false);
+	return (
+		<div className="relative border-b border-line px-(--gutter) py-3">
+			<Fold title={title} isOpen={isOpen} onToggle={setIsOpen} className="[&[open]]:pb-4">
+				{children}
+			</Fold>
+			<EdgeMark />
+		</div>
+	);
+}
 
 /** One line that needs attention, with what to do about it. */
 export const Alert = ({ children }: { children: ReactNode }) => (
@@ -114,30 +154,50 @@ export const Numbers = ({ cells }: { cells: NumberCell[] }) => (
 
 type TabsProps = {
 	label: string;
-	tabs: { href: string; icon: Icon; label: string; isCurrent: boolean }[];
+	tabs: { href: string; icon: Icon; label: string; count?: number; isCurrent: boolean }[];
 };
 
-export const Tabs = ({ label, tabs }: TabsProps) => (
-	<nav aria-label={label} className="relative flex gap-6 border-b border-line px-(--gutter)">
-		{tabs.map(({ href, icon: Icon, label, isCurrent }) => (
-			<Link
-				key={href}
-				href={href}
-				aria-current={isCurrent ? 'page' : undefined}
-				className={cn(
-					'-mb-px flex h-12 items-center gap-2 border-b-2 transition-colors',
-					isCurrent
-						? 'border-foreground font-medium text-foreground'
-						: 'border-transparent text-muted hover:text-foreground'
-				)}
+/** The pages of one thing. Where they don't fit they scroll, with the open one in view. */
+export function Tabs({ label, tabs }: TabsProps) {
+	const nav = useRef<HTMLElement>(null);
+	const current = tabs.find(({ isCurrent }) => isCurrent)?.href;
+	// A number that comes later makes its tab wider.
+	const widths = tabs.map(({ label, count }) => label + (count ?? '')).join();
+	useEffect(() => {
+		const tab = nav.current?.querySelector<HTMLElement>('[aria-current]');
+		if (!nav.current || !tab) return;
+		nav.current.scrollLeft = tab.offsetLeft - (nav.current.clientWidth - tab.clientWidth) / 2;
+	}, [current, widths]);
+
+	return (
+		<div className="relative border-b border-line">
+			<nav
+				ref={nav}
+				aria-label={label}
+				className="relative -mb-px flex gap-6 overflow-x-auto px-(--gutter) [scrollbar-width:none]"
 			>
-				<Icon size={18} weight="duotone" aria-hidden="true" />
-				{label}
-			</Link>
-		))}
-		<EdgeMark />
-	</nav>
-);
+				{tabs.map(({ href, icon: Icon, label, count, isCurrent }) => (
+					<Link
+						key={href}
+						href={href}
+						aria-current={isCurrent ? 'page' : undefined}
+						className={cn(
+							'flex h-12 shrink-0 items-center gap-2 border-b-2 -outline-offset-2 transition-colors',
+							isCurrent
+								? 'border-foreground font-medium text-foreground'
+								: 'border-transparent text-muted hover:text-foreground'
+						)}
+					>
+						<Icon size={18} weight="duotone" aria-hidden="true" />
+						{label}
+						{count ? <span className="font-normal text-muted tabular-nums">{count}</span> : null}
+					</Link>
+				))}
+			</nav>
+			<EdgeMark />
+		</div>
+	);
+}
 
 /** While what was chosen loads. */
 export const DetailLoader = () => (

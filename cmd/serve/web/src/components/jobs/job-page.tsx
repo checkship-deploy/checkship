@@ -84,7 +84,7 @@ export function JobPage({ job }: { job: Job }) {
 
 	const openIcon = <ArrowSquareOutIcon size={16} aria-hidden="true" />;
 	const open = appPage ? (
-		<ButtonLink isOld href={appPage} icon={openIcon}>
+		<ButtonLink href={appPage} icon={openIcon}>
 			{isDeployment ? text.open.deployment : text.open.app}
 		</ButtonLink>
 	) : target ? (

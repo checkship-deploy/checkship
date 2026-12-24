@@ -13,19 +13,20 @@ import {
 	UserCircleIcon,
 	WarningIcon
 } from '@phosphor-icons/react/ssr';
+import Link from 'next/link';
 import type { Icon } from '@phosphor-icons/react';
 import { Logo } from '@/components/brand/logo';
 import { DailyChart } from '@/components/deployments/daily-chart';
+import { LastBars } from '@/components/deployments/last-bars';
 import { DetailSection, Numbers } from '@/components/layout/detail';
 import { Checks } from '@/components/ui/checks';
 import { CodeBlock } from '@/components/ui/code-block';
 import { DateTime } from '@/components/ui/date-time';
 import { DotMatrixLoader } from '@/components/ui/dot-matrix-loader';
-import { OldIconLink } from '@/components/ui/icon-button';
+import { IconLink } from '@/components/ui/icon-button';
 import { Path, type Step } from '@/components/ui/path';
 import { Rich } from '@/components/ui/rich';
 import { StatusIcon } from '@/components/ui/status';
-import { cn } from '@/lib/cn';
 import { formatDuration } from '@/lib/dates';
 import {
 	deploymentOutcome,
@@ -33,7 +34,6 @@ import {
 	useCloudflare,
 	useLastDeployments,
 	useSummary,
-	type Deployment,
 	type Target
 } from '@/lib/queries';
 import { connection, parseAddress, targetState, usesOf, type Use } from '@/lib/targets';
@@ -141,13 +141,12 @@ function AppRow({ use: { app, environments } }: { use: Use }) {
 	return (
 		<li className="grid min-h-14 grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-4 gap-y-1 border-line py-3 not-first:border-t @min-[40rem]:grid-cols-[minmax(0,1.4fr)_minmax(0,1.2fr)_5rem_7rem_2.25rem] @min-[40rem]:py-2">
 			<span className="grid min-w-0">
-				{/* The page of an application is still in ../front. */}
-				<a
+				<Link
 					href={`/apps/${app.id}/`}
 					className="truncate font-medium underline-offset-4 hover:underline"
 				>
 					{app.name}
-				</a>
+				</Link>
 				<span className="truncate text-sm text-muted">
 					{environments.map((name) => common.environments[name]).join(', ')}
 				</span>
@@ -170,7 +169,7 @@ function AppRow({ use: { app, environments } }: { use: Use }) {
 			</span>
 			{latest && (
 				<span className="@max-[40rem]:col-start-3 @max-[40rem]:row-span-2 @max-[40rem]:row-start-1 @max-[40rem]:-mr-2">
-					<OldIconLink
+					<IconLink
 						href={`/apps/${app.id}/logs/?environment=${latest.environment}`}
 						label={text.logsOf(app.name)}
 						tooltip={text.logs}
@@ -179,36 +178,6 @@ function AppRow({ use: { app, environments } }: { use: Use }) {
 				</span>
 			)}
 		</li>
-	);
-}
-
-/** How long each of the last ones took, the newest on the right. Failed ones are hollow. */
-function LastBars({ deployments }: { deployments: Deployment[] }) {
-	const { deployments: text } = useTexts();
-	const bars = deployments.toReversed().map(({ deployment_number, state }) => ({
-		number: deployment_number,
-		hasFailed: deploymentOutcome(state) === 'failed',
-		took:
-			state.started_at && state.finished_at
-				? Date.parse(state.finished_at) - Date.parse(state.started_at)
-				: 0
-	}));
-	const longest = Math.max(1, ...bars.map(({ took }) => took));
-	return (
-		<span
-			role="img"
-			aria-label={text.last(bars.length, bars.filter(({ hasFailed }) => hasFailed).length)}
-			className="flex h-6 items-end gap-0.5"
-		>
-			{bars.map(({ number, hasFailed, took }) => (
-				<i
-					key={number}
-					className={cn('w-1.5', hasFailed ? 'border border-danger' : 'bg-brand')}
-					// Even the shortest one can be seen.
-					style={{ height: `${Math.max(20, (took / longest) * 100)}%` }}
-				/>
-			))}
-		</span>
 	);
 }
 

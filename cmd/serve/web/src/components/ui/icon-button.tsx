@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import type { ComponentProps, ReactNode } from 'react';
 import { cn } from '@/lib/cn';
 import { Tooltip } from './tooltip';
@@ -22,13 +23,12 @@ export function IconButton({ label, tooltip = label, icon, className, ...props }
 	);
 }
 
-type OldIconLinkProps = Pick<IconButtonProps, 'label' | 'tooltip' | 'icon'> & { href: string };
+type IconLinkProps = Pick<IconButtonProps, 'label' | 'tooltip' | 'icon'> & { href: string };
 
-/** To a page that is still in ../front, which needs a full page load. */
-export const OldIconLink = ({ label, tooltip = label, icon, href }: OldIconLinkProps) => (
+export const IconLink = ({ label, tooltip = label, icon, href }: IconLinkProps) => (
 	<Tooltip label={tooltip}>
-		<a href={href} aria-label={label} className={STYLE}>
+		<Link href={href} aria-label={label} className={STYLE}>
 			{icon}
-		</a>
+		</Link>
 	</Tooltip>
 );

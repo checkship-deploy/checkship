@@ -9,14 +9,16 @@ type LoadFailedProps = {
 	reason?: string;
 	isRetrying: boolean;
 	onRetry: () => void;
+	isNested?: boolean;
 };
 
 /** A page that can't show anything, because checkship didn't answer. */
-export function LoadFailed({ title, reason, isRetrying, onRetry }: LoadFailedProps) {
+export function LoadFailed({ title, reason, isRetrying, onRetry, isNested }: LoadFailedProps) {
 	const { actions } = useTexts();
 	return (
 		<EmptyState
 			scene="failed"
+			isNested={isNested}
 			title={title}
 			description={<span role="alert">{reason ?? actions.offline}</span>}
 			action={

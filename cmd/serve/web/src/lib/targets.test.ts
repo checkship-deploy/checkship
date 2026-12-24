@@ -50,8 +50,10 @@ test('the applications of a target, with the environments that are there', () =>
 		id,
 		name: id,
 		latest_deployments: {},
-		production_target: { id: production },
-		staging_target: { id: staging }
+		production_target: { id: production, name: production },
+		staging_target: { id: staging, name: staging },
+		created_at: '2026-01-01T00:00:00Z',
+		created_by: { id: 'u', email: 'you@example.com' }
 	});
 	const uses = usesOf([app('a', 't1', 't1'), app('b', 't2', 't1'), app('c', 't2', 't2')], 't1');
 	expect(uses.map(({ app, environments }) => [app.id, environments])).toEqual([

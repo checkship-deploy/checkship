@@ -1,7 +1,10 @@
 import type { Texts } from './en';
 
+import { apps } from './apps/fr';
+
 export const fr: Texts = {
 	locale: 'fr',
+	apps,
 	signIn: {
 		title: 'Connexion',
 		heading: 'Connexion à checkship',
@@ -319,6 +322,9 @@ export const fr: Texts = {
 		typeName: (name: string) => `Saisissez **${name}** pour confirmer`,
 		mayBeDeleted: "L'élément a peut-être été supprimé.",
 		notFound: 'Introuvable',
+		copyThis: (name: string) => `Copier : ${name}`,
+		actionsFor: (name: string) => `Actions pour ${name}`,
+		environment: 'Environnement',
 		optional: '(facultatif)',
 		brokenHere: 'Bloqué ici',
 		environments: { production: 'Production', staging: 'Staging' },
@@ -327,19 +333,35 @@ export const fr: Texts = {
 			count > 1 ? `${count} environnements` : `${count} environnement`,
 		ago: (duration: string) => `il y a ${duration}`
 	},
+	charts: {
+		withKeys: (label: string) => `${label}, utilisez les flèches`,
+		hint: 'Pointez un jour, ou utilisez les flèches.',
+		asTable: 'Voir en tableau',
+		asChart: 'Voir le graphique',
+		day: 'Jour'
+	},
+	files: {
+		choose: (what: string) => `Choisissez ${what}`,
+		orDrop: 'ou déposez-le ici',
+		remove: 'Retirer le fichier'
+	},
 	deployments: {
 		title: 'Déploiements, 30 derniers jours',
 		logs: 'Journaux',
 		logsOf: (app: string) => `Journaux de ${app}`,
 		byDay: 'Déploiements par jour',
-		byDayKeys: 'Déploiements par jour, utilisez les flèches',
-		hint: 'Pointez un jour, ou utilisez les flèches.',
+		lastDays: '30 derniers jours',
+		whatToShow: 'Quoi afficher',
+		count: 'Déploiements',
+		time: 'Durée',
+		timeByDay: 'Durée des déploiements par jour',
+		usual: 'Habituelle',
+		slowest: 'La plus lente',
+		took: (usual: string, slowest: string) => `${usual} d’habitude, ${slowest} au plus`,
+		noneThatDay: 'aucun déploiement réussi',
 		deployments: (count: number) => (count > 1 ? `${count} déploiements` : `${count} déploiement`),
 		failed: (count: number) => `${count} en échec`,
 		other: (count: number) => `${count} annulés ou en cours`,
-		asTable: 'Voir en tableau',
-		asChart: 'Voir le graphique',
-		day: 'Jour',
 		worked: 'Réussis',
 		failedOnes: 'En échec',
 		otherOnes: 'Autres',

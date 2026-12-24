@@ -11,6 +11,7 @@ import {
 	TrashIcon,
 	UserCircleIcon
 } from '@phosphor-icons/react/ssr';
+import Link from 'next/link';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import { useState, type ReactNode } from 'react';
@@ -276,12 +277,12 @@ function DeleteTarget({ target, isOpen, onOpen, onClose }: DeleteTargetProps) {
 								<ul className="grid">
 									{uses.map(({ app, environments }) => (
 										<li key={app.id} className="flex min-h-9 flex-wrap items-center gap-x-3">
-											<a
+											<Link
 												href={`/apps/${app.id}/`}
 												className="font-medium underline underline-offset-4"
 											>
 												{app.name}
-											</a>
+											</Link>
 											<span className="text-muted">
 												{environments.map((name) => common.environments[name]).join(', ')}
 											</span>

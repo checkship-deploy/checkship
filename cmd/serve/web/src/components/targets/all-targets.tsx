@@ -3,10 +3,11 @@
 import { HardDrivesIcon } from '@phosphor-icons/react/ssr';
 import Link from 'next/link';
 import { FleetYard } from '@/components/brand/yards';
-import { DailyChart, Key } from '@/components/deployments/daily-chart';
+import { DailyChart } from '@/components/deployments/daily-chart';
 import { Alert, DetailHeader, DetailSection, Numbers } from '@/components/layout/detail';
 import { EdgeMark } from '@/components/layout/page-header';
 import { ButtonLink } from '@/components/ui/button-link';
+import { Key } from '@/components/ui/days-chart';
 import { Notice } from '@/components/ui/notice';
 import { Rich } from '@/components/ui/rich';
 import { useApps, useSummaries, useSummary, type Target } from '@/lib/queries';

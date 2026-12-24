@@ -56,7 +56,7 @@
 └── package.json                # only vitepress (docs)
 ```
 
-File counts: ~477 tracked files, 77 Go test files, 6 frontend test files.
+File counts: ~1318 files, 127 Go test files, 45 dashboard test files.
 
 ---
 
@@ -451,7 +451,7 @@ In staging it would be `sandbox-staging...`.
   once the deployment has finished and everything was sent. It wakes on `live.Signals` (`pkg/live/signals.go`), which the artifact
   manager notifies with the log path on every write (`artifact.WithLogWritten`, wired in `infra/mod.go`; `startup` creates the
   `Signals` and exposes `LogSignals()`), with a 1 s fallback tick. Its own `live.Limiter` (5 per user, 40 in all). The page
-  (`#lib/deployment-logs.svelte.ts`, pure parts in `#lib/deployment-logs.ts`) collapses image download lines per layer for display.
+  (`web/src/lib/use-deployment-log.ts`, pure parts in `deployment-logs.ts` beside it) collapses image download lines per layer for display.
 - The docker `progressFilter` keeps a pull/BuildKit progress line on each new tenth **or** after 1 s for that layer, so the log moves
   every second (BuildKit's own plain printer still delays parallel steps up to 10 s; see docs/reference/deployments.md#live-logs).
 
@@ -502,9 +502,9 @@ only if it changed. All registries are injected as docker auth for every deploym
 3. Lines of the first 300 ms are sorted by time, then `consumer.Ready()` is called; the handler only switches to SSE then, so
    `no_containers` (404) and `logs_unavailable` (409) are plain JSON. After that: `logs` batches (100 ms or 500 lines, `id` = last line
    time, used as `since` on reconnect), `state` events, `: ping` every 15 s, `error` if the stream fails.
-4. The page (`routes/(main)/apps/[id]/logs/+page.svelte`) reads the stream with `fetch` through `LogsConnection`
-   (`#lib/runtime-logs.svelte.ts`) to see HTTP statuses; parsing, the 5,000-line buffer, dedupe after reconnect, search (`-word`
-   hides) and the copy formats are in `#lib/runtime-logs.ts` (unit tested). Copy goes through `#lib/clipboard.ts` (`copyText`, with
+4. The page (`web/src/components/apps/logs-page.tsx`) reads the stream with `fetch` through `useRuntimeLogs`
+   (`web/src/lib/use-runtime-logs.ts`) to see HTTP statuses; parsing, the 5,000-line buffer, dedupe after reconnect, search (`-word`
+   hides) and the copy formats are in `web/src/lib/runtime-logs.ts` (unit tested). Copy goes through `web/src/lib/clipboard.ts` (`copyText`, with
    a textarea fallback over plain HTTP).
 5. Streams end with the request or on shutdown: `server.shutdown` is cancelled from `srv.RegisterOnShutdown`, because `Shutdown` waits for
    open requests. `GET /apps/:id/services` (`get_app_services`) returns the container states for the Logs tab's strip.
@@ -526,9 +526,9 @@ only if it changed. All registries are injected as docker auth for every deploym
 - Check: `GET /apps/:id/domains/check` → `check_app_domains` → `infra/domaincheck`: A/AAAA/CNAME (system resolver, 3s), CAA via
   `x/net/dns/dnsmessage` to `/etc/resolv.conf` nameservers (closest set up the tree), Cloudflare ranges (`cloudflare.go`, dated), and a
   TLS handshake **only to an address the target's default host resolves to** (pinned IP, SNI = domain, no HTTP). Cached 30s; its own
-  limiter (2 per user). Front: `#lib/hostname.ts` (validation mirror, chips, DNS records), `routes/(main)/apps/domains-drawer.svelte`.
+  limiter (2 per user). Front: `web/src/lib/{hostname,domains}.ts` (validation mirror, states, DNS records), `web/src/components/apps/settings/domains-page.tsx`.
 - Connect Cloudflare (`domain/cloudflare.go`, `app/cloudflare_setup`, `infra/cloudflare` API v4 client, `cloudflare_connections` table):
-  token from a pre-filled link (`#lib/cloudflare.ts`: zone read, dns edit, argotunnel edit), `PUT/GET/DELETE /targets/:id/cloudflare`,
+  token from a pre-filled link (`web/src/lib/cloudflare.ts`: zone read, dns edit, argotunnel edit), `PUT/GET/DELETE /targets/:id/cloudflare`,
   `POST …/setup` (session only). Sync: tunnel `checkship-<target>` + ingress (final `http_status:404`), proxied CNAMEs with comment
   `managed by checkship (target <id>)` (the only records it touches; others are `conflicts` unless in `replace`), connector container
   `checkship-tunnel-<target>` (`docker/tunnel.go`, pinned `cloudflare/cloudflared` image) on the gateway network. App created/env
@@ -638,6 +638,15 @@ The dashboard moves from SvelteKit (`front`) to Next.js (`web`), page by page. T
   pages beside it show one item (`components/{targets,registries,jobs}`). The rules (state of a target, checks of a form,
   which registry a URL is, what a job is about) are in `lib/{targets,registries,jobs}.ts`, with tests. They ask the server
   again every few seconds: they don't use the live events yet. The data of a job is shown with secrets replaced by `***`.
+- **Applications**: `app/(app)/apps/` and `components/apps/` (`settings`, `deployments`, `backups`, `templates`). `app-page.tsx` loads
+  the application once and gives it to its pages with `useCurrentApp()`; it draws the header, the tabs and the Deploy menu, and asks
+  the server again every few seconds. Queries are in `lib/app-queries.ts`. The rules have no React and have tests: `lib/app-state.ts`
+  (what runs, addresses), `app-form`, `variables`, `compose`, `hostname`, `domains`, `cloudflare`, `backups`, `runtime-logs`,
+  `deployment-logs`, `curl`, `templates/`. Texts are in `lib/texts/apps/{en,fr}.ts`.
+  - The server sends `null` for what is not there (`monad.Maybe`): `vars`, `domains`, `version_control`, `error_code`, the latest
+    deployment of an environment. The types say `| null`, and a default such as `{ vars = {} }` doesn't replace a null.
+  - Saving variables or domains redeploys that environment at once when it was deployed before.
+  - Templates: `lib/templates/catalog.ts` and the logos in `web/public/template-logos`.
 - **Settings**: `components/settings/`, one file per section. The ids of the sections are addresses (`/settings/#api-key`).
 - **Design**: `DESIGN.md`. ESLint refuses gradients, shadows, blur and corners other than `rounded-md`.
 - **Tests**: `npm test`; `e2e/` runs against the real Go server (`make test-e2e`).
@@ -663,21 +672,17 @@ References to DESIGN.md below are to its previous version: `git show 8304691:DES
   `query` returns Svelte stores `{data, error, loading}` with optional polling (`refreshInterval`). Mutations
   (`post/patch/put/delete`) invalidate their url plus extra keys and call SvelteKit `invalidate`.
 - **Resources** `src/lib/resources/*.ts` are thin typed services per API resource (apps, deployments, targets, registries,
-  jobs, sessions, users, healthcheck). Polling: 5s in general (`POLLING_INTERVAL_MS`), 2.5s for running deployments.
+  jobs, sessions, users, healthcheck). Polling: 5s in general (`POLLING_INTERVAL_MS`).
 - **Auth**: `(main)/+layout.ts` calls `GET /profile`. Any 401, also while polling, goes to `/signin/?redirectTo=...`, a page
   of `web`, with a full page load (`onUnauthorized` in `lib/fetcher/index.ts`).
 - **Forms**: `lib/form.ts submitter()` provides the loading state and the error mapping (`BadRequestError.fields` from
   `validation_failed`); confirmations use `#lib/components/confirm-dialog.svelte`.
 - **i18n**: `lib/localization` (en, fr). Typed keys; error codes and job message names are translation keys. The locale is
   stored in `localStorage['locale']` and changing it reloads the page.
-- **cURL helper**: `lib/curl.ts` builds the CI command shown on the "New deployment" page.
-- **Routes**:
-  - `(main)/` (apps list), `apps/new`, `apps/[id]` (env cards + paginated history), `apps/[id]/edit` (settings + delete)
-  - `apps/[id]/deployments/new` (env, kind raw|archive|git, curl panel), `apps/[id]/deployments/[number]` (detail, logs console, redeploy, promote)
-  - Settings (the former profile page), targets, registries and jobs are in `web`.
+- **Routes**: the overview (`(main)/`), `/backups` and `/backups/storage`. Everything else is in `web`; `lib/path.ts` has the addresses.
 - **Design tokens** in `src/routes/layout.css` (DESIGN.md §3 palette, light and dark): CSS variables mapped to Tailwind with
   `@theme inline`. Tailwind's preflight is the only reset; the old `src/assets/styles.css` and `src/components/` are gone.
-- Tests: `vitest` on `lib` (fetcher cache, curl, select, localization).
+- Tests: `vitest` on `lib` (fetcher cache, charts, timeline, dashboard), Playwright in `e2e/`.
 
 ---
 

@@ -295,14 +295,6 @@ func (p idPage) render(build fs.FS, name string) ([]byte, bool) {
 // goes when its page moves to web.
 var sveltePages = []string{
 	"/",
-	"/apps",
-	"/apps/*", // Also new and templates
-	"/apps/*/backups",
-	"/apps/*/compose",
-	"/apps/*/deployments",
-	"/apps/*/deployments/*", // Also new
-	"/apps/*/edit",
-	"/apps/*/logs",
 	"/backups",
 	"/backups/storage",
 }

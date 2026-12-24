@@ -5,9 +5,6 @@ export default {
 	code: 'fr',
 	displayName: 'Français',
 	translations: {
-		// Authentication
-		// App
-		'app.no_targets': 'Aucune cible trouvée',
 		'app.no_targets.description': `Vous avez besoin d'au moins une cible pour pouvoir déployer votre application. Dirigez-vous vers la <a href="${routes.createTarget}">page de création</a> pour en créer une.`,
 		'app.not_found':
 			"Il semblerait que l'application que vous recherchez n'existe pas. Retournez à la",
@@ -19,270 +16,7 @@ export default {
 		'app.new.scratch.hint': 'Nom, source, cibles et variables',
 		'app.new.template': 'À partir d’un modèle',
 		'app.new.template.hint': 'Applications prêtes à l’emploi, déployées en une étape',
-		// Modèles (Nouvelle application › À partir d’un modèle)
-		'templates.title': 'Modèles',
-		'templates.summary': (count: number) =>
-			`${count} modèles · applications prêtes à l’emploi : choisissez-en une, vérifiez ses réglages, puis déployez-la`,
-		'templates.search': 'Rechercher un modèle',
-		'templates.category': 'Catégorie',
-		'templates.category.all': 'Toutes',
-		'templates.category.monitoring': 'Supervision',
-		'templates.category.notes': 'Notes',
-		'templates.category.developer': 'Outils de développement',
-		'templates.category.security': 'Sécurité',
-		'templates.category.notifications': 'Notifications',
-		'templates.category.database': 'Bases de données et caches',
-		'templates.category.email': 'E-mail',
-		'templates.category.search': 'Recherche',
-		'templates.category.storage': 'Stockage de fichiers',
-		'templates.ready': 'Prêt à déployer',
-		'templates.needs_setup': 'À configurer',
-		'templates.no_match.title': 'Aucun modèle ne correspond',
-		'templates.no_match.description':
-			'Essayez un autre nom ou une autre catégorie, ou créez l’application de zéro.',
-		'templates.logos_notice':
-			'Les logos sont des marques de leurs projets et servent seulement à identifier chaque application.',
-		'templates.deploy_title': (name: string) => `Déployer ${name}`,
-		'templates.target': 'Cible',
-		'templates.live_at': 'Elle sera accessible à',
-		'templates.no_url':
-			'Cette cible n’a pas d’URL (proxy manuel) : saisissez l’adresse de l’application dans les réglages ci-dessous.',
-		'templates.https_needed': (name: string) =>
-			`Cette cible utilise http://. ${name} a besoin de HTTPS (ou d’une adresse *.localhost) dans le navigateur, la connexion échouera donc ici. Choisissez une cible HTTPS, ou déployez quand même.`,
-		'templates.required.title': 'Réglages à renseigner',
-		'templates.required.description': (name: string) => `${name} les lit à son premier démarrage.`,
-		'templates.auto.title': 'Remplis pour vous',
-		'templates.auto.description':
-			'Enregistrés comme variables de l’application : vous pourrez les modifier ensuite.',
-		'templates.auto.from_url': 'D’après l’URL de l’application',
-		'templates.auto.generated': 'Généré',
-		'templates.generate': 'Générer',
-		'templates.copy': (label: string) => `Copier : ${label.toLowerCase()}`,
-		'templates.regenerate': (label: string) => `Générer à nouveau : ${label.toLowerCase()}`,
-		'templates.after': 'Après le déploiement',
-		'templates.logo_credit': (credit: string) => `Logo : ${credit}`,
-		'templates.website': 'Site web',
-		'templates.docs': 'Documentation',
-		'templates.reason.name': 'Corrigez le nom pour déployer',
-		'templates.reason.fill': (count: number) =>
-			count === 1 ? 'Renseignez le réglage requis' : `Renseignez les ${count} réglages requis`,
-		'templates.reason.fix': 'Corrigez les réglages signalés pour déployer',
-		'templates.deploy': 'Déployer',
-		'templates.deploying_label': 'Déploiement…',
-		'templates.queue_failed': (name: string) =>
-			`${name} a été créée, mais son premier déploiement n’a pas pu être mis en file. Déployez-la depuis cette page.`,
-		'templates.field.required': 'Requis.',
-		'templates.field.too_short': 'Utilisez au moins 8 caractères.',
-		'templates.uptime_kuma.description':
-			'Surveille vos sites, API et services et vous alerte quand ils tombent.',
-		'templates.uptime_kuma.after':
-			'Ouvrez-la et créez votre compte administrateur : Uptime Kuma le demande à la première visite.',
-		'templates.memos.description':
-			'Un espace léger pour vos notes et billets courts, stockés dans SQLite.',
-		'templates.memos.after':
-			'Ouvrez-la et inscrivez-vous. Le premier compte créé administre l’instance.',
-		'templates.memos.instance_url': 'URL de l’instance',
-		'templates.gitea.description': 'Git auto-hébergé avec pull requests, tickets et paquets.',
-		'templates.gitea.after':
-			'Ouvrez-la pour lancer l’installateur et créer le compte administrateur. Le clonage passe par HTTPS ; SSH est désactivé.',
-		'templates.gitea.root_url': 'URL racine',
-		'templates.vaultwarden.description':
-			'Un serveur léger pour les applications Bitwarden : mots de passe, notes et clés d’accès.',
-		'templates.vaultwarden.after':
-			'Créez votre compte dans le coffre web, puis désactivez les inscriptions. La page d’administration est à /admin, avec le jeton administrateur (copiez-le ci-dessus, ou retrouvez-le dans les variables de l’application).',
-		'templates.vaultwarden.domain': 'Domaine',
-		'templates.vaultwarden.admin_token': 'Jeton administrateur',
-		'templates.vaultwarden.signups': 'Autoriser les inscriptions',
-		'templates.vaultwarden.signups.help':
-			'Laissez activé pour créer votre premier compte, puis désactivez-le.',
-		'templates.gotify.description':
-			'Envoyez des notifications push depuis vos scripts et applications vers votre téléphone ou navigateur.',
-		'templates.gotify.after':
-			'Connectez-vous avec l’administrateur choisi. Gotify ne le lit qu’au premier démarrage ; modifiez-le ensuite dans Gotify.',
-		'templates.gotify.username': 'Nom de l’administrateur',
-		'templates.gotify.username.help': 'Sert à se connecter à Gotify.',
-		'templates.gotify.password': 'Mot de passe administrateur',
-		'templates.gotify.password.help':
-			'Au moins 8 caractères. Sans lui, Gotify utiliserait admin / admin.',
-		'templates.postgresql.description':
-			'La base de données relationnelle de votre backend, avec un mot de passe généré.',
-		'templates.postgresql.after':
-			'Branchez votre backend sur la chaîne de connexion ci-dessus. La base et l’utilisateur s’appellent tous deux app.',
-		'templates.postgresql.password': 'Mot de passe de la base',
-		'templates.valkey.description':
-			'Un stockage compatible Redis pour les caches, sessions et files, enregistré sur disque.',
-		'templates.valkey.after':
-			'Utilisez la chaîne de connexion ci-dessus avec n’importe quel client Redis. Chaque commande demande le mot de passe.',
-		'templates.valkey.password': 'Mot de passe',
-		'templates.mailpit.description':
-			'Récupère les e-mails envoyés par vos apps et les affiche dans une boîte web. Rien n’est délivré.',
-		'templates.mailpit.after':
-			'Indiquez à votre app le serveur SMTP ci-dessus, avec n’importe quel identifiant. Ouvrez l’app pour lire ce qu’elle a envoyé : connectez-vous en admin avec le mot de passe.',
-		'templates.mailpit.password': 'Mot de passe de la boîte',
-		'templates.meilisearch.description':
-			'Une recherche instantanée et tolérante aux fautes pour les données de votre app.',
-		'templates.meilisearch.after':
-			'Envoyez les documents avec la clé maître, puis créez des clés de recherche seule pour votre frontend. Ouvrez l’app pour essayer des recherches.',
-		'templates.meilisearch.key': 'Clé maître',
-		'templates.rustfs.description':
-			'Un stockage compatible S3 pour les fichiers de votre app, avec une console web.',
-		'templates.rustfs.after':
-			'Branchez n’importe quel SDK S3 (en path-style) sur l’adresse ci-dessus, avec les clés d’accès et secrète. Ouvrez l’app pour la console : elle se connecte avec les mêmes clés.',
-		'templates.rustfs.access_key': 'Clé d’accès',
-		'templates.rustfs.secret_key': 'Clé secrète',
-		'templates.category.messaging': 'Messagerie',
-		'templates.category.auth': 'Connexion et utilisateurs',
-		'templates.field.email': 'Saisissez une adresse e-mail, comme vous@example.com.',
-		'templates.mariadb.description':
-			'La base de données compatible MySQL, avec des mots de passe générés.',
-		'templates.mariadb.after':
-			'Branchez votre backend sur la chaîne de connexion ci-dessus : la base et l’utilisateur s’appellent tous deux app. Le mot de passe root sert seulement à l’administration.',
-		'templates.mariadb.password': 'Mot de passe de la base',
-		'templates.mariadb.root_password': 'Mot de passe root',
-		'templates.pgadmin.description':
-			'Une interface web pour parcourir, interroger et gérer vos bases PostgreSQL.',
-		'templates.pgadmin.after':
-			'Ouvrez l’app et connectez-vous avec votre e-mail et le mot de passe. Ajoutez un serveur avec l’adresse de votre app PostgreSQL, comme postgres.db, port 5432, utilisateur app.',
-		'templates.pgadmin.email': 'Votre e-mail',
-		'templates.pgadmin.email.help': 'Vous vous connectez à pgAdmin avec.',
-		'templates.pgadmin.password': 'Mot de passe de connexion',
-		'templates.rabbitmq.description':
-			'Un courtier de messages pour les files et les tâches de fond, avec une console de gestion.',
-		'templates.rabbitmq.after':
-			'Branchez vos workers avec la chaîne AMQP ci-dessus. Ouvrez l’app pour la console : connectez-vous en app avec le mot de passe.',
-		'templates.rabbitmq.password': 'Mot de passe',
-		'templates.nats.description':
-			'Une messagerie rapide entre services : publication, abonnement et requêtes, avec des flux JetStream enregistrés sur disque.',
-		'templates.nats.after':
-			'Connectez n’importe quel client NATS avec l’URL ci-dessus : le jeton qu’elle contient est obligatoire.',
-		'templates.nats.token': 'Jeton',
-		'templates.keycloak.description':
-			'La connexion pour vos apps : utilisateurs, OpenID Connect et OAuth 2.0, en mode développement.',
-		'templates.keycloak.after':
-			'Ouvrez l’app et connectez-vous en admin avec le mot de passe. Créez un realm et un client pour votre app ; l’adresse ci-dessus permet à votre backend de vérifier les jetons.',
-		'templates.keycloak.password': 'Mot de passe admin',
-		'templates.keycloak.hostname': 'Adresse publique (émetteur des jetons)',
-		'templates.connect.title': 'Se connecter depuis vos apps',
-		'templates.category.backend': 'Backends et API',
-		'templates.credential.api_key': 'Clé d’API',
-		'templates.credential.token_key': 'Clé de signature des jetons',
-		'templates.credential.websocket': 'Adresse WebSocket',
-		'templates.openobserve.description':
-			'Journaux, métriques et traces de vos apps via OpenTelemetry, avec recherche et tableaux de bord.',
-		'templates.openobserve.after':
-			'Pointez l’exportateur OpenTelemetry de votre app (OTLP en HTTP) vers l’adresse ci-dessus, avec votre e-mail et le mot de passe. Ouvrez l’app pour chercher et visualiser ce qu’elle a envoyé.',
-		'templates.openobserve.email': 'Votre e-mail',
-		'templates.openobserve.email.help':
-			'Vous vous connectez à OpenObserve avec, et vos apps envoient leurs données avec.',
-		'templates.openobserve.password': 'Mot de passe',
-		'templates.directus.description':
-			'Un backend pour votre frontend : modèles de données, API REST et GraphQL, fichiers et utilisateurs, avec une app d’administration.',
-		'templates.directus.after':
-			'Ouvrez l’app et connectez-vous avec votre e-mail et le mot de passe. Modélisez vos données, puis appelez son API REST ou GraphQL depuis votre frontend.',
-		'templates.directus.public_url': 'Adresse publique',
-		'templates.directus.email': 'Votre e-mail',
-		'templates.directus.email.help': 'Vous vous connectez à Directus avec.',
-		'templates.directus.password': 'Mot de passe admin',
-		'templates.directus.secret': 'Secret des jetons',
-		'templates.centrifugo.description':
-			'La messagerie temps réel en WebSocket pour vos frontends : canaux, présence et historique, publiés depuis votre backend.',
-		'templates.centrifugo.after':
-			'Votre backend publie via l’API ci-dessus avec la clé d’API, et signe les jetons de connexion avec la clé de signature. Votre frontend se connecte à l’adresse WebSocket. La page d’administration demande le mot de passe.',
-		'templates.centrifugo.origins': 'Origines autorisées',
-		'templates.centrifugo.origins.help':
-			'Là où tourne votre frontend, comme https://app.example.com ; plusieurs séparées par des espaces.',
-		'templates.centrifugo.admin_password': 'Mot de passe admin',
-		'templates.centrifugo.admin_secret': 'Secret de session admin',
-		'templates.centrifugo.hmac': 'Clé de signature des jetons',
-		'templates.centrifugo.api_key': 'Clé d’API',
-		'templates.mosquitto.description':
-			'Un broker MQTT pour les objets connectés et les apps temps réel, en TCP et en WebSocket pour les navigateurs.',
-		'templates.mosquitto.after':
-			'Connectez-vous à l’adresse MQTT ci-dessus en app avec le mot de passe. Les navigateurs utilisent l’adresse WebSocket. Les clients anonymes sont refusés.',
-		'templates.mosquitto.password': 'Mot de passe',
-		'templates.phpmyadmin.description': 'Une interface web pour vos bases MariaDB et MySQL.',
-		'templates.phpmyadmin.after':
-			'Ouvrez-le et connectez-vous avec l’utilisateur d’une base : le serveur est son adresse, comme mariadb.db, avec l’utilisateur et le mot de passe de la section Connexion et accès de cette base.',
-		'detail.tab.compose': 'Fichier compose',
-		'compose.title': 'Fichier compose',
-		'compose.description':
-			'Ce que cet environnement exécute. Modifiez-le et redéployez-le : checkship met en file un nouveau déploiement du fichier.',
-		'compose.from_deployment': (number: number, env: string) =>
-			`${env} exécute ce fichier, issu du déploiement n°${number}.`,
-		'compose.from_git': (env: string, branch: string) =>
-			`${env} se déploie depuis Git (${branch}) : son fichier compose est dans le dépôt. Modifiez-le là-bas et redéployez, ou écrivez-en un ci-dessous pour le déployer comme fichier compose.`,
-		'compose.from_archive': (env: string) =>
-			`${env} se déploie depuis une archive : son fichier compose est dedans. Envoyez une nouvelle archive, ou écrivez-en un ci-dessous pour le déployer comme fichier compose.`,
-		'compose.from_other': (env: string, other: string) =>
-			`${env} n’est pas encore déployé : ce fichier part de celui de ${other}.`,
-		'compose.none': (env: string) =>
-			`${env} n’est pas encore déployé. Écrivez son fichier compose ci-dessous pour le déployer.`,
-		'compose.template': (name: string) =>
-			`Elle exécute le modèle ${name}. Ses réglages sont les variables de l’app (Réglages), qui remplacent l’environnement écrit ici.`,
-		'compose.changed': 'Modifié',
-		'compose.reset': 'Rétablir',
-		'compose.copy': 'Copier',
-		'compose.download': 'Télécharger',
-		'compose.services': (list: string) => `Services : ${list}`,
-		'compose.help': 'Un fichier compose avec une clé services: au premier niveau.',
-		'compose.deploy': (env: string) => `Enregistrer et déployer en ${env}`,
-		'compose.deploy_hint':
-			'Déployer remplace ce qui tourne ; le déploiement précédent reste dans Déploiements, pour le redéployer.',
-		'compose.problem.empty': 'Écrivez d’abord un fichier compose.',
-		'compose.problem.tabs': 'Indentez avec des espaces : YAML n’accepte pas les tabulations.',
-		'compose.problem.no_services':
-			'Ajoutez une clé services: au premier niveau, avec au moins un service.',
-		'templates.compose.title': 'Fichier compose',
-		'templates.compose.description':
-			'Ce que Déployer envoie. Modifiez-le pour changer l’image, les ports ou les volumes ; les réglages ci-dessus restent des variables.',
-		'templates.compose.edited': 'Modifié',
-		'templates.compose.reset': 'Reprendre le fichier du modèle',
-		'templates.reason.compose': 'Corrigez le fichier compose pour déployer',
-		'templates.credential.username': 'Nom d’utilisateur',
-		'templates.credential.password': 'Mot de passe',
-		'templates.credential.email': 'E-mail',
-		'templates.credential.token': 'Jeton',
-		'templates.credential.admin_page': 'Page d’administration',
-		'templates.credential.admin_token': 'Jeton d’administration',
-		'templates.credential.master_key': 'Clé maître',
-		'templates.credential.access_key': 'Clé d’accès',
-		'templates.credential.secret_key': 'Clé secrète',
-		'templates.credential.database': 'Base de données',
-		'templates.credential.root_password': 'Mot de passe root',
-		'templates.signin.title': 'Comment vous connecter',
-		'templates.signin.description': (name: string) =>
-			`Ce que ${name} demande à l’ouverture. Retrouvez-le sur la page de l’app, dans Connexion et accès.`,
-		'templates.reveal': (label: string) => `Afficher : ${label.toLowerCase()}`,
-		'templates.hide': (label: string) => `Masquer : ${label.toLowerCase()}`,
-		'access.open': 'Connexion et accès',
-		'access.description': (name: string) =>
-			`Ce que ${name} demande à l’ouverture, et où vos apps l’atteignent. Lu dans ses variables.`,
-		'access.open_it': 'L’ouvrir',
-		'access.signin': 'Se connecter avec',
-		'access.no_signin': 'Rien à saisir depuis checkship :',
-		'access.outside': 'Depuis l’extérieur de la cible',
-		'access.outside.help':
-			'Depuis votre machine, par exemple un outil de base de données : le port publié par la cible.',
-		'access.first_start': (name: string) =>
-			`${name} ne lit sa connexion qu’au premier démarrage : changez-la ensuite dans ${name}, pas dans les variables.`,
-		'access.variables': 'Modifier les variables',
-		'access.not_deployed':
-			'Pas encore déployée : voici les valeurs avec lesquelles elle démarrera.',
-		'access.no_template':
-			'checkship ne reconnaît pas cette app comme un modèle : il ne peut pas savoir quelles variables servent à s’y connecter.',
-		'detail.tcp.outside': 'Depuis l’extérieur',
-		'detail.tcp.apps': 'Depuis vos apps',
-		'detail.tcp.copy': (address: string) => `Copier ${address}`,
-		'detail.visit.tcp': 'Pas de page web : elle s’atteint en TCP, voir Connexion et accès',
-		'templates.no_page': 'Pas de page web : vos apps s’y connectent à l’adresse ci-dessous.',
-		'templates.connect.description': (target: string) =>
-			`Vos applications sur ${target} l’atteignent à cette adresse, tant qu’elles publient un port.`,
-		'templates.connect.host': 'Adresse',
-		'templates.connect.url': 'Chaîne de connexion',
-		'templates.connect.copy_url': 'Copier la chaîne de connexion',
-		'templates.connect.copy_host': 'Copier l’adresse',
 		'app.edit': "Modifier l'application",
-		'app.delete': "Supprimer l'application",
 		'app.delete.confirm': (name: string) => `Voulez-vous vraiment supprimer l'application ${name} ?
 
 Cette action est IRRÉVERSIBLE et supprimera TOUTES LES DONNÉES associées sur chaque environnement : conteneurs, images, volumes, logs et networks.`,
@@ -290,7 +24,6 @@ Cette action est IRRÉVERSIBLE et supprimera TOUTES LES DONNÉES associées sur 
 		'app.no_deployments': 'Aucun déploiement',
 		'app.name.help':
 			"Le nom de l'application détermine le sous-domaine utilisé par les déploiements. C'est pourquoi vous devez <strong>uniquement</strong> utiliser des <strong>caractères alphanumériques</strong> et un <strong>nom unique</strong> au sein des différentes cibles.",
-		'app.how': 'Comment les services sont-ils exposés par checkship ?',
 		'app.how.placeholder.name': '<nom-app>',
 		'app.how.placeholder.scheme': '<scheme cible>://',
 		'app.how.placeholder.url': '<url cible>',
@@ -301,16 +34,13 @@ Cette action est IRRÉVERSIBLE et supprimera TOUTES LES DONNÉES associées sur 
 		'app.how.others': 'Autres services exposés (exemple: <code>dashboard</code>)',
 		'app.how.others.title': 'Autres services exposés (exemple: dashboard)',
 		'app.general': 'Paramètres généraux',
-		'app.vcs': 'Contrôle de version',
 		'app.vcs.enabled': 'Utiliser un contrôle de version ?',
 		'app.vcs.help':
 			"Si vous n'utilisez pas de contrôle de version, vous pourrez toujours déployer manuellement votre application.",
-		'app.vcs.token': "Jeton d'accès",
 		'app.vcs.token.help': `Jeton utilisé pour vous authentifier auprès du dépôt. Généralement connu sous le nom de <strong>Jeton d'accès personnel</strong>, vous pouvez trouver des instructions pour <a href="https://docs.github.com/authentication/keeping-your-account-and-data-secure/creating-a-personal-access-token" rel="noopener noreferrer" target="_blank">Github</a> et <a href="https://docs.gitlab.com/ee/user/profile/personal_access_tokens.html" rel="noopener noreferrer" target="_blank">Gitlab</a>, laissez vide si le dépôt est public.`,
 		'app.environment.production': 'Paramètres de production',
 		'app.environment.staging': 'Paramètres de staging',
 		'app.environment.target': 'Cible de déploiement',
-		'app.environment.target.changed': 'Cible mise à jour',
 		'app.environment.target.changed.description': (name: string) =>
 			`Si vous changez de cible, toutes les ressources liées à cette application déployées par checkship sur <strong>${name}</strong> seront <strong>SUPPRIMÉES</strong> et un déploiement sur la nouvelle cible sera programmé si possible. Si vous devez sauvegarder quelque chose, faites le avant de changer la cible.`,
 		'app.environment.vars': "Variables d'environnement",
@@ -347,7 +77,6 @@ Cette action est IRRÉVERSIBLE et supprimera TOUTES LES DONNÉES associées sur 
 		'target.blankslate': `Aucune cible pour le moment. <br />Les cibles déterminent sur quel hôte vos <strong>applications seront déployées</strong>. Commencez par <a href="${routes.createTarget}">en créer une !</a>`,
 		'target.general': 'Paramètres généraux',
 		'target.name.help': `Le nom est utilisé uniquement pour l'affichage. Vous pouvez choisir ce que vous voulez.`,
-		'target.manual_proxy': 'Proxy manuel',
 		'target.automatic_proxy_configuration': 'Exposer les services automatiquement',
 		'target.automatic_proxy_configuration.help': `Si activé, un proxy sera déployé sur la cible et vos services seront <a target="_blank" href="https://checkship-deploy.github.io/checkship/reference/providers/docker.html#exposing-services">automatiquement exposés</a>. Si désactivé, vous <strong>devrez faire le nécessaire</strong> pour rendre vos services accessibles en utilisant la méthode de votre choix. Changer ce paramètre <strong>pourra</strong> nécessiter le redéploiement de vos applications.`,
 		'target.url.help': `Toutes les applications déployées sur cette cible seront disponibles en tant que <strong>sous-domaine</strong> de cette URL racine (sans sous-chemin). Elle doit être <strong>unique</strong> parmi les cibles. Vous <strong>DEVEZ</strong> configurer un <strong>DNS wildcard</strong> pour les sous-domaines de telle sorte que <code>*.&lt;url configurée&gt;</code> redirige vers l'IP de cette cible.`,
@@ -413,11 +142,6 @@ Vous devriez probablement essayer de rendre la cible accessible avant de la supp
 		'registry.username': "Nom d'utilisateur",
 		'registry.password': 'Mot de passe',
 		'registry.name.help': `Le nom est utilisé uniquement pour l'affichage. Vous pouvez choisir ce que vous voulez.`,
-		// Account
-		// Deployment
-		'deployment.new': 'Nouveau déploiement',
-		'deployment.deploy': 'Déployer',
-		'deployment.redeploy': 'Redéployer',
 		'deployment.redeploy.confirm': (number: number) =>
 			`Le déploiement #${number} sera redéployé. La dernière version des variables d'environnement sera utilisée. Confirmez-vous cette action ?`,
 		'deployment.redeploy.failed': 'Erreur lors du redéploiement',
@@ -429,7 +153,6 @@ Vous devriez probablement essayer de rendre la cible accessible avant de la supp
 			`Aucun déploiement trouvé. Commencez par <a href="${routes.createDeployment(
 				app
 			)}">en créer un !</a>`,
-		'deployment.environment': 'Environnement',
 		'deployment.payload': 'Charge utile',
 		'deployment.payload.toggle_curl_command': 'Afficher / Masquer la commande cURL',
 		'deployment.payload.kind': 'Type',
@@ -439,41 +162,30 @@ Vous devriez probablement essayer de rendre la cible accessible avant de la supp
 			'Contenu du fichier de services (compose.yml si vous utilisez Docker Compose par exemple).',
 		'deployment.payload.archive': 'archive (tar.gz)',
 		'deployment.payload.vcs': 'git',
-		'deployment.payload.vcs.branch': 'Branche',
-		'deployment.payload.vcs.commit': 'Commit',
 		'deployment.payload.vcs.commit.help':
 			'Commit spécifique à déployer. Laissez vide pour déployer le dernier commit de la branche.',
 		'deployment.logs': 'Logs de déploiement',
-		'deployment.outdated': 'Déploiement obsolète',
 		'deployment.outdated.description': (href: string) =>
 			`Vous visualisez un ancien déploiement et les URLs exposées ici représentent ce qui a été exposé au moment du déploiement. Accéder à <a href="${href}">la dernière version</a>.`,
 		'deployment.started_at': 'démarré à',
 		'deployment.finished_at': 'terminé à',
 		'deployment.queued_at': 'demandé à',
 		'deployment.duration': 'durée',
-		'deployment.services': 'services déployés',
 		'deployment.branch': 'branche',
 		'deployment.commit': 'commit',
-		'deployment.error_code': 'code erreur',
 		'deployment.details_tooltip': (number: number) =>
 			`Voir les détails et logs du déploiement #${number}`,
 		'deployment.not_found':
 			"Il semblerait que le déploiement que vous recherchez n'existe pas. Retournez à",
 		'deployment.not_found.cta': "la page d'application",
-		'deployment.waiting_for_logs': 'En attente des logs...',
-		'deployment.logs.failed': 'Impossible de charger les logs, nouvel essai...',
 		'deployment.target': 'deployé sur',
-		'deployment.target.deleted': 'cible supprimée',
 		// Menu
 		'menu.toggle': 'Basculer le menu',
 		// Breadcrumb
 		'breadcrumb.home': 'Accueil',
 		'breadcrumb.applications': 'Applications',
 		'breadcrumb.settings': 'Paramètres',
-		'breadcrumb.application.new': 'Nouvelle application',
 		'breadcrumb.application.settings': (name: string) => `Paramètres de ${name}`,
-		'breadcrumb.deployment.new': 'Nouveau déploiement',
-		'breadcrumb.deployment.name': (number: number) => `Déploiement #${number}`,
 		'breadcrumb.targets': 'Cibles',
 		'breadcrumb.target.new': 'Nouvelle cible',
 		'breadcrumb.target.settings': (name: string) => `Paramètres de ${name}`,
@@ -557,30 +269,9 @@ Vous devriez probablement essayer de rendre la cible accessible avant de la supp
 		'account.api_key': "Clé d'API pour la CI",
 		'account.sign_out': 'Se déconnecter',
 		'account.sign_out_failed': "checkship n'a pas répondu. Vous êtes toujours connecté.",
-		'apps.summary': (count: number, failed: number, queued: number) =>
-			[
-				count === 1 ? '1 application' : `${count} applications`,
-				failed > 0
-					? failed === 1
-						? '1 déploiement de production en échec'
-						: `${failed} déploiements de production en échec`
-					: undefined,
-				queued > 0
-					? queued === 1
-						? '1 tâche en attente'
-						: `${queued} tâches en attente`
-					: undefined
-			]
-				.filter(Boolean)
-				.join(' · '),
-		'apps.no_deployment': 'Aucun déploiement',
 		'apps.on_target': (name: string) => `sur la cible ${name}`,
-		'apps.deletion_requested': 'Suppression demandée',
 		'apps.deletion_requested.description':
 			'Ses ressources sont en cours de suppression sur les cibles.',
-		'apps.empty.title': 'Créez votre première application',
-		'apps.empty.description':
-			"Une application regroupe les services d'un fichier compose, déployés en production et en staging.",
 		'targets.summary': (count: number, failing: number) =>
 			[count === 1 ? '1 cible' : `${count} cibles`, failing > 0 ? `${failing} en échec` : undefined]
 				.filter(Boolean)
@@ -608,59 +299,12 @@ Vous devriez probablement essayer de rendre la cible accessible avant de la supp
 		'status.ready': 'Prête',
 		// Annulation d'un déploiement (seelf#7)
 		'status.cancelled': 'Annulé',
-		'deployment.cancel': 'Annuler',
-		'deployment.cancel.title': (number: number) => `Annuler le déploiement n°${number} ?`,
-		'deployment.cancel.confirm': 'Annuler le déploiement',
-		'deployment.cancel.keep': 'Le garder',
-		'deployment.cancel.description.pending': (number: number) =>
-			`Le déploiement n°${number} attend encore son tour. Il ne sera pas lancé, et les déploiements en file après lui se déroulent normalement.`,
-		'deployment.cancel.description.running': (number: number) =>
-			`Le déploiement n°${number} s'arrête maintenant, où qu'il en soit : récupération des sources, téléchargement, construction ou démarrage des conteneurs. Les images déjà téléchargées restent en cache pour le prochain déploiement.`,
-		'deployment.cancel.warning':
-			"Si des conteneurs étaient déjà en cours de remplacement, cet environnement peut rester à moitié mis à jour. Redéployez le déploiement qu'il servait pour revenir en arrière.",
-		'deployment.cancel.done': (number: number) => `Déploiement n°${number} annulé`,
-		'deployment.cancel.requested': (number: number) => `Arrêt du déploiement n°${number}…`,
-		'deployment.cancelling': 'Annulation…',
-		'deployment.cancelled.ran':
-			'Annulé à la demande pendant son exécution. Si des conteneurs étaient en cours de remplacement, redéployez le déploiement précédent pour revenir en arrière.',
-		'deployment.cancelled.queued':
-			"Annulé à la demande avant son démarrage. Rien n'a changé sur la cible.",
-		'deployment.cancelled_line': (time: string) => `annulé à ${time}`,
-		'deployment.cancelled_ran_line': (time: string, duration: string) =>
-			`annulé à ${time} · durée ${duration}`,
-		'deployment.step.cancelled': 'Annulé',
-		'deployment.step.never_started': 'jamais démarré',
-		'deployment.logs.live': 'En direct',
-		'deployment.logs.reconnecting': 'Reconnexion…',
-		'deployment.logs.compacted':
-			"Les lignes de téléchargement et d'extraction se mettent à jour sur place, une par couche. Copier donne toutes les lignes écrites.",
-		'deployment.logs.nothing_cancelled':
-			"Rien n'a été écrit : le déploiement a été annulé avant de démarrer.",
 		deployment_cancelled: 'Annulé',
 		deployment_not_cancellable: 'Ce déploiement est déjà terminé, il ne peut plus être annulé.',
-		'detail.state.production.cancelled': 'Production annulée',
-		'detail.state.staging.cancelled': 'Staging annulé',
-		'deployment.promote.title': 'Promouvoir en production',
-		'deployment.promote.description': (number: number) =>
-			`Le déploiement #${number} sera redéployé en production, avec la même source.`,
-		'deployment.redeploy.description': (number: number, environment: string) =>
-			`Le déploiement #${number} sera redéployé en ${environment}, avec la même source.`,
-		'deployment.status_line': (environment: string, target: string) =>
-			`${environment} · cible ${target}`,
-		'deployment.finished_line': (time: string, duration: string) =>
-			`terminé à ${time} · durée ${duration}`,
-		'deployment.started_line': (time: string) => `démarré à ${time}`,
-		'deployment.queued_line': (time: string) => `en file depuis ${time}`,
-		'deployment.source': 'Source',
 		'deployment.source.kind': 'Type',
 		'deployment.source.git': 'Git',
 		'deployment.source.raw': 'Fichier compose',
 		'deployment.source.archive': 'Archive',
-		'deployment.queued_by': 'Demandé par',
-		'deployment.services.title': 'Services',
-		'deployment.not_exposed': 'Non exposé',
-		'deployment.logs.title': 'Journaux',
-		'deployment.outdated.link': (number: number) => `Aller au déploiement #${number}`,
 		'target.delete.description': (name: string) =>
 			`Les ressources de ses applications sont supprimées de l'hôte. Saisissez ${name} pour confirmer.`,
 		'target.delete.type_name': 'Nom de la cible',
@@ -673,290 +317,24 @@ Vous devriez probablement essayer de rendre la cible accessible avant de la supp
 			'Une cible est un hôte Docker sur lequel checkship déploie, sur cette machine ou via SSH.',
 		// Page application, tiroirs, réglages (DESIGN.md §11.6)
 		'app.settings': 'Réglages',
-		'app.created': (date: string, by: string) => `Créée le ${date} par ${by}`,
-		'app.on_target': (name: string) => `cible ${name}`,
-		'app.no_url': "Pas d'URL tant qu'un déploiement n'expose pas de service.",
 		'app.service.exposed': ' · exposé',
 		'app.service.internal': ' · interne',
 		'app.latest.details': 'Logs et détails',
 		'app.latest.follow': 'Suivre les logs',
 		'app.history': 'Historique',
 		'app.history.page': (page: number, pages: number) => `Page ${page} sur ${pages}`,
-		'app.empty.title': 'Lancez votre premier déploiement',
-		'app.empty.description':
-			'Lancez le premier déploiement depuis une branche Git, un fichier compose ou une archive.',
-		'app.env.empty.title': (env: string) => `Aucun déploiement en ${env}`,
-		'app.env.empty.production': 'Déployez ici quand une version est prête pour vos utilisateurs.',
-		'app.env.empty.staging': "Essayez vos changements ici avant qu'ils n'arrivent en production.",
-		'app.env.deploy': (env: string) => `Déployer en ${env}`,
-		'app.deleting.description':
-			"checkship supprime ses conteneurs, réseaux et volumes sur chaque cible. L'application quitte la liste une fois le nettoyage terminé.",
-		'app.delete.title': (name: string) => `Supprimer ${name} ?`,
-		'app.delete.description':
-			"checkship supprime tous les conteneurs, réseaux et volumes de cette application, en production et en staging, avec tous les déploiements et logs. C'est irréversible.",
-		'app.delete.type_name': (name: string) => `Tapez ${name} pour confirmer`,
-		'deploy.description': (app: string) =>
-			`${app} · s'exécute après les tâches déjà en file pour cet environnement`,
 		'deploy.environment.production': 'Production',
 		'deploy.environment.staging': 'Staging',
 		'deploy.environment.help': (target: string) => `Cible ${target}`,
-		'deploy.source.git': 'Git',
-		'deploy.source.raw': 'Fichier compose',
-		'deploy.source.archive': 'Archive',
-		'deploy.branch.help': (repository: string) => `Depuis ${repository}`,
-		'deploy.commit.placeholder': 'Dernier commit de la branche',
-		'deploy.commit.help': 'Facultatif. Un SHA complet ou court.',
-		'deploy.compose.what': 'un compose.yml',
-		'deploy.compose.hint': "Un fichier YAML. Ou collez-le dans l'éditeur ci-dessous.",
-		'deploy.compose.loaded_from': 'Chargé',
-		'deploy.compose.lines': (count: number) => (count === 1 ? '1 ligne' : `${count} lignes`),
-		'deploy.compose.clear': 'Effacer',
-		'deploy.compose.placeholder': 'services:\n  app:\n    image: …',
-		'deploy.compose.help':
-			'Coloré pendant la saisie. Les services qui publient un port obtiennent une URL.',
-		'deploy.archive.what': 'une archive .tar.gz',
-		'deploy.archive.hint': "Le fichier compose doit être à la racine de l'archive.",
-		'deploy.archive.invalid': "Ce n'est pas une archive .tar.gz. Déposez un autre fichier.",
-		'deploy.archive.missing': "Choisissez d'abord une archive.",
 		'deploy.archive.remove': 'Retirer le fichier',
-		'deploy.curl': 'Déployer depuis la CI avec cURL',
-		'deploy.curl.help':
-			"Le même déploiement en une requête. Elle contient votre clé d'API : gardez-la dans un secret de CI.",
-		'preview.finished': 'Terminé',
-		'preview.took': (duration: string) => `en ${duration}`,
-		'preview.started': (when: string) => `démarré ${when}`,
-		'preview.queued': (when: string) => `mis en file ${when}`,
-		'preview.last_lines': 'Dernières lignes du log',
-		'preview.full_log': 'Log complet',
-		'preview.open_page': 'Ouvrir la page',
-		'settings.general': 'Général',
-		'settings.general.new': 'Le nom fait partie de chaque URL exposée par checkship.',
-		'settings.general.edit':
-			'Le nom est dans chaque URL, il ne peut donc pas changer après la création.',
-		'settings.name.help': 'Lettres minuscules, chiffres et tirets.',
-		'settings.how.intro': 'Chaque service qui publie un port obtient une URL sur sa cible :',
-		'settings.how.main.production': 'le premier service exposé, en production',
-		'settings.how.main.staging': 'le premier service exposé, en staging',
-		'settings.how.other': 'chaque autre service exposé',
-		'settings.vcs.description': 'Déployez depuis une branche Git, ici ou depuis la CI.',
-		'settings.vcs.use': 'Utiliser un dépôt Git',
-		'settings.vcs.use.help': 'Désactivé : fichiers compose ou archives uniquement.',
-		'settings.vcs.url': 'URL du dépôt',
-		'settings.vcs.token.help':
-			'Seulement pour les dépôts privés. Plus jamais affiché une fois enregistré.',
-		'settings.environments': 'Environnements',
-		'settings.environments.description':
-			"Chaque environnement tourne sur une cible. Ses variables et ses domaines s'ouvrent dans un tiroir.",
-		'settings.variables': 'Variables',
-		// Domaines personnalisés (seelf#5)
-		'settings.domains': 'Domaines',
-		'settings.domains.explain':
-			'Les domaines servent un environnement à votre propre adresse, comme shop.acme.com, en plus de celle que checkship lui donne. Vous faites pointer le DNS du domaine vers la cible ; checkship le route et obtient le certificat HTTPS.',
-		'settings.domains.list': (env: string) =>
-			`Les domaines de ${env} et l’état de chacun. Ouvrez Domaines pour en ajouter, en corriger, ou voir l’enregistrement DNS à créer.`,
-		'settings.domains.primary': 'principal',
-		'domains.summary': (count: number) => (count === 1 ? '1 domaine' : `${count} domaines`),
-		'domains.summary.none': 'Aucun domaine',
-		'domains.title': (env: string) => `Domaines · ${env}`,
-		'domains.description':
-			'Servez cet environnement à vos propres domaines. Chacun s’ajoute à son adresse par défaut, qui continue de fonctionner.',
-		'domains.how': 'Comment ça marche',
-		'domains.how.1.title': '1 · Ajoutez le domaine',
-		'domains.how.1': 'Sous le service qui doit y répondre : celui du site ou de l’API.',
-		'domains.how.2.title': '2 · Pointez le DNS ici',
-		'domains.how.2':
-			'Créez l’enregistrement indiqué sous Enregistrements DNS à créer, chez votre fournisseur DNS. Le statut passe à Pointe ici.',
-		'domains.how.3.title': '3 · Enregistrez',
-		'domains.how.3': (env: string) =>
-			`${env} est redéployé avec le domaine. Le HTTPS arrive tout seul à la première visite.`,
-		'domains.never_deployed':
-			'Cet environnement n’a pas encore été déployé, checkship ne connaît donc pas ses services. Déployez une fois, ou ajoutez un service par son nom ci-dessous.',
-		'domains.service.port': (port: number) => `port ${port}`,
-		'domains.service.also_at': 'aussi sur',
-		'domains.service.main':
-			'Le premier port web du service. Chaque domaine listé ici affiche la même chose que son adresse par défaut, qui continue aussi de fonctionner. Le premier est le principal : le bouton Visiter et les liens l’utilisent.',
-		'domains.service.other':
-			'Ce service a ses propres domaines : ils mènent à lui plutôt qu’au service principal. Un service sans port web ne peut pas avoir de domaine.',
-		'domains.remove': (hostname: string) => `Retirer ${hostname}`,
-		'domains.removed': (hostname: string) =>
-			`${hostname} sera retiré à l’enregistrement. Supprimez aussi son enregistrement DNS chez votre fournisseur, pour que le nom ne pointe plus vers ce serveur.`,
-		'domains.add': (service: string) => `Ajouter un domaine à ${service}`,
-		'domains.add.help':
-			'Seulement le nom, comme api.acme.com : sans https://, port ni chemin. Il ne doit pas être utilisé par une autre application.',
-		'domains.add.placeholder': 'shop.acme.com',
-		'domains.add.button': 'Ajouter',
-		'domains.other_service': 'Un autre service',
-		'domains.other_service.help':
-			'Son nom dans le fichier compose. Les domaines d’un service sans port web sont ignorés au déploiement, et le journal le dit.',
-		'domains.other_service.button': 'Ajouter le service',
-		'domains.legend': 'Ce que veulent dire les statuts',
-		'domains.legend.intro':
-			'checkship cherche chaque domaine dans le DNS puis, quand il pointe ici, vérifie le certificat que le serveur renvoie. Rien d’autre n’est envoyé au domaine.',
-		'domains.legend.points_here':
-			'Le DNS envoie les visiteurs vers cette cible. Prêt à enregistrer.',
-		'domains.legend.points_elsewhere':
-			'Le DNS les envoie vers un autre serveur. Corrigez d’abord l’enregistrement.',
-		'domains.legend.no_record': 'Le nom n’existe pas encore. Créez l’enregistrement ci-dessous.',
-		'domains.legend.behind_cloudflare':
-			'Le proxy de Cloudflare cache le serveur. Ça fonctionne ; la vérification ne peut juste pas voir au travers.',
-		'domains.legend.caa_blocks':
-			'Un enregistrement CAA interdit Let’s Encrypt : aucun certificat ne peut être émis.',
-		'domains.legend.default_certificate':
-			'Le HTTPS n’est pas encore émis. Il est demandé à la première visite une fois le DNS pointé ici.',
-		'domains.legend.certificate_ok':
-			'Le HTTPS fonctionne, avec Let’s Encrypt, et se renouvelle seul.',
-		'domains.status.unchecked': 'Pas encore vérifié',
-		'domains.status.points_here': 'Pointe ici',
-		'domains.status.points_elsewhere': 'Pointe ailleurs',
-		'domains.status.points_elsewhere.at': (addresses: string) =>
-			addresses ? `Pointe ailleurs · ${addresses}` : 'Pointe ailleurs',
-		'domains.status.no_record': 'Aucun enregistrement DNS',
-		'domains.status.behind_cloudflare': 'Derrière Cloudflare',
-		'domains.status.unknown': 'DNS non vérifié',
-		'domains.status.caa_blocks': 'CAA bloque Let’s Encrypt',
-		'domains.status.certificate_ok': 'Certificat OK',
-		'domains.status.default_certificate': 'Certificat par défaut',
-		'domains.status.unreachable': 'Aucune réponse sur 443',
-		'domains.hint.unchecked': 'Vérifié à l’enregistrement ou avec Vérifier à nouveau.',
-		'domains.hint.primary': 'Principal : le bouton Visiter et les liens des services l’utilisent.',
-		'domains.hint.ready': 'Servi aussi à cette adresse.',
-		'domains.hint.no_record':
-			'Créez l’enregistrement ci-dessous avant d’enregistrer, sinon la demande de certificat échoue.',
-		'domains.hint.points_elsewhere': (found: string, expected: string) =>
-			`Il résout vers ${found}, mais cette cible répond sur ${expected || 'une autre adresse'}. Corrigez l’enregistrement ci-dessous ; d’ici là, la demande de certificat échoue.`,
-		'domains.hint.behind_cloudflare':
-			'La vérification ne voit pas derrière le proxy de Cloudflare. Utilisez le mode SSL/TLS Full (strict) une fois le certificat émis.',
-		'domains.hint.unknown': 'Le DNS n’a pas pu être vérifié. Réessayez dans un instant.',
-		'domains.hint.caa_blocks': (issuers: string) =>
-			`Un enregistrement CAA n’autorise que ${issuers || 'd’autres autorités'}, Let’s Encrypt refuse donc. Ajoutez un enregistrement CAA issue "letsencrypt.org".`,
-		'domains.hint.default_certificate':
-			'Pas encore émis : tant que Let’s Encrypt ne l’a pas validé, les navigateurs voient le certificat du proxy. Visitez-le une fois, puis vérifiez à nouveau.',
-		'domains.hint.unreachable':
-			'Rien n’a répondu sur le port 443 de la cible. Vérifiez que le port est ouvert dans son pare-feu.',
-		'domains.records': 'Enregistrements DNS à créer',
-		'domains.records.help':
-			'Créez-les d’abord, puis enregistrez. Un sous-domaine pointe vers l’adresse par défaut du service ; un domaine nu (acme.com) ne peut pas avoir de CNAME et reçoit les adresses du serveur.',
-		'domains.records.domain': 'Domaine',
-		'domains.records.type': 'Type',
-		'domains.records.value': 'Valeur',
-		'domains.notice': (env: string) =>
-			`Enregistrer redéploie ${env}. Les certificats viennent de Let’s Encrypt à la première visite une fois le DNS pointé ici. Seulement 5 échecs par domaine et par heure sont permis : vérifiez le DNS avant d’enregistrer.`,
-		'domains.check': 'Vérifier à nouveau',
-		'domains.save': 'Enregistrer et redéployer',
-		'domains.save.failed': (count: number) =>
-			count === 1
-				? 'Rien n’a été enregistré : 1 domaine doit changer.'
-				: `Rien n’a été enregistré : ${count} domaines doivent changer.`,
-		'domains.manual': (target: string) =>
-			`Cet environnement tourne sur ${target}, une cible avec un proxy manuel : checkship n’y route pas le trafic et ne peut donc pas servir de domaines personnalisés. Configurez-les dans votre propre proxy, ou donnez une URL à la cible pour que checkship fasse tourner son proxy.`,
-		'domains.manual.link': 'Ouvrir la cible',
-		'domains.manual.why':
-			'Pourquoi : un proxy manuel signifie que vous faites tourner le vôtre (nginx, Caddy…) devant les conteneurs. checkship les déploie mais ne touche jamais au routage, il n’a donc aucun endroit où ajouter un domaine ou un certificat.',
-		'domains.error.used_by': (app: string) =>
-			`Déjà utilisé par l’application ${app}. Un domaine ne sert qu’une seule application.`,
-		'domains.also_at': 'Aussi sur',
-		'domains.primary.explain':
-			'Le domaine principal est le premier ajouté au service principal. Toutes les adresses affichent la même application ; celle par défaut continue de fonctionner si le DNS a un problème.',
 		'domains.services.explain':
 			'Les adresses de chaque service, vos domaines d’abord, puis l’adresse par défaut donnée par checkship.',
-		'domains.url.default': 'par défaut',
-		'hostname.required': 'Saisissez un domaine comme api.acme.com.',
-		'hostname.not_a_name': 'Seulement le domaine : sans https://, port ni chemin.',
-		'hostname.wildcard': 'Les domaines génériques (wildcard) ne sont pas encore pris en charge.',
-		'hostname.ip': 'Une adresse IP n’est pas un domaine.',
 		invalid_hostname: 'Ce n’est pas un nom de domaine valide.',
-		'cloudflare.title': 'Tout configurer avec Cloudflare',
-		'cloudflare.intro': (target: string) =>
-			`Le DNS de ce domaine est chez Cloudflare. Donnez une fois un jeton à checkship : il crée les enregistrements et, si ${target} n’est pas joignable depuis Internet, un tunnel Cloudflare. Plus rien à recopier à la main.`,
-		'cloudflare.step1': 'Créer un jeton sur Cloudflare',
-		'cloudflare.step1.help':
-			'Ouvrez Cloudflare : la page est déjà remplie avec ces autorisations. Cliquez sur Continue to summary, puis Create Token, et copiez-le.',
-		'cloudflare.permissions': 'Autorisations',
-		'cloudflare.token_name': (target: string) => `checkship · ${target}`,
-		'cloudflare.open': 'Ouvrir Cloudflare',
-		'cloudflare.step2': 'Coller le jeton',
-		'cloudflare.token': 'Jeton d’API Cloudflare',
-		'cloudflare.token.placeholder': 'Collez le jeton ici',
-		'cloudflare.token.help':
-			'Conservé sur ce serveur checkship et envoyé uniquement à Cloudflare ; il n’est plus jamais affiché. Révoquez-le quand vous voulez depuis votre profil Cloudflare, sous API Tokens.',
-		'cloudflare.connect': 'Connecter',
-		'cloudflare.connected': (account: string) =>
-			account ? `Connecté à ${account}` : 'Connecté à Cloudflare',
-		'cloudflare.zones': (zones: string) => `Domaines qu’il peut gérer : ${zones}`,
-		'cloudflare.replace_token': 'Utiliser un autre jeton',
-		'cloudflare.step3': 'Comment les visiteurs arrivent-ils sur cette cible ?',
-		'cloudflare.step3.help':
-			'Puis appuyez sur Configurer et redéployer : les domaines sont enregistrés et checkship fait le reste sur Cloudflare.',
 		'cloudflare.way': 'Les visiteurs arrivent',
-		'cloudflare.way.tunnel': 'Par un tunnel Cloudflare',
-		'cloudflare.way.dns': 'Par un enregistrement DNS',
-		'cloudflare.way.recommended': 'conseillé ici',
-		'cloudflare.way.tunnel.help':
-			'Pour une machine qu’Internet ne peut pas joindre, comme un ordinateur ou un serveur à la maison : aucun port à ouvrir. checkship lance le connecteur à côté de son proxy.',
-		'cloudflare.way.tunnel.not_allowed':
-			'Ce jeton n’a pas pu créer de tunnel. Ajoutez-lui Cloudflare Tunnel · Edit sur Cloudflare, puis choisissez ceci et relancez la configuration.',
-		'cloudflare.way.dns.help':
-			'Pour un serveur avec une adresse publique et les ports 80 et 443 ouverts : un enregistrement proxifié pointe vers lui, et le HTTPS vient de Let’s Encrypt.',
-		'cloudflare.setup': 'Configurer et redéployer',
-		'cloudflare.running':
-			'Configuration sur Cloudflare… La première fois, télécharger le connecteur du tunnel peut prendre une à deux minutes.',
-		'cloudflare.tasks': 'Fait sur Cloudflare',
-		'cloudflare.task.tunnel': 'Tunnel prêt',
-		'cloudflare.task.routes': 'Routes ajoutées',
-		'cloudflare.task.records': 'Enregistrements DNS en place',
-		'cloudflare.task.connector': 'Connecteur lancé',
-		'cloudflare.task.cleanup': 'Anciens enregistrements supprimés',
-		'cloudflare.live': (url: string) => `${url} est en ligne`,
-		'cloudflare.live.help':
-			'Cloudflare peut mettre une minute à répondre partout. Le domaine indique ensuite Derrière Cloudflare : la vérification ne voit pas au-delà du proxy de Cloudflare, c’est normal.',
-		'cloudflare.what':
-			'checkship ne touche qu’aux enregistrements qu’il crée, marqués « managed by checkship » dans Cloudflare. Un enregistrement à vous pour le même nom n’est jamais remplacé sans vous demander.',
-		'cloudflare.problem.permission': (permission: string) =>
-			`Il manque l’autorisation ${permission} au jeton.`,
-		'cloudflare.problem.said': (message: string) => `Réponse de Cloudflare : « ${message} ».`,
-		'cloudflare.problem.fix.tunnel':
-			'Sur Cloudflare, ouvrez My Profile › API Tokens (ou Manage Account › Account API Tokens pour un jeton cfat_), modifiez ce jeton et ajoutez Account › Cloudflare Tunnel › Edit (parfois nommé Cloudflare One Connector: cloudflared › Write). Le jeton reste le même : choisissez le tunnel et relancez Configurer et redéployer.',
-		'cloudflare.problem.fix':
-			'Rouvrez Cloudflare pour créer un jeton avec les trois autorisations, puis collez le nouveau.',
-		'cloudflare.outside': (domains: string) => `Absents de ce compte Cloudflare : ${domains}`,
-		'cloudflare.outside.help':
-			'Le compte du jeton ne contient pas ces domaines, checkship n’y a donc pas touché. Configurez-les à la main, ou connectez un jeton du compte qui les contient.',
 		'cloudflare.conflict': (hostname: string) =>
 			`${hostname} a déjà un enregistrement que checkship n’a pas créé`,
 		'cloudflare.conflict.help': (type: string, content: string) =>
 			`${type} → ${content}. Gardez-le s’il sert à autre chose ; remplacez-le pour envoyer ce domaine ici.`,
-		'cloudflare.fix.title': (hostname: string) => `Diriger ${hostname} vers le tunnel`,
-		'cloudflare.fix.why': (type: string, content: string) =>
-			`Il a déjà un enregistrement que checkship n’a pas créé (${type} → ${content}), checkship n’y a donc pas touché. Remplacez-le dans Cloudflare en quatre étapes, ou laissez checkship le faire plus bas.`,
-		'cloudflare.fix.why.dns_edit':
-			'Ce jeton peut seulement lire les enregistrements DNS : ajoutez celui-ci vous-même sur Cloudflare, comme ci-dessous. Ou ajoutez DNS · Edit au jeton et relancez Configurer et redéployer.',
-		'cloudflare.fix.open': 'Ouvrir les enregistrements DNS du domaine sur Cloudflare',
-		'cloudflare.fix.open.button': (zone: string) => `Ouvrir les enregistrements DNS de ${zone}`,
-		'cloudflare.fix.delete': 'Supprimer l’enregistrement qui gêne',
-		'cloudflare.fix.delete.help':
-			'Cliquez sur Edit sur cette ligne, puis Delete. 100:: est l’adresse factice de Cloudflare pour « aucun serveur » : s’il sert à une règle de redirection ou à un Worker, gardez-le et utilisez un autre domaine.',
-		'cloudflare.fix.add':
-			'Ajouter cet enregistrement : cliquez sur Add record, remplissez-le ainsi, puis Save',
-		'cloudflare.fix.type': 'Type',
-		'cloudflare.fix.name': 'Name',
-		'cloudflare.fix.name.root': (zone: string) => `le domaine lui-même, ${zone}`,
-		'cloudflare.fix.target': 'Target',
-		'cloudflare.fix.copy': 'Copier la cible',
-		'cloudflare.fix.proxy': 'Proxy status',
-		'cloudflare.fix.proxied': 'Proxied (nuage orange activé)',
-		'cloudflare.fix.add.help':
-			'La cible est l’adresse propre de votre tunnel. Proxied doit rester activé : un tunnel ne répond qu’à travers le proxy de Cloudflare.',
-		'cloudflare.fix.check': 'Vérifier',
-		'cloudflare.fix.check.help':
-			'checkship cherche l’enregistrement sur Cloudflare et le prend en charge, pour qu’il suive vos domaines ensuite.',
-		'cloudflare.fix.check.button': 'Vérifier l’enregistrement',
-		'cloudflare.fix.or':
-			'Ou laissez checkship le faire : il supprime l’enregistrement qui gêne et ajoute celui ci-dessus.',
-		'cloudflare.fix.done': (hostname: string) => `${hostname} pointe vers le tunnel`,
-		'cloudflare.fix.done.help':
-			'L’enregistrement est en place et géré par checkship. Les visiteurs arrivent sur cette cible par Cloudflare.',
-		'cloudflare.conflict.keep': 'Le garder',
-		'cloudflare.conflict.replace': 'Remplacer l’enregistrement',
 		'cloudflare.account': 'Compte',
 		'cloudflare.tunnel': 'Tunnel',
 		'cloudflare.tunnel.state': (status: string, connections: number) =>
@@ -991,35 +369,12 @@ Vous devriez probablement essayer de rendre la cible accessible avant de la supp
 		too_many_domains: 'Trop de domaines : 20 par service, 50 par environnement.',
 		custom_domains_need_automatic_proxy:
 			'Cette cible utilise un proxy manuel, elle ne peut donc pas servir de domaines personnalisés.',
-		'settings.target_changed.title': (env: string, from: string, to: string) =>
-			`${env} passe de ${from} à ${to}`,
-		'settings.target_changed.description':
-			"À l'enregistrement, checkship retire cet environnement de l'ancienne cible et redéploie son dernier déploiement sur la nouvelle. Les données des volumes ne sont pas copiées.",
-		'settings.create': "Créer l'application",
 		'settings.create_target': "Créez d'abord une cible",
-		'vars.title': (env: string) => `Variables de ${env}`,
-		'vars.description':
-			'Utilisées dès le prochain déploiement. Elles remplacent les valeurs du fichier compose.',
-		'vars.env.what': 'un fichier .env',
-		'vars.env.hint': 'Ses variables vont dans un nouveau bloc de service que vous pouvez renommer.',
-		'vars.empty': 'Aucune variable. Les services utilisent les valeurs du fichier compose.',
-		'vars.service': 'Service',
-		'vars.service.placeholder': 'Nom dans le fichier compose',
-		'vars.values': 'Variables',
-		'vars.known': (names: string) => `Services du dernier déploiement : ${names}`,
-		'vars.remove': (name: string) => `Retirer ${name}`,
-		'vars.add': 'Ajouter un service',
-		'vars.save': 'Enregistrer les variables',
-		'vars.done': 'Terminé',
-		'vars.summary': (services: number, variables: number) =>
-			`${services === 1 ? '1 service' : `${services} services`} · ${variables === 1 ? '1 variable' : `${variables} variables`}`,
-		'vars.summary.none': 'Aucune variable',
 		'jobs.summary': (count: number) =>
 			count === 0 ? 'File vide' : count === 1 ? '1 tâche en file' : `${count} tâches en file`,
 		'jobs.failed_retrying': 'Échec, nouvel essai',
 		'jobs.queued_at': (date: string) => `En file ${date}`,
 		'jobs.not_before': (date: string) => `Pas avant ${date}`,
-		'jobs.queued': 'En file',
 		'jobs.not_before.label': 'Pas avant',
 		'jobs.next_try': (time: string) => `prochain essai à ${time}`,
 		'jobs.payload.title': 'Contenu',
@@ -1061,7 +416,6 @@ Vous devriez probablement essayer de rendre la cible accessible avant de la supp
 		'errors.not_found.deployment': 'Déploiement introuvable',
 		'errors.not_found.page': 'Page introuvable',
 		'errors.back.apps': 'Retour aux applications',
-		'errors.back.app': "Retour à l'application",
 		'errors.back.targets': 'Retour aux cibles',
 		'errors.back.registries': 'Retour aux registres',
 		close: 'Fermer',
@@ -1211,170 +565,16 @@ Vous devriez probablement essayer de rendre la cible accessible avant de la supp
 		'targets.section.general': 'Son nom, et l’URL où ses services sont exposés.',
 		'targets.section.provider':
 			'Où checkship lance les conteneurs : cette machine, ou un serveur via SSH.',
-		'deploy.section': 'Quoi déployer',
-		'deploy.section.description':
-			"Choisissez l'environnement et la source. Il s'exécute après les tâches déjà en file pour cet environnement.",
-		// Détails de l'application v3 (DESIGN.md §11.7)
-		'detail.visit': 'Ouvrir',
-		'detail.visit.domain': (domain: string) => `Visiter ${domain}`,
-		'detail.visit.none': "Pas d'URL tant qu'un déploiement n'expose pas de service",
-		'detail.deploy': 'Déployer',
-		'detail.deploy.hint': (branch: string) =>
-			`Déployer le dernier commit de ${branch} en production`,
-		'detail.deploy.more': 'Autres façons de déployer',
-		'detail.menu.git': 'Depuis Git',
-		'detail.menu.deploy.production': 'Déployer en production',
-		'detail.menu.deploy.staging': 'Déployer en staging',
-		'detail.menu.latest': (branch: string) => `${branch} · dernier commit`,
-		'detail.menu.pick_branch': 'Choisir une branche',
-		'detail.menu.other': 'Autres sources',
-		'detail.menu.compose': 'Fichier compose…',
-		'detail.menu.compose.hint': 'Coller ou déposer un compose.yml',
-		'detail.menu.archive': 'Archive…',
-		'detail.menu.archive.hint': 'Envoyer un .tar.gz',
-		'detail.menu.again': 'À nouveau',
-		'detail.menu.redeploy': (number: number) => `Redéployer la production #${number}`,
-		'detail.menu.redeploy.hint': 'Même source et mêmes variables',
-		'detail.state.production.live': 'Production en ligne',
-		'detail.state.production.deploying': 'Production en déploiement',
-		'detail.state.production.failed': 'Production en échec',
-		'detail.state.production.none': 'Production non déployée',
-		'detail.state.staging.live': 'Staging en ligne',
-		'detail.state.staging.deploying': 'Staging en déploiement',
-		'detail.state.staging.failed': 'Staging en échec',
-		'detail.state.staging.none': 'Staging non déployé',
-		'detail.tabs': 'Application',
-		'detail.tab.overview': "Vue d'ensemble",
-		'detail.tab.deployments': 'Déploiements',
-		'detail.tab.settings': 'Réglages',
-		'detail.tab.logs': 'Logs',
-		'detail.app_logs': "Logs de l'app",
-		'logs.environment': 'Environnement',
-		'logs.service': 'Service',
-		'logs.service.all': 'Tous les services',
-		'logs.tail': 'Lignes à charger',
-		'logs.tail.option': (count: number) => `${count} dernières lignes`,
-		'logs.search': 'Rechercher dans les lignes',
-		'logs.search.placeholder': 'Rechercher, -mot pour masquer',
-		'logs.search.count': (shown: number, total: number) => `${shown} sur ${total}`,
-		'logs.errors_only': 'Erreurs seulement',
-		'logs.status.connecting': 'Connexion',
-		'logs.status.live': 'En direct',
-		'logs.status.paused': 'En pause',
-		'logs.status.reconnecting': 'Reconnexion',
-		'logs.status.stopped': 'Arrêté',
-		'logs.pause': 'Pause',
-		'logs.follow': 'Suivre',
-		'logs.timestamps': 'Horodatage',
-		'logs.wrap': 'Retour à la ligne',
-		'logs.clear': "Vider l'affichage",
-		'logs.copy': 'Copier',
-		'logs.copy.more': 'Autres options de copie',
-		'logs.copy.all': 'Tout copier',
-		'logs.copy.all.description': (count: number) => `Les ${count} lignes affichées, une par ligne`,
-		'logs.copy.one_line': 'Copier sur une ligne',
-		'logs.copy.one_line.description': 'Les lignes affichées, jointes par « | »',
-		'logs.download': 'Télécharger le .log',
-		'logs.copy_line': 'Copier cette ligne',
-		'logs.copied.all': (count: number) => `${count} lignes copiées`,
-		'logs.copied.one_line': (count: number) => `${count} lignes copiées sur une ligne`,
-		'logs.copied.line': 'Ligne copiée',
-		'logs.filters': 'Filtres et affichage',
-		'logs.containers': 'Conteneurs',
-		'logs.state.running': 'En cours',
-		'logs.state.restarting': 'Redémarrage',
-		'logs.state.exited': (code: number | null) => (code === null ? 'Arrêté' : `Arrêté (${code})`),
-		'logs.state.paused': 'En pause',
-		'logs.state.created': 'Créé',
-		'logs.state.removing': 'Suppression',
-		'logs.state.dead': 'Mort',
-		'logs.health.healthy': 'sain',
-		'logs.health.unhealthy': 'en échec',
-		'logs.health.starting': 'démarrage',
-		'logs.restarts': (count: number) => (count === 1 ? '1 redémarrage' : `${count} redémarrages`),
-		'logs.footer.following': (count: number) => `Suivi · ${count} lignes`,
-		'logs.footer.paused': (shown: number, total: number) =>
-			`En pause · ${shown} sur ${total} lignes`,
-		'logs.footer.filtered': (shown: number, total: number) => `${shown} sur ${total} lignes`,
-		'logs.footer.source': 'Les logs viennent de Docker, checkship ne garde rien',
-		'logs.dropped':
-			'Les lignes les plus anciennes ont été retirées pour garder les 5 000 dernières.',
-		'logs.new_lines': (count: number) =>
-			count === 1 ? '1 nouvelle ligne' : `${count} nouvelles lignes`,
-		'logs.connecting': 'Connexion aux conteneurs…',
-		'logs.empty': 'Aucune ligne pour le moment. Les nouvelles apparaissent ici dès leur écriture.',
-		'logs.reconnecting':
-			'Connexion perdue. Reconnexion, les lignes reprennent après la dernière affichée.',
-		'logs.stopped.title': 'Tous les conteneurs sont arrêtés',
-		'logs.stopped.description': 'Le flux reste ouvert et reprend au prochain démarrage.',
-		'logs.redeploy': 'Redéployer',
-		'logs.never.title': 'Rien ne tourne pour le moment',
-		'logs.never.description': (environment: string) =>
-			`Déployez ${environment} pour voir ici les logs de ses conteneurs.`,
-		'logs.never.action': (environment: string) => `Déployer ${environment}`,
-		'logs.too_many.title': 'Trop de flux de logs ouverts',
-		'logs.too_many.description':
-			"Vous pouvez en suivre 3 à la fois. Fermez l'onglet Logs dans une autre fenêtre, puis réessayez.",
-		'logs.retry': 'Réessayer',
-		'logs.unavailable.title': 'Docker ne peut pas lire ces logs',
-		'logs.unavailable.description':
-			'Les conteneurs utilisent un pilote de logs sans copie locale. Utilisez json-file, local ou journald, ou laissez la double journalisation activée.',
-		'logs.unavailable.link': 'À propos des pilotes de logs',
-		'logs.failed.title': 'Le flux s’est arrêté',
-		'logs.failed.description':
-			'Un problème est survenu pendant la lecture des logs. Réessayez dans un instant.',
-		'logs.no_match.title': 'Aucune ligne ne correspond',
-		'logs.no_match.description': 'Modifiez la recherche ou les filtres pour voir plus de lignes.',
-		'logs.no_match.action': 'Afficher toutes les lignes',
-		'logs.fallback.title': 'Appuyez sur Ctrl+C pour copier',
-		'logs.fallback.description':
-			'Cette page est servie en HTTP simple, le navigateur empêche donc checkship de copier pour vous. Le texte est sélectionné.',
-		'logs.fallback.done': 'Terminé',
-		'logs.truncated': 'Ligne coupée à 64 Kio',
-		'detail.running.title': (number: number, env: string) =>
-			`Le déploiement #${number} est en cours en ${env}`,
-		'detail.running.serving': (number: number) => `la production sert toujours #${number}`,
-		'detail.follow_logs': 'Suivre les logs',
-		'detail.logs': 'Log du déploiement',
-		'detail.environments': 'Environnements',
-		'detail.environments.help': "Le staging est testé d'abord, puis promu en production.",
-		'detail.card.live': 'En ligne',
-		'detail.card.deploying': 'Déploiement',
-		'detail.card.failed': 'Échec',
 		'detail.promote': (number: number) => `Promouvoir #${number}`,
-		'detail.promote.newer': (number: number) =>
-			`Le staging #${number} a un commit plus récent que la production`,
-		'detail.promote.same': 'La production reçoit la même source avec ses propres variables',
-		'detail.promote.wait': (number: number) => `Attendez la fin de #${number}`,
-		'detail.promote.failed': 'Seul un déploiement de staging réussi peut être promu',
-		'detail.promote.none': "Déployez d'abord en staging, puis promouvez-le ici",
-		'detail.services': 'Services',
-		'detail.services.from': (production: string, staging: string) =>
-			`De la production ${production} et du staging ${staging}`,
 		'detail.services.service': 'Service',
-		'detail.services.internal': 'interne',
-		'detail.services.none': 'Les services apparaissent ici après le premier déploiement.',
-		'detail.recent': 'Déploiements récents',
-		'detail.recent.all': 'Tous les déploiements',
 		'detail.filter.all': 'Tous',
-		'detail.filter.any': 'Tout statut',
-		'detail.filter.search': 'Branche, commit ou #numéro',
 		'detail.column.when': 'Quand · durée',
 		'detail.row.actions': 'Actions',
-		'detail.row.menu': (number: number) => `Actions du déploiement #${number}`,
-		'detail.row.logs': 'Voir les logs',
-		'detail.row.promote': 'Promouvoir en production',
-		'detail.row.copy': 'Copier le lien',
-		'detail.list.count': (shown: number, total: number) =>
-			total === 1 ? '1 déploiement' : `${shown} sur ${total} déploiements`,
-		'list.show_more': (count: number) => `Afficher plus (${count})`,
 		'list.took': (duration: string) => `en ${duration}`,
 		'charts.today': "Aujourd'hui",
 		'charts.keys': 'Utilisez les flèches gauche et droite pour lire chaque jour.',
 		'charts.total': 'Total',
 		'charts.day': 'Jour',
-		'backups.volume.last': (when: string, size: string) => `Sauvegardé ${when} · ${size}`,
-		'backups.volume.never': 'Jamais sauvegardé',
 		'storage.figures.label': "Le stockage d'un coup d'œil",
 		'storage.kpi.where': 'Où',
 		'storage.kpi.mode.local': 'Dossier de données',
@@ -1477,32 +677,12 @@ Vous devriez probablement essayer de rendre la cible accessible avant de la supp
 		'targets.share.envs.count': 'Environnements',
 		'targets.share.deploys': 'Déploiements par cible',
 		'settings.index': 'Sur cette page',
-		'settings.danger': 'Zone de danger',
-		'settings.danger.description': 'Supprime les services et les volumes de toutes les cibles.',
-		'settings.danger.delete': 'Demande son nom ; vous pouvez sauvegarder les volumes avant.',
 		'steps.current': 'en cours',
-		'deployment.timeline': 'Déroulement',
-		'deployment.step.queued': 'En file',
-		'deployment.step.started': 'Démarré',
-		'deployment.step.finished': 'Terminé',
-		'deployment.step.succeeded': 'Réussi',
-		'deployment.step.failed': 'Échoué',
-		'deployment.step.waited': (d: string) => `attente ${d}`,
-		'deployment.step.ran': (d: string) => `durée ${d}`,
-		'deployment.failed.help':
-			"Les dernières lignes du journal ci-dessous disent ce qui n'a pas marché. Le déploiement précédent continue de servir cet environnement.",
 		'dashboard.deploys.note.plain': 'Empilés · par jour',
 		'dashboard.deploys.label.app': (app: string, days: number) =>
 			`Déploiements de ${app} par jour sur les ${days} derniers jours`,
 		'dashboard.time.label.app': (app: string, days: number) =>
 			`Durée de déploiement de ${app} par jour sur les ${days} derniers jours`,
-		'detail.figures.label': (days: number) => `Cette application, ${days} derniers jours`,
-		'detail.strip.label': (environment: string, count: number) =>
-			`${environment} : les ${count} derniers déploiements, du plus ancien au plus récent`,
-		'detail.strip.oldest': (count: number) => `Il y a ${count} déploiements`,
-		'detail.strip.latest': 'Le plus récent',
-		'detail.strip.live': 'En ligne',
-		'detail.strip.shown': 'Cette liste',
 		'charts.last_days': (days: number) => `${days} derniers jours`,
 		'backups.figures.label': (days: number) => `Chiffres des sauvegardes, ${days} derniers jours`,
 		'backups.kpi.count': 'Sauvegardes',
@@ -1567,13 +747,9 @@ Vous devriez probablement essayer de rendre la cible accessible avant de la supp
 			`${amount} plus rapide que les ${days} jours précédents`,
 		'change.slower': (amount: string, days: number) =>
 			`${amount} plus lent que les ${days} jours précédents`,
-		'empty.docs.applications': 'Fonctionnement des applications',
 		'empty.docs.targets': 'Fonctionnement des cibles',
 		'empty.docs.registries': 'Fonctionnement des registres',
 		'empty.docs.backups': 'Fonctionnement des sauvegardes',
-		'list.clear_filters': 'Effacer les filtres',
-		'apps.no_match.title': 'Aucune application ne correspond',
-		'apps.no_match.description': 'Essayez un autre nom ou une autre cible.',
 		'targets.no_match.title': 'Aucune cible ne correspond',
 		'targets.no_match.description': 'Essayez un autre nom ou un autre état.',
 		'dashboard.activity.empty.title': 'Aucun déploiement pour le moment',
@@ -1583,19 +759,11 @@ Vous devriez probablement essayer de rendre la cible accessible avant de la supp
 		'dashboard.attention.none.title': 'Tout va bien',
 		'dashboard.failures.none.title': 'Aucun échec',
 		'dashboard.duration.empty.title': 'Pas encore de durées',
-		'detail.services.none.title': 'Aucun service pour le moment',
 		'targets.apps.none.title': 'Aucune application ici',
-		'backups.volumes.empty.title': 'Aucun volume à sauvegarder',
 		'backups.details.no_restores.title': 'Jamais restaurée',
-		'apps.row.production': (status: string) => `Production : ${status}`,
-		'apps.row.staging': (status: string) => `Staging : ${status}`,
-		'apps.row.no_page': 'Pas de page web : les autres apps s’y connectent',
 		'targets.row.apps': (count: number) =>
 			count === 0 ? 'Aucune application' : count === 1 ? '1 application' : `${count} applications`,
 		'targets.row.configured': (date: string) => `Configurée le ${date}`,
-		'detail.services.row.production': (where: string) => `Production : ${where}`,
-		'detail.services.row.staging': (where: string) => `Staging : ${where}`,
-		'backups.volume.used_by': (services: string) => `Utilisé par ${services}`,
 		'dashboard.apps.row.deploys': (count: number) =>
 			count === 1 ? '1 déploiement' : `${count} déploiements`,
 		'dashboard.apps.row.failed': (count: number) =>
@@ -1605,8 +773,6 @@ Vous devriez probablement essayer de rendre la cible accessible avant de la supp
 		'list.so_far': (duration: string) => `depuis ${duration}`,
 		'deployment.row.label': (number: number, environment: string, state: string, when: string) =>
 			`Déploiement ${number}, ${environment}, ${state}, ${when}`,
-		'detail.list.no_match': 'Aucun déploiement ne correspond',
-		'detail.list.no_match.description': 'Essayez un autre environnement, statut ou recherche.',
 		// Cibles et registres v4 (DESIGN.md §11.8)
 		'targets.kind.local': 'Cette machine · moteur Docker',
 		'targets.count': (n: number) => (n === 1 ? '1 cible' : `${n} cibles`),
@@ -1764,28 +930,16 @@ Vous devriez probablement essayer de rendre la cible accessible avant de la supp
 		'registries.used.title': 'Quand il est utilisé',
 		'registries.used.description': (name: string) =>
 			`Sur chaque cible, pour chaque déploiement qui tire une image de ${name}. Un changement s'applique au prochain déploiement.`,
-		'detail.promote.to_production': (number: number) => `Promouvoir #${number} en production`,
-		'detail.filter.search.label': 'Recherche',
-		'detail.filter.all_environments': 'Tous les environnements',
-		'apps.filter': 'Filtrer les applications',
 		'targets.filter': 'Filtrer les cibles',
-		'targets.url.manual': 'Proxy manuel',
 		'table.menu': (name: string) => `Actions pour ${name}`,
 		'menu.open': 'Ouvrir',
 		'menu.open_url': "Ouvrir l'URL",
-		'menu.open_production': 'Ouvrir la production',
-		'menu.open_staging': 'Ouvrir le staging',
 		'menu.deploy': 'Déployer',
 		'menu.logs': 'Journaux',
-		'menu.settings': 'Réglages',
-		'menu.copy_url': "Copier l'URL",
 		'menu.edit': 'Modifier',
 		'menu.delete': 'Supprimer',
-		'column.target': 'Cible',
-		'column.status': 'Statut',
 		'column.environment': 'Environnement',
 		'column.state': 'État',
-		'column.live': 'En ligne',
 		copy: 'Copier',
 		copied: 'Copié dans le presse-papiers',
 		copy_blocked: 'Le navigateur a bloqué la copie. Sélectionnez le texte et appuyez sur Ctrl+C.',
@@ -1794,7 +948,6 @@ Vous devriez probablement essayer de rendre la cible accessible avant de la supp
 		// Backups
 		'breadcrumb.backups': 'Sauvegardes',
 		'breadcrumb.backup_storage': 'Stockage',
-		'detail.tab.backups': 'Sauvegardes',
 		'column.trigger': 'Origine',
 		'column.volumes': 'Volumes',
 		'column.application': 'Application',
@@ -1827,13 +980,7 @@ Vous devriez probablement essayer de rendre la cible accessible avant de la supp
 			'Téléchargée sur une cible à sa première sauvegarde ou restauration. Elle monte chaque volume pendant la copie de ses fichiers et n’exécute jamais votre code.',
 		'backups.never': 'Jamais',
 		'backups.all_volumes': 'Tous les volumes',
-		'backups.back_up': 'Sauvegarder',
 		'backups.upload': 'Importer une sauvegarde',
-		'backups.volumes.title': 'Volumes',
-		'backups.volumes.description': 'Volumes nommés du compose.yml, lus en direct sur la cible.',
-		'backups.volumes.empty': (env: string) =>
-			`Aucun volume nommé sur ${env} pour l’instant. Déployez d’abord, ou déclarez des volumes dans le compose.yml.`,
-		'backups.volumes.unreachable': 'Impossible de lire les volumes sur la cible.',
 		'backups.skipped.title': (service: string, path: string) =>
 			`Hors sauvegardes : ${path} sur ${service}`,
 		'backups.skipped.bind':
@@ -1841,36 +988,10 @@ Vous devriez probablement essayer de rendre la cible accessible avant de la supp
 		'backups.skipped.anonymous':
 			'C’est un volume anonyme. Nommez-le dans le compose.yml pour l’inclure.',
 		'backups.skipped.external': 'C’est un volume externe, géré hors de checkship.',
-		'backups.list.title': 'Sauvegardes',
-		'backups.list.description':
-			'Chaque sauvegarde est un .tar.gz avec les volumes choisis d’un environnement.',
-		'backups.summary': (count: number, size: string) =>
-			`${count} sauvegarde${count > 1 ? 's' : ''} · ${size}`,
 		'backups.empty.title': 'Faites votre première sauvegarde',
-		'backups.empty.description':
-			'Les sauvegardes des volumes de cette application apparaîtront ici, avec leur emplacement.',
 		'backups.empty_all.description':
 			'Sauvegardez une application depuis son onglet Sauvegardes. Celles prises avant une suppression apparaissent aussi ici.',
 		'backups.deleted_app': (name: string) => `${name} (supprimée)`,
-		'backups.drawer.title': (app: string) => `Sauvegarder ${app}`,
-		'backups.drawer.description': 'Copie les volumes choisis d’un environnement dans une archive.',
-		'backups.drawer.environment': 'Environnement',
-		'backups.drawer.volumes': 'Volumes',
-		'backups.drawer.used_by': (services: string) => `Utilisé par ${services}`,
-		'backups.drawer.stop': 'Arrêter les conteneurs pendant la copie',
-		'backups.drawer.stop.on':
-			'Ils s’arrêtent jusqu’à la fin de la copie puis redémarrent : les bases sont copiées dans un état cohérent. L’environnement est indisponible pendant ce temps.',
-		'backups.drawer.stop.off':
-			'Les conteneurs continuent de tourner. Un fichier modifié pendant la copie peut être enregistré à moitié, ce qui peut corrompre une base.',
-		'backups.drawer.saved_to': 'Enregistrée dans',
-		'backups.drawer.saved_to.local': 'Le dossier de données de checkship seulement.',
-		'backups.drawer.saved_to.storage': (where: string) =>
-			`Le dossier de données de checkship et ${where}.`,
-		'backups.drawer.change': 'Modifier dans les réglages du stockage',
-		'backups.drawer.submit': (count: number) =>
-			count === 1 ? 'Sauvegarder 1 volume' : `Sauvegarder ${count} volumes`,
-		'backups.drawer.no_volumes': 'Rien à sauvegarder dans cet environnement.',
-		'backups.requested': 'Sauvegarde lancée. Elle apparaît dans la liste pendant la copie.',
 		'backups.upload.title': 'Importer une sauvegarde',
 		'backups.upload.description': 'Un .tar.gz créé par checkship, sur ce serveur ou un autre.',
 		'backups.upload.what': 'une sauvegarde checkship (.tar.gz)',
@@ -1984,15 +1105,6 @@ Vous devriez probablement essayer de rendre la cible accessible avant de la supp
 		'storage.summary.local': 'Dossier de données seulement',
 		'storage.summary.builtin': (target: string) => `Stockage intégré sur ${target}`,
 		'storage.summary.external': (endpoint: string) => `Stockage S3 sur ${endpoint}`,
-		'app.delete.backup': 'Sauvegarder les volumes d’abord',
-		'app.delete.backup.on':
-			'Les volumes de chaque environnement sont sauvegardés avant d’être supprimés, et les sauvegardes restent dans Sauvegardes après l’application. Si une sauvegarde échoue, rien n’est supprimé.',
-		'app.delete.backup.off': 'Les volumes sont supprimés sans copie. C’est définitif.',
-		'settings.move_volumes': 'Déplacer les données des volumes vers la nouvelle cible',
-		'settings.move_volumes.on':
-			'Les volumes de l’ancienne cible sont sauvegardés, puis restaurés sur la nouvelle une fois déployée. L’application est indisponible pendant la restauration.',
-		'settings.move_volumes.off':
-			'La nouvelle cible démarre avec des volumes vides. Les anciens sont tout de même sauvegardés avant suppression.',
 		'deployment.command.backup_volumes': 'Sauvegarde de volumes',
 		'deployment.command.restore_volumes': 'Restauration de volumes',
 		'deployment.command.store_backup': 'Envoi de sauvegarde',

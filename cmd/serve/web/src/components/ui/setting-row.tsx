@@ -4,6 +4,7 @@ import type { Icon } from '@phosphor-icons/react';
 import { useEffect, useRef, type ReactNode, type SubmitEvent } from 'react';
 import { useTexts } from '@/lib/texts';
 import { Button } from './button';
+import { ButtonLink } from './button-link';
 import { Notice } from './notice';
 
 type SettingRowProps = {
@@ -12,6 +13,10 @@ type SettingRowProps = {
 	/** What is saved now. */
 	value: ReactNode;
 	button?: string;
+	/** It has a page of its own instead of fields. */
+	href?: string;
+	/** Where it belongs, when the same setting is on the page more than once. */
+	place?: string;
 	isDanger?: boolean;
 	isOpen?: boolean;
 	onOpen?: () => void;
@@ -26,6 +31,8 @@ export function SettingRow({
 	label,
 	value,
 	button,
+	href,
+	place,
 	isDanger,
 	isOpen = false,
 	onOpen,
@@ -40,7 +47,7 @@ export function SettingRow({
 	useEffect(() => {
 		// The button or the fields that had the focus are gone, and nothing else took it.
 		if (wasOpen.current !== isOpen && document.activeElement === document.body) {
-			const field = fields.current?.querySelector<HTMLElement>('input, textarea');
+			const field = fields.current?.querySelector<HTMLElement>('input, textarea, select');
 			(field ?? opener.current)?.focus();
 		}
 		wasOpen.current = isOpen;
@@ -73,6 +80,15 @@ export function SettingRow({
 	return (
 		<div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-line py-3.5 not-first:border-t">
 			{name}
+			{href && (
+				<ButtonLink
+					href={href}
+					size="compact"
+					aria-label={`${button ?? change}: ${[label, place].filter(Boolean).join(', ')}`}
+				>
+					{button ?? change}
+				</ButtonLink>
+			)}
 			{onOpen && (
 				<Button
 					ref={opener}
@@ -95,12 +111,14 @@ type SettingFormProps = {
 	problem?: string;
 	/** What saving does. */
 	note?: string;
+	/** When it does more than save. */
+	save?: string;
 	children: ReactNode;
 };
 
 /** The fields of one setting, with Save and Cancel. */
 export function SettingForm(props: SettingFormProps) {
-	const { onSubmit, onCancel, isBusy, problem, note, children } = props;
+	const { onSubmit, onCancel, isBusy, problem, note, save, children } = props;
 	const { common, actions } = useTexts();
 	return (
 		<form noValidate onSubmit={onSubmit} className="grid gap-5">
@@ -114,7 +132,7 @@ export function SettingForm(props: SettingFormProps) {
 					isLoading={isBusy}
 					loadingLabel={common.saving}
 				>
-					{common.save}
+					{save ?? common.save}
 				</Button>
 				<Button size="compact" onClick={() => !isBusy && onCancel()}>
 					{actions.cancel}
