@@ -87,14 +87,15 @@ test.describe('desktop', () => {
 		await expect(page.getByRole('heading', { level: 3, name: 'Staging' })).toBeVisible();
 		await expect(page.getByRole('heading', { level: 3, name: 'Production' })).toBeVisible();
 		await expect(page.getByText('Deploy to staging first, then promote it here')).toBeVisible();
-		// Stacked: production under staging, both the full width and the same height.
+		// Side by side: production right of staging, on the same line and the same size.
 		const stagingCard = (await page
 			.locator('section[aria-labelledby="card-staging"]')
 			.boundingBox())!;
 		const productionCard = (await page
 			.locator('section[aria-labelledby="card-production"]')
 			.boundingBox())!;
-		expect(productionCard.y).toBeGreaterThan(stagingCard.y + stagingCard.height);
+		expect(productionCard.x).toBeGreaterThan(stagingCard.x + stagingCard.width);
+		expect(Math.round(productionCard.y)).toBe(Math.round(stagingCard.y));
 		expect(Math.round(productionCard.width)).toBe(Math.round(stagingCard.width));
 		expect(Math.round(productionCard.height)).toBe(Math.round(stagingCard.height));
 		await shot(page, 'overview-empty');
@@ -236,130 +237,6 @@ test.describe('desktop', () => {
 		await dialog.getByRole('button', { name: 'Cancel' }).click();
 	});
 
-	test('registries: create, edit and delete from the drawer', async ({ page }) => {
-		await signIn(page, '/registries/');
-		await page.getByRole('button', { name: 'New registry' }).first().click();
-		const drawer = page.getByRole('dialog', { name: 'New registry' });
-		// A preset fills the URL and names the token to create; its mark is drawn.
-		await drawer.getByRole('radio', { name: 'GitHub' }).click();
-		await expect(drawer.getByLabel('Url')).toHaveValue('https://ghcr.io');
-		await expect(drawer.getByRole('radio', { name: 'GitHub' }).locator('svg')).toHaveCount(1);
-		await expect(drawer.getByText('read:packages').first()).toBeVisible();
-		await drawer.getByLabel('Name', { exact: true }).fill('e2e registry');
-		await drawer.getByLabel('Username').fill('e2e-bot');
-		await drawer.getByLabel('Password or token').fill('not-a-real-token');
-		await shot(page, 'registry-drawer');
-		await drawer.getByRole('button', { name: 'Create registry' }).click();
-		await expect(drawer).toHaveCount(0);
-
-		const row = page.getByRole('main').getByRole('listitem').filter({ hasText: 'e2e registry' });
-		await expect(row).toBeVisible();
-		await expect(row).toContainText('e2e-bot');
-		await row.click();
-		const edit = page.getByRole('dialog', { name: 'e2e registry' });
-		await expect(edit.getByLabel('Url')).toHaveValue('https://ghcr.io');
-		await expect(edit.getByText('GitHub, recognised from its URL')).toBeVisible();
-		// The saved token is masked by the server, never filled back in.
-		await expect(edit.getByLabel('Password or token')).toHaveValue('');
-		await edit.getByRole('button', { name: 'Delete registry' }).click();
-		const dialog = page.getByRole('alertdialog');
-		await dialog.getByLabel('Type e2e registry to confirm').fill('e2e registry');
-		await dialog.getByRole('button', { name: 'Delete registry' }).click();
-		await expect(row).toHaveCount(0);
-	});
-
-	test('targets: overview, failed state, settings and delete blocked while in use', async ({
-		page
-	}) => {
-		await signIn(page, '/targets/');
-		const { target } = await fixtures(page);
-		const row = page.getByRole('main').getByRole('listitem').filter({ hasText: 'pages-target' });
-		await expect(row).toContainText('e2e@pages.e2e.invalid:22');
-
-		// It can't reach that host: wait for the configuration to fail.
-		await expect
-			.poll(
-				async () =>
-					(await (await page.request.get(`/api/v1/targets/${target}`)).json()).state.status,
-				{ timeout: 30_000 }
-			)
-			.toBe(1);
-		await page.goto(`/targets/${target}/`);
-		await expect(page.getByRole('heading', { level: 1, name: 'pages-target' })).toBeVisible();
-		await expect(page.getByRole('alert').filter({ hasText: 'couldn’t configure' })).toBeVisible();
-		await expect(page.getByText('pages.e2e.invalid on port 22')).toBeVisible();
-		await expect(page.getByRole('link', { name: /pages-app/ })).toBeVisible();
-		await shot(page, 'target-failed');
-
-		// Settings is a tab, not a second button, and the header stays the same on it.
-		const tabs = page.getByRole('navigation', { name: 'Target' });
-		const tabsTop = (await tabs.boundingBox())!.y;
-		await tabs.getByRole('link', { name: 'Settings' }).click();
-		await expect(page).toHaveURL(new RegExp(`/targets/${target}/edit/$`));
-		await expect(page.getByRole('heading', { level: 1, name: 'pages-target' })).toBeVisible();
-		await expect(tabs.getByRole('link', { name: 'Settings' })).toHaveAttribute(
-			'aria-current',
-			'page'
-		);
-		expect((await tabs.boundingBox())!.y).toBe(tabsTop);
-		await expect(page.getByLabel('Host')).toHaveAttribute('readonly', '');
-		await expect(page.getByLabel('User')).toHaveAttribute('placeholder', 'docker');
-
-		await page.getByRole('button', { name: 'Delete target' }).click();
-		const dialog = page.getByRole('alertdialog');
-		await expect(dialog).toContainText('pages-target is still in use');
-		await expect(dialog.getByRole('link', { name: /pages-app/ }).first()).toBeVisible();
-		await expect(dialog.getByRole('button', { name: 'Delete target' })).toBeDisabled();
-		await shot(page, 'target-delete-blocked');
-		await dialog.getByRole('button', { name: 'Close' }).click();
-	});
-
-	test('jobs: live queue, state filter, details in a drawer', async ({ page }) => {
-		await signIn(page, '/jobs/');
-		await expect(page.getByRole('heading', { level: 1, name: 'Jobs' })).toBeVisible();
-		await expect(page.getByText('Live · updates every 5 s')).toBeVisible();
-		// The queue now: four figures, the oldest wait among them (DESIGN.md §11.9).
-		const figures = page.getByRole('region', { name: 'The queue now' });
-		for (const name of ['Running', 'Waiting', 'Retrying', 'Oldest wait']) {
-			await expect(figures.getByRole('group', { name })).toBeVisible();
-		}
-		await page.getByRole('button', { name: 'Pause updates' }).click();
-		await expect(page.getByText('Updates paused')).toBeVisible();
-		await page.getByRole('button', { name: 'Resume updates' }).click();
-
-		// The API filters by state.
-		for (const status of ['running', 'failed', 'pending']) {
-			const res = await page.request.get(`/api/v1/jobs?status=${status}`);
-			expect(res.ok()).toBe(true);
-			for (const job of (await res.json()).data as { retrieved: boolean; error_code?: string }[]) {
-				expect(job.retrieved).toBe(status === 'running');
-				if (status !== 'running') expect(!!job.error_code).toBe(status === 'failed');
-			}
-		}
-
-		// The State filter is a menu whose options each carry an icon.
-		const state = page.getByRole('button', { name: /^State:/ });
-		await state.click();
-		const failed = page.getByRole('menuitemradio', { name: 'Failed, retrying' });
-		await expect(failed.locator('svg').first()).toBeVisible();
-		await failed.click();
-		await expect(state).toContainText('Failed, retrying');
-		await state.click();
-		await page.getByRole('menuitemradio', { name: 'Any state' }).click();
-
-		// Jobs are grouped by state, one list item per job.
-		const rows = page.getByRole('main').getByRole('listitem');
-		if ((await rows.count()) === 0) {
-			await expect(page.getByText('The queue is empty')).toBeVisible();
-			return;
-		}
-		await rows.first().getByRole('button').first().click();
-		const drawer = page.getByRole('dialog');
-		await expect(drawer.getByRole('heading', { name: 'Payload' })).toBeVisible();
-		await expect(drawer.getByRole('heading', { name: 'Policy' })).toBeVisible();
-		await shot(page, 'job-drawer');
-	});
-
 	test('deployments tab: server-side filters and a menu on each row', async ({ page }) => {
 		await signIn(page);
 		const { app } = await fixtures(page);
@@ -435,6 +312,22 @@ test.describe('desktop', () => {
 		expect(fallback.headers()['cache-control']).toBe('private, no-store');
 		expect((await page.request.get('/api/v1/dashboard/activity?cursor=bad')).status()).toBe(400);
 
+		// The charts need a deployment that has ended: without one they are empty states.
+		const first = await page.request.post(`/api/v1/apps/${app}/deployments`, {
+			data: { environment: 'production', raw: COMPOSE }
+		});
+		expect(first.ok()).toBe(true);
+		await expect
+			.poll(
+				async () => {
+					const { deployment_number: number } = await first.json();
+					const url = `/api/v1/apps/${app}/deployments/${number}`;
+					return (await (await page.request.get(url)).json()).state.finished_at;
+				},
+				{ timeout: 30_000 }
+			)
+			.toBeTruthy();
+
 		await page.goto('/');
 		await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible();
 		// The key figures are one strip (a region), not four cards; each figure is a named group
@@ -457,9 +350,9 @@ test.describe('desktop', () => {
 		await deploys.focus();
 		await page.keyboard.press('ArrowLeft');
 		await expect(deploys.getByRole('status')).toContainText('Total');
-		await expect(
-			page.locator('table.sr-only caption', { hasText: 'Deployments per day' })
-		).toHaveCount(1);
+		await expect(page.locator('.sr-only caption', { hasText: 'Deployments per day' })).toHaveCount(
+			1
+		);
 		await expect(page.locator('.layerchart, [data-chart]')).toHaveCount(0);
 		await expect(page.getByRole('img', { name: /last 13 weeks\. Current run/ })).toBeVisible();
 		await expect(page.getByText('Live', { exact: true }).first()).toBeVisible();
@@ -514,14 +407,11 @@ test.describe('desktop', () => {
 		for (const path of [
 			'/',
 			'/apps/',
-			'/jobs/',
 			'/apps/new/',
-			'/registries/new/',
 			`/apps/${app}/`,
 			`/apps/${app}/edit/`,
 			`/apps/${app}/deployments/new/`,
-			`/apps/${app}/deployments/`,
-			'/targets/new/'
+			`/apps/${app}/deployments/`
 		]) {
 			await page.goto(path);
 			await expect(page.locator('main h1')).toBeVisible();

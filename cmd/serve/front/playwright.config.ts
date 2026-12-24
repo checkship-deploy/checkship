@@ -4,8 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 /**
- * End-to-end tests run against the real app: the Go binary (`go run . serve` at the repository
- * root) serving the embedded dashboard from `build/`, so run `npm run build` first
+ * End-to-end tests run against the real app: the Go binary, built from the repository
+ * root and serving the embedded dashboard from `build/`, so run `npm run build` first
  * (`npm run test:e2e` does both). Every run gets a fresh data directory, so a fresh database with
  * the admin account below.
  */
@@ -28,7 +28,9 @@ export default defineConfig({
 	},
 	projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
 	webServer: {
-		command: 'go run . serve',
+		// With a home of its own: for a remote target, checkship writes in ~/.ssh.
+		command:
+			'go build -o "$E2E_DATA_PATH/checkship" . && HOME="$E2E_DATA_PATH" exec "$E2E_DATA_PATH/checkship" serve',
 		cwd: '../../..',
 		url: `http://localhost:${port}/api/v1/healthcheck`,
 		reuseExistingServer: false,

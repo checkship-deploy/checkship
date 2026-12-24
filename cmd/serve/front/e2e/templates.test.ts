@@ -33,7 +33,7 @@ test.describe('templates', () => {
 
 	test('From scratch still opens the application form', async ({ page }) => {
 		await signIn(page, '/apps/');
-		await page.getByRole('button', { name: 'New application' }).click();
+		await page.getByRole('button', { name: 'New application' }).first().click();
 		await page.getByRole('menuitem', { name: /From scratch/ }).click();
 		await expect(page).toHaveURL(/\/apps\/new\/$/);
 	});
@@ -45,7 +45,8 @@ test.describe('templates', () => {
 		await target(page);
 		await page.reload();
 
-		await page.getByRole('button', { name: 'New application' }).click();
+		// An empty list has this button twice: in the header and in the empty state.
+		await page.getByRole('button', { name: 'New application' }).first().click();
 		await page.getByRole('menuitem', { name: /From a template/ }).click();
 		await expect(page).toHaveURL(/\/apps\/templates\/$/);
 		await expect(page.getByRole('heading', { name: 'Templates' })).toBeVisible();
@@ -58,11 +59,12 @@ test.describe('templates', () => {
 		await page.getByRole('button', { name: /^Gotify,/ }).click();
 		const drawer = page.getByRole('dialog', { name: 'Deploy Gotify' });
 		await expect(drawer).toBeVisible();
-		await drawer.getByLabel('Name').fill('e2e-gotify');
+		await drawer.getByLabel(/^Name/).fill('e2e-gotify');
 
 		// Deploy is held back: both required fields say why.
 		const deploy = page.getByRole('button', { name: 'Deploy', exact: true });
-		await deploy.click();
+		// Only aria-disabled, so a person can press it; Playwright waits for that to go unless forced.
+		await deploy.click({ force: true });
 		await expect(page.getByText('Fill the 2 required settings')).toBeVisible();
 		await expect(drawer.getByText('Required.')).toHaveCount(2);
 
@@ -104,7 +106,7 @@ test.describe('templates', () => {
 		const drawer = page.getByRole('dialog', { name: 'Deploy Uptime Kuma' });
 		await drawer.getByRole('combobox').click();
 		await page.getByRole('option', { name: /templates-target/ }).click();
-		await drawer.getByLabel('Name').fill('taken-kuma');
+		await drawer.getByLabel(/^Name/).fill('taken-kuma');
 		await expect(drawer.getByText('App name is already taken on this target')).toBeVisible();
 		await expect(page.getByText('Fix the name to deploy')).toBeVisible();
 	});
