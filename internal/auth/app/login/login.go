@@ -11,44 +11,74 @@ import (
 	"github.com/checkship-deploy/checkship/pkg/validate/strings"
 )
 
-// Log the user in.
-type Command struct {
-	bus.Command[string]
+type (
+	// Log the user in, which starts a session.
+	Command struct {
+		bus.Command[Result]
 
-	Email    string `json:"email"`
-	Password string `json:"password"`
-}
+		Email     string `json:"email"`
+		Password  string `json:"password"`
+		UserAgent string `json:"-"`
+	}
+
+	Result struct {
+		UserID string
+		Token  domain.SessionToken
+	}
+)
 
 func (Command) Name_() string { return "auth.command.login" }
 
 func Handler(
 	reader domain.UsersReader,
+	sessions domain.SessionsWriter,
 	hasher domain.PasswordHasher,
-) bus.RequestHandler[string, Command] {
-	return func(ctx context.Context, cmd Command) (string, error) {
+	attempts domain.Attempts,
+) bus.RequestHandler[Result, Command] {
+	// Compared when the email is unknown, so the answer takes as long as for a known one.
+	noPassword, _ := hasher.Hash("no account has this password")
+
+	return func(ctx context.Context, cmd Command) (Result, error) {
 		var email domain.Email
 
 		if err := validate.Struct(validate.Of{
 			"email":    validate.Value(cmd.Email, &email, domain.EmailFrom),
 			"password": validate.Field(cmd.Password, strings.Required),
 		}); err != nil {
-			return "", err
+			return Result{}, err
+		}
+
+		key := "email:" + string(email)
+
+		if err := attempts.Take(key); err != nil {
+			return Result{}, err
 		}
 
 		user, err := reader.GetByEmail(ctx, email)
+		isUnknown := errors.Is(err, apperr.ErrNotFound)
 
-		if err != nil {
-			if errors.Is(err, apperr.ErrNotFound) {
-				return "", validate.Wrap(domain.ErrInvalidEmailOrPassword, "email", "password")
-			}
-
-			return "", err
+		if err != nil && !isUnknown {
+			return Result{}, err
 		}
 
-		if err = hasher.Compare(cmd.Password, user.Password()); err != nil {
-			return "", validate.Wrap(domain.ErrInvalidEmailOrPassword, "email", "password")
+		password := user.Password()
+
+		if isUnknown {
+			password = noPassword
 		}
 
-		return string(user.ID()), nil
+		if err = hasher.Compare(cmd.Password, password); err != nil || isUnknown {
+			return Result{}, validate.Wrap(domain.ErrInvalidEmailOrPassword, "email", "password")
+		}
+
+		attempts.Clear(key)
+
+		session, token := domain.NewSession(user.ID(), cmd.UserAgent)
+
+		if err = sessions.AddSession(ctx, session); err != nil {
+			return Result{}, err
+		}
+
+		return Result{UserID: string(user.ID()), Token: token}, nil
 	}
 }

@@ -19,16 +19,27 @@ DELETE {{url}}/session
 
 ###
 
+# Signed-in devices
+GET {{url}}/sessions
+
+###
+
+# Sign out every other device, or one with /sessions/:id
+DELETE {{url}}/sessions
+
+###
+
 GET {{url}}/profile
 
 ###
 
+# Needs the current password. A new one has at least 15 characters
 PATCH {{url}}/profile
 Content-Type: application/json
 
 {
     "email": "admin@example.com",
-    "password": "admin"
+    "current_password": "admin"
 }
 
 ###

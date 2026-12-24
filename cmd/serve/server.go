@@ -3,32 +3,37 @@ package serve
 import (
 	"context"
 	"embed"
+	"io"
 	"io/fs"
+	"mime"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"path"
+	"regexp"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
 
 	"github.com/checkship-deploy/checkship/cmd/startup"
 	"github.com/checkship-deploy/checkship/internal/auth/domain"
+	authsqlite "github.com/checkship-deploy/checkship/internal/auth/infra/sqlite"
 	"github.com/checkship-deploy/checkship/pkg/bus"
 	"github.com/checkship-deploy/checkship/pkg/live"
 	"github.com/checkship-deploy/checkship/pkg/log"
 	"github.com/gin-contrib/sessions"
-	"github.com/gin-contrib/sessions/cookie"
 	"github.com/gin-gonic/gin"
 )
 
 //go:embed all:front/build/*
 var front embed.FS
 
-const (
-	embeddedRootDir = "front/build"
-	sessionName     = "checkship"
-)
+//go:embed all:web/out/*
+var web embed.FS
+
+const sessionName = "checkship"
 
 type (
 	// Configuration options needed by the server to handle request correctly.
@@ -46,6 +51,7 @@ type (
 		bus                   bus.Dispatcher
 		logger                log.Logger
 		usersReader           domain.UsersReader
+		sessionsStore         authsqlite.SessionsStore
 		scheduledJobsStore    bus.ScheduledJobsStore
 		live                  *live.Hub
 		logsLimiter           *live.Limiter
@@ -64,6 +70,7 @@ func newHttpServer(options ServerOptions, root startup.ServerRoot) *server {
 		options:               options,
 		router:                gin.New(),
 		usersReader:           root.UsersReader(),
+		sessionsStore:         root.SessionsStore(),
 		scheduledJobsStore:    root.ScheduledJobsStore(),
 		live:                  root.Live(),
 		logsLimiter:           live.NewLimiter(logsStreamsPerUser, logsStreamsTotal),
@@ -78,36 +85,31 @@ func newHttpServer(options ServerOptions, root startup.ServerRoot) *server {
 
 	_ = s.router.SetTrustedProxies(nil)
 
-	// Configure the session store
-	store := cookie.NewStore(options.Secret())
-	store.Options(sessions.Options{
-		Secure:   options.IsSecure(),
-		HttpOnly: true,
-		SameSite: http.SameSiteStrictMode,
-	})
-
 	if options.IsDebug() {
 		s.router.Use(s.requestLogger)
 	}
 
-	s.router.Use(s.recoverer, sessions.Sessions(sessionName, store))
+	s.router.Use(s.recoverer, securityHeaders, sessions.Sessions(sessionName, newCookieStore(options)))
 
 	// Let's register every routes now!
-	v1 := s.router.Group("/api/v1")
+	v1 := s.router.Group("/api/v1", refuseOtherSites)
 
 	// Public routes
-	v1.POST("/sessions", s.createSessionHandler())
+	v1.POST("/sessions", limitBody(maxSignInBody), s.createSessionHandler())
 	v1.GET("/healthcheck", s.healthcheckHandler)
 
 	// Authenticated routes
 	v1secured := v1.Group("", s.authenticate(false))
 	v1secured.DELETE("/session", s.deleteSessionHandler())
+	v1secured.GET("/sessions", s.listSessionsHandler())
+	v1secured.DELETE("/sessions", s.endOtherSessionsHandler())
+	v1secured.DELETE("/sessions/:id", s.endSessionHandler())
 	v1secured.GET("/jobs", s.listJobsHandler())
 	v1secured.DELETE("/jobs/:id", s.deleteJobsHandler())
 	v1secured.GET("/dashboard/summary", s.dashboardSummaryHandler())
 	v1secured.GET("/dashboard/apps", s.dashboardAppsHandler())
 	v1secured.GET("/dashboard/activity", s.dashboardActivityHandler())
-	v1secured.GET("/events", s.eventsHandler())
+	v1secured.GET("/events", s.whileSignedIn(streamSessionCheck), s.eventsHandler())
 	v1secured.GET("/profile", s.getProfileHandler())
 	v1secured.PATCH("/profile", s.updateProfileHandler())
 	v1secured.PUT("/profile/key", s.refreshProfileKeyHandler())
@@ -146,8 +148,8 @@ func newHttpServer(options ServerOptions, root startup.ServerRoot) *server {
 	v1securedAllowApi.POST("/apps/:id/deployments/:number/promote", s.promoteHandler())
 	v1securedAllowApi.POST("/apps/:id/deployments/:number/cancel", s.cancelDeploymentHandler())
 	v1securedAllowApi.GET("/apps/:id/deployments/:number/logs", s.getDeploymentLogsHandler())
-	v1securedAllowApi.GET("/apps/:id/deployments/:number/logs/stream", s.deploymentLogsStreamHandler())
-	v1securedAllowApi.GET("/apps/:id/logs", s.appLogsHandler())
+	v1securedAllowApi.GET("/apps/:id/deployments/:number/logs/stream", s.whileSignedIn(streamSessionCheck), s.deploymentLogsStreamHandler())
+	v1securedAllowApi.GET("/apps/:id/logs", s.whileSignedIn(streamSessionCheck), s.appLogsHandler())
 	v1securedAllowApi.GET("/apps/:id/services", s.appServicesHandler())
 	v1securedAllowApi.GET("/apps/:id/volumes", s.appVolumesHandler())
 	v1securedAllowApi.GET("/apps/:id/backups", s.listAppBackupsHandler())
@@ -161,15 +163,16 @@ func newHttpServer(options ServerOptions, root startup.ServerRoot) *server {
 	v1securedAllowApi.POST("/backups/:id/retry", s.retryBackupHandler())
 	v1securedAllowApi.DELETE("/backups/:id", s.deleteBackupHandler())
 
-	s.useSPA()
+	s.router.Use(serveDashboard(embeddedDashboard()))
 
 	return s
 }
 
 func (s *server) Listen() (finalErr error) {
 	srv := &http.Server{
-		Addr:    s.options.ListenAddress(),
-		Handler: s.router,
+		Addr:              s.options.ListenAddress(),
+		Handler:           s.router,
+		ReadHeaderTimeout: 10 * time.Second, // Or slow clients could hold every connection.
 	}
 
 	// Event streams never go idle: end them first so the graceful shutdown doesn't wait for them.
@@ -207,15 +210,129 @@ func (s *server) Listen() (finalErr error) {
 func (s *server) Logger() log.Logger { return s.logger }
 func (s *server) IsSecure() bool     { return s.options.IsSecure() }
 
-func (s *server) useSPA() {
-	// Retrieve the root build directory
-	frontendRootDir, _ := fs.Sub(front, embeddedRootDir)
-	// Wrap it in an HTTP filesystem
-	frontendFS := http.FS(frontendRootDir)
+// The dashboard moves from Svelte (front) to Next.js (web), page by page. A file is looked up in
+// each build in turn, so a page that exists in both comes from the first one.
+type dashboardFS []http.FileSystem
 
-	// And serve static files
-	s.router.Use(func(ctx *gin.Context) {
+func (d dashboardFS) Open(name string) (http.File, error) {
+	for _, build := range d {
+		if file, err := build.Open(name); !os.IsNotExist(err) {
+			return file, err
+		}
+	}
+
+	return nil, fs.ErrNotExist
+}
+
+func embeddedDashboard() (next, svelte fs.FS) {
+	next, _ = fs.Sub(web, "web/out")
+	svelte, _ = fs.Sub(front, "front/build")
+
+	return next, svelte
+}
+
+// A page of web with an ID in its address, such as /apps/[id]. The export has it once, with a
+// stand-in for the ID: apps/__id__/index.html, and the .txt files that links load.
+type idPage struct {
+	pattern string // Of the address, for path.Match: /apps/*/index.html
+	file    string // apps/__id__/index.html
+}
+
+var (
+	standIn = regexp.MustCompile(`^__\w+__$`)
+	// What can take the place of a stand-in. Strict, because it is written into HTML and scripts.
+	pageID = regexp.MustCompile(`^[\w-]+$`)
+)
+
+func findIDPages(build fs.FS) (pages []idPage) {
+	_ = fs.WalkDir(build, ".", func(file string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() {
+			return err
+		}
+		segments := strings.Split(file, "/")
+		for i, segment := range segments {
+			if standIn.MatchString(segment) {
+				segments[i] = "*"
+			}
+		}
+		if pattern := path.Join(segments...); pattern != file {
+			pages = append(pages, idPage{"/" + pattern, file})
+		}
+		return nil
+	})
+
+	// The most exact address first: /deployments/new before /deployments/[number].
+	slices.SortStableFunc(pages, func(a, b idPage) int {
+		return strings.Count(a.pattern, "*") - strings.Count(b.pattern, "*")
+	})
+
+	return pages
+}
+
+// Puts the IDs of the address in the page, so it starts as if it had been exported for them.
+func (p idPage) render(build fs.FS, name string) ([]byte, bool) {
+	if matched, _ := path.Match(p.pattern, name); !matched {
+		return nil, false
+	}
+
+	var replacements []string
+	ids := strings.Split(strings.TrimPrefix(name, "/"), "/")
+	for i, segment := range strings.Split(p.file, "/") {
+		if !standIn.MatchString(segment) {
+			continue
+		}
+		if !pageID.MatchString(ids[i]) {
+			return nil, false
+		}
+		replacements = append(replacements, segment, ids[i])
+	}
+
+	content, err := fs.ReadFile(build, p.file)
+	return []byte(strings.NewReplacer(replacements...).Replace(string(content))), err == nil
+}
+
+// Pages that are still in Svelte and have no file of their own: fallback.html draws them. A line
+// goes when its page moves to web.
+var sveltePages = []string{
+	"/",
+	"/apps",
+	"/apps/*", // Also new and templates
+	"/apps/*/backups",
+	"/apps/*/compose",
+	"/apps/*/deployments",
+	"/apps/*/deployments/*", // Also new
+	"/apps/*/edit",
+	"/apps/*/logs",
+	"/backups",
+	"/backups/storage",
+	"/jobs",
+	"/registries",
+	"/registries/new",
+	"/registries/*/edit",
+	"/targets",
+	"/targets/*", // Also new
+	"/targets/*/edit",
+}
+
+func isSveltePage(name string) bool {
+	return slices.ContainsFunc(sveltePages, func(pattern string) bool {
+		matched, _ := path.Match(pattern, name)
+		return matched
+	})
+}
+
+func serveDashboard(next, svelte fs.FS) gin.HandlerFunc {
+	files := dashboardFS{http.FS(next), http.FS(svelte)}
+	pages := findIDPages(next)
+
+	return func(ctx *gin.Context) {
 		filepath := ctx.Request.URL.Path
+
+		// Its former address, in bookmarks. Browsers keep what follows the #.
+		if path.Clean(filepath) == "/profile" {
+			ctx.Redirect(http.StatusMovedPermanently, "/settings/")
+			return
+		}
 
 		// If it has a trailing slash, it should be a pretty url so append "index.html"
 		if strings.HasSuffix(filepath, "/") {
@@ -223,11 +340,18 @@ func (s *server) useSPA() {
 		}
 
 		// Check if the file exists
-		file, err := frontendFS.Open(filepath)
+		file, err := files.Open(filepath)
 
-		// If it could not be found, fallback to the fallback.html file and let the SPA routes the request
 		if os.IsNotExist(err) {
-			ctx.FileFromFS("/fallback.html", frontendFS)
+			if serveIDPage(ctx, next, pages, filepath) {
+				return
+			}
+
+			if isSveltePage(path.Clean(ctx.Request.URL.Path)) {
+				ctx.FileFromFS("/fallback.html", files)
+			} else {
+				serveNotFound(ctx, files)
+			}
 			return
 		}
 
@@ -243,6 +367,41 @@ func (s *server) useSPA() {
 			file.Close()
 		}
 
-		ctx.FileFromFS(ctx.Request.URL.Path, frontendFS)
-	})
+		ctx.FileFromFS(ctx.Request.URL.Path, files)
+	}
+}
+
+func serveIDPage(ctx *gin.Context, build fs.FS, pages []idPage, name string) bool {
+	for _, page := range pages {
+		if content, ok := page.render(build, name); ok {
+			ctx.Data(http.StatusOK, mime.TypeByExtension(path.Ext(name)), content)
+			return true
+		}
+
+		// The same as http.FileServer does for the other pages.
+		if _, ok := page.render(build, path.Join(name, "index.html")); ok {
+			// Clean, because browsers read an address that starts with // as another site.
+			address := url.URL{Path: path.Clean(name) + "/", RawQuery: ctx.Request.URL.RawQuery}
+			ctx.Redirect(http.StatusMovedPermanently, address.String())
+			return true
+		}
+	}
+
+	return false
+}
+
+// http.FileServer always answers 200 for a file it finds, so the page is written here.
+func serveNotFound(ctx *gin.Context, files http.FileSystem) {
+	page, err := files.Open("/404.html")
+
+	if err != nil {
+		ctx.Status(http.StatusNotFound)
+		return
+	}
+
+	defer page.Close()
+
+	ctx.Header("Content-Type", "text/html; charset=utf-8")
+	ctx.Status(http.StatusNotFound)
+	_, _ = io.Copy(ctx.Writer, page)
 }

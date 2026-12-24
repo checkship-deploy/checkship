@@ -166,6 +166,7 @@ func (u *User) HasAPIKey(key APIKey) {
 
 func (u *User) ID() UserID             { return u.id }
 func (u *User) Password() PasswordHash { return u.password }
+func (u *User) Email() Email           { return u.email }
 
 func (u *User) apply(e event.Event) {
 	switch evt := e.(type) {
