@@ -136,7 +136,7 @@ func (d *docker) Services(
 			state.RestartCount = inspected.RestartCount
 
 			if s := inspected.State; s != nil {
-				if s.Health != nil && s.Health.Status != "" && s.Health.Status != "none" {
+				if s.Running && s.Health != nil && s.Health.Status != "" && s.Health.Status != "none" {
 					state.Health.Set(s.Health.Status)
 				}
 
