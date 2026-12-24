@@ -54,9 +54,9 @@ You land on the **Overview**. It stays empty until your first deployment and sho
 
 On first start, **checkship** creates a local target called **This machine** for its built-in backup storage. Reuse that target for the quickstart application and give it a root URL so **checkship** can expose application domains.
 
-Open the [Targets page](http://localhost:8080/targets), select **This machine**, and edit its exposure settings:
+Open the [Targets page](http://localhost:8080/targets), select **This machine**, open its **Settings** tab and click **Change** next to **Address**:
 
-- Keep **Expose services automatically** on and set the **Root URL** to `http://docker.localhost`. Every application gets a subdomain of it, here `http://<app>.docker.localhost`. With an `https` URL, certificates are issued automatically.
+- Choose **checkship does it** and set the **Root address** to `http://docker.localhost`. Every application gets a subdomain of it, here `http://<app>.docker.localhost`. With an `https` URL, certificates are issued automatically.
 
 <img class="screenshot light-only" src="/screenshots/new-target-light.webp" alt="The New target form with the name local, This machine selected and the root URL http://docker.localhost" width="1440" height="900" />
 <img class="screenshot dark-only" src="/screenshots/new-target-dark.webp" alt="The New target form with the name local, This machine selected and the root URL http://docker.localhost" width="1440" height="900" />
@@ -124,6 +124,6 @@ Some jobs can be [cancelled](/reference/jobs#cancellation), cleanups included, b
 
 After a few seconds, the application is gone.
 
-Do the same for the target: open **the target page**, go to its **Settings** tab and click **Delete target** in **Danger zone**, then confirm. While an application still deploys to the target, **Danger zone** names it, and the target can't be deleted yet.
+Do the same for the target: open **the target page**, go to its **Settings** tab and click **Delete** next to **Delete this target**, then type its name and confirm. While an application still deploys to the target, **Delete** names it, and the target can't be deleted yet.
 
 And we're done: everything has been cleaned up.

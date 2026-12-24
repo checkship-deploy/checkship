@@ -19,7 +19,11 @@ export function EmptyState({
 	className = 'flex-1'
 }: EmptyStateProps) {
 	return (
-		<GridFrame className={className} above={scenes[scene]} below={action}>
+		<GridFrame
+			className={className}
+			above={<div className="max-w-[21rem]">{scenes[scene]}</div>}
+			below={action}
+		>
 			<h1 className="text-xl font-semibold tracking-tight">{title}</h1>
 			<div className="mt-2 text-muted">{description}</div>
 		</GridFrame>

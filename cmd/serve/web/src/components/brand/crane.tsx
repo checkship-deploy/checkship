@@ -48,8 +48,10 @@ type CraneProps = {
 	hook: number;
 	hasLoad?: boolean;
 	isOff?: boolean;
-	/** Carries containers across, again and again. Otherwise it arrives once. */
-	isWorking?: boolean;
+	/** Carries containers across, again and again, or doesn't move. Otherwise it arrives once. */
+	motion?: 'arrives' | 'works' | 'still';
+	/** The size of the drawing, when what stands in front needs more room. */
+	area?: [width: number, height: number];
 	/** Behind the crane, between its legs and in front of it. */
 	back?: ReactNode;
 	lane?: ReactNode;
@@ -57,18 +59,28 @@ type CraneProps = {
 };
 
 /** The harbor crane of every drawing. Painted from the back to the front. */
-export function Crane({ x, hook, hasLoad, isOff, isWorking, back, lane, front }: CraneProps) {
+export function Crane({
+	x,
+	hook,
+	hasLoad,
+	isOff,
+	motion = 'arrives',
+	area = [336, 230],
+	back,
+	lane,
+	front
+}: CraneProps) {
 	const ropes = [x - 6, x + 6].map((side) => line([side, 0, BEAM - 6], [side, 0, hook + 3]));
 	const from = x > 40 ? 'translate(-30px, -15px)' : 'translate(30px, 15px)';
 	return (
-		<svg viewBox="0 0 336 230" aria-hidden="true" className="h-auto w-full max-w-[21rem]">
+		<svg viewBox={`0 0 ${area.join(' ')}`} aria-hidden="true" className="h-auto w-full">
 			<path d={GRID} stroke="var(--ground)" />
 			{back}
 			<Leg at={[-22, -22]} />
 			<Leg at={[134, -22]} />
 			{lane}
 			<g
-				className={isWorking ? 'crane-carry' : 'crane-arrive'}
+				className={{ works: 'crane-carry', arrives: 'crane-arrive', still: undefined }[motion]}
 				style={{ '--from': from } as CSSProperties}
 			>
 				<Box

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { CONTAINER, CONTAINER_HEIGHT, Container, Crane, FreePlace } from '@/components/brand/crane';
+import { Server } from '@/components/brand/server';
 import { Box, flat, line, MISSING, project, type Place } from '@/components/brand/isometric';
 
 // One idea runs through all of them: the crane is ready, and what is missing stands on the
@@ -18,19 +19,6 @@ const Pad = ({ at, z = 0 }: { at: Place; z?: number }) => (
 
 const FreePlaces = ({ y }: { y: number }) =>
 	[0, 44, 88].map((x) => <FreePlace key={x} at={[x, y]} />);
-
-function Server({ at: [x, y] }: { at: Place }) {
-	const front = y + 11;
-	const shelves = [10, 20, 30].map((z) => line([x - 14, front, z], [x + 14, front, z]));
-	const lights = [5, 15, 25, 36].map((z) => line([x + 6, front, z], [x + 10, front, z]));
-	return (
-		<>
-			<Box at={[x, y]} half={[14, 11]} height={42} material="missing" />
-			<path stroke="var(--brand)" strokeWidth={1.5} d={shelves.join('')} />
-			<path stroke="var(--brand)" strokeWidth={2} d={lights.join('')} />
-		</>
-	);
-}
 
 function Disk({ at: [x, y], z }: { at: Place; z: number }) {
 	const [cx, bottom] = project([x, y, z]);

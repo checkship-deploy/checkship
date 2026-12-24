@@ -146,17 +146,38 @@ func Test_PagesWithAnID(t *testing.T) {
 	}
 }
 
-func Test_FormerProfilePage(t *testing.T) {
+func Test_FormerPages(t *testing.T) {
 	router := gin.New()
-	router.Use(serveDashboard(fstest.MapFS{}, fstest.MapFS{}))
+	router.Use(serveDashboard(fstest.MapFS{}, fstest.MapFS{"fallback.html": {Data: []byte("svelte")}}))
 
-	for _, target := range []string{"/profile", "/profile/"} {
+	get := func(target string) *httptest.ResponseRecorder {
 		rec := httptest.NewRecorder()
 		router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, target, nil))
-
-		assert.Equal(t, http.StatusMovedPermanently, rec.Code)
-		assert.Equal(t, "/settings/", rec.Header().Get("Location"))
+		return rec
 	}
+
+	for _, tt := range []struct{ from, to string }{
+		{"/profile", "/settings/"},
+		{"/profile/", "/settings/"},
+		{"/targets/2aBc/edit", "/targets/2aBc/settings/"},
+		{"/targets/2aBc/edit/", "/targets/2aBc/settings/"},
+		{"/registries/2aBc/edit", "/registries/2aBc/"},
+	} {
+		t.Run("should send "+tt.from+" to "+tt.to, func(t *testing.T) {
+			rec := get(tt.from)
+
+			assert.Equal(t, http.StatusMovedPermanently, rec.Code)
+			assert.Equal(t, tt.to, rec.Header().Get("Location"))
+		})
+	}
+
+	t.Run("should leave the other edit pages where they are", func(t *testing.T) {
+		assert.Equal(t, "svelte", get("/apps/2aBc/edit").Body.String())
+	})
+
+	t.Run("should not put anything but an ID in the new address", func(t *testing.T) {
+		assert.Equal(t, http.StatusNotFound, get("/targets/%22%3E/edit").Code)
+	})
 }
 
 // A page that is missing from the list would show "not found" when someone opens or reloads it.

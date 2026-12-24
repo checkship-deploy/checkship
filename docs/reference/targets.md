@@ -12,8 +12,8 @@ On first start, **checkship** creates a **This machine** target when one does no
 
 When declaring a target, you must choose how the proxy (needed to make your services available from the outside world) should be managed:
 
-- **Automatic**: **checkship** will deploy and configure a [traefik](https://traefik.io/traefik/) proxy on the target. Services urls will be automatically generated based on the [target's url](#url) and [service file](/reference/providers/docker#exposing-services) when deploying. Exposed services will also join the proxy network.
-- **Manual**: you're in charge of **everything** related to services exposure. **checkship** will deploy services on this target without attempting to expose them in any way.
+- **Automatic** (*checkship does it*): **checkship** will deploy and configure a [traefik](https://traefik.io/traefik/) proxy on the target. Services urls will be automatically generated based on the [target's url](#url) and [service file](/reference/providers/docker#exposing-services) when deploying. Exposed services will also join the proxy network.
+- **Manual** (*I do it myself*): you're in charge of **everything** related to services exposure. **checkship** will deploy services on this target without attempting to expose them in any way.
 
 ### Url
 

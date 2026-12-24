@@ -26,3 +26,25 @@ export function formatDate(
 		unit
 	);
 }
+
+/** 48 s, 1 min 12 s, 2 h 5 min. Rough keeps only the first part. */
+export function formatDuration(seconds: number, isRough = false) {
+	const total = Math.max(0, Math.round(seconds));
+	const [hours, minutes] = [Math.floor(total / 3600), Math.floor((total % 3600) / 60)];
+	const parts: [number, string][] = hours
+		? [
+				[hours, 'h'],
+				[minutes, 'min']
+			]
+		: minutes
+			? [
+					[minutes, 'min'],
+					[total % 60, 's']
+				]
+			: [[total, 's']];
+	return parts
+		.slice(0, isRough ? 1 : 2)
+		.filter(([value], index) => index === 0 || value > 0)
+		.map((part) => part.join(' '))
+		.join(' ');
+}

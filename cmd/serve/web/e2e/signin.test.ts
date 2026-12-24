@@ -176,7 +176,7 @@ test.describe('signing in', () => {
 		await submit(page);
 		await expect(page).toHaveURL(/:\d+\/targets\/$/);
 
-		await page.getByRole('button', { name: `Account: ${ADMIN.email}` }).click();
+		await page.getByRole('button', { name: `Account menu for ${ADMIN.email}` }).click();
 		await page.getByRole('menuitem', { name: 'Sign out' }).click();
 		await expect(page).toHaveURL(/:\d+\/signin\/$/);
 		await expect(email(page)).toBeFocused();

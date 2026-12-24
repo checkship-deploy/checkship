@@ -11,6 +11,7 @@ import {
 	WarningIcon
 } from '@phosphor-icons/react/ssr';
 import type { Icon } from '@phosphor-icons/react';
+import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { StatusIcon } from '@/components/ui/status';
@@ -24,6 +25,9 @@ import {
 	useQueuedJobs
 } from '@/lib/queries';
 import { useTexts } from '@/lib/texts';
+
+/** The other pages are still in ../front, so they need a full page load. */
+const MOVED = ['/targets/', '/registries/', '/jobs/', '/settings/'];
 
 export const NAV_ITEM =
 	'relative flex h-11 shrink-0 items-center gap-3 rounded-md px-3 text-muted transition-colors hover:bg-subtle hover:text-foreground';
@@ -77,10 +81,10 @@ export function Navigation({ id, isCollapsed = false, className }: NavigationPro
 		<nav id={id} aria-label={text.main} className={cn('grid gap-1 px-2.5 py-3', className)}>
 			{links.map(([href, NavIcon, label, end]) => {
 				const isCurrent = href === '/' ? path === '/' : path.startsWith(href);
+				const Tag = MOVED.includes(href) ? Link : 'a';
 				return (
 					<Tooltip key={href} label={label} side="right" isEnabled={isCollapsed}>
-						{/* Not a <Link>: the other pages are still in ../front, so they need a full page load. */}
-						<a
+						<Tag
 							href={href}
 							aria-current={isCurrent ? 'page' : undefined}
 							className={cn(NAV_ITEM, isCurrent && 'bg-current-page text-foreground')}
@@ -102,7 +106,7 @@ export function Navigation({ id, isCollapsed = false, className }: NavigationPro
 									{end}
 								</span>
 							)}
-						</a>
+						</Tag>
 					</Tooltip>
 				);
 			})}

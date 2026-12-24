@@ -1,6 +1,5 @@
 'use client';
 
-import { ArrowsClockwiseIcon } from '@phosphor-icons/react/ssr';
 import { useEffect, useRef, useState } from 'react';
 import { EdgeMark, PageHeader } from '@/components/layout/page-header';
 import { Section } from '@/components/layout/section';
@@ -13,17 +12,18 @@ import { SECTION_ICONS, type SectionId } from '@/components/settings/icons';
 import { JumpBar } from '@/components/settings/jump-bar';
 import { Language } from '@/components/settings/language';
 import { Password } from '@/components/settings/password';
-import { Found, isFound, SearchContext, SearchField } from '@/components/settings/search';
+import { Found, isFound, SearchContext } from '@/components/settings/search';
 import { AppShell } from '@/components/shell/app-shell';
-import { EmptyState } from '@/components/states/empty-state';
 import { PageLoader } from '@/components/states/loaders';
+import { LoadFailed } from '@/components/states/problems';
 import { Button } from '@/components/ui/button';
+import { SearchField } from '@/components/ui/search-field';
 import { CHOICES, type ChoiceName } from '@/lib/preferences';
 import { useDevices, useProfile, type Profile } from '@/lib/queries';
 import { useTexts } from '@/lib/texts';
 
 export default function SettingsPage() {
-	const { settings: text, actions } = useTexts();
+	const { settings: text } = useTexts();
 	const { data: profile, isError, isFetching, refetch } = useProfile();
 	return (
 		<AppShell crumb={text.title}>
@@ -31,22 +31,7 @@ export default function SettingsPage() {
 			{profile ? (
 				<Settings profile={profile} />
 			) : isError ? (
-				<EmptyState
-					scene="failed"
-					title={text.failed}
-					description={<span role="alert">{actions.offline}</span>}
-					action={
-						<Button
-							variant="primary"
-							icon={<ArrowsClockwiseIcon size={16} aria-hidden="true" />}
-							isLoading={isFetching}
-							loadingLabel={actions.tryingAgain}
-							onClick={() => refetch()}
-						>
-							{actions.tryAgain}
-						</Button>
-					}
-				/>
+				<LoadFailed title={text.failed} isRetrying={isFetching} onRetry={refetch} />
 			) : (
 				<PageLoader label={text.loading} />
 			)}
@@ -113,7 +98,9 @@ function Settings({ profile }: { profile: Profile }) {
 							: text.description}
 					</span>
 				}
-				action={<SearchField value={typed} onChange={setTyped} />}
+				action={
+					<SearchField label={text.search} className="md:w-80" value={typed} onChange={setTyped} />
+				}
 			/>
 			{shown.length > 0 ? (
 				<JumpBar sections={shown} />

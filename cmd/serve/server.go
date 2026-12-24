@@ -305,13 +305,6 @@ var sveltePages = []string{
 	"/apps/*/logs",
 	"/backups",
 	"/backups/storage",
-	"/jobs",
-	"/registries",
-	"/registries/new",
-	"/registries/*/edit",
-	"/targets",
-	"/targets/*", // Also new
-	"/targets/*/edit",
 }
 
 func isSveltePage(name string) bool {
@@ -321,6 +314,28 @@ func isSveltePage(name string) bool {
 	})
 }
 
+// Where a page is now that had another address before: bookmarks still have it. Browsers keep what
+// follows the #.
+func formerPage(name string) (string, bool) {
+	if name == "/profile" {
+		return "/settings/", true
+	}
+
+	segments := strings.Split(name, "/")
+	if len(segments) != 4 || segments[3] != "edit" || !pageID.MatchString(segments[2]) {
+		return "", false
+	}
+
+	switch segments[1] {
+	case "targets":
+		return "/targets/" + segments[2] + "/settings/", true
+	case "registries":
+		return "/registries/" + segments[2] + "/", true
+	default:
+		return "", false
+	}
+}
+
 func serveDashboard(next, svelte fs.FS) gin.HandlerFunc {
 	files := dashboardFS{http.FS(next), http.FS(svelte)}
 	pages := findIDPages(next)
@@ -328,9 +343,8 @@ func serveDashboard(next, svelte fs.FS) gin.HandlerFunc {
 	return func(ctx *gin.Context) {
 		filepath := ctx.Request.URL.Path
 
-		// Its former address, in bookmarks. Browsers keep what follows the #.
-		if path.Clean(filepath) == "/profile" {
-			ctx.Redirect(http.StatusMovedPermanently, "/settings/")
+		if address, hasMoved := formerPage(path.Clean(filepath)); hasMoved {
+			ctx.Redirect(http.StatusMovedPermanently, address)
 			return
 		}
 

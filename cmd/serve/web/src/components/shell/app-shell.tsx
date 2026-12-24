@@ -7,6 +7,7 @@ import {
 	SidebarSimpleIcon,
 	XIcon
 } from '@phosphor-icons/react/ssr';
+import { usePathname } from 'next/navigation';
 import { useState, type ReactNode } from 'react';
 import { Logo } from '@/components/brand/logo';
 import { Cross } from '@/components/layout/cross';
@@ -25,7 +26,10 @@ import { NAV_ITEM, Navigation } from './navigation';
 export function AppShell({ crumb, children }: { crumb: ReactNode; children: ReactNode }) {
 	const text = useTexts().shell;
 	const isCollapsed = usePreferences().sidebar === 'collapsed';
-	const [isMenuOpen, setIsMenuOpen] = useState(false);
+	const path = usePathname();
+	/** The page where the menu was opened. Another page closes it. */
+	const [menuPath, setMenuPath] = useState<string | null>(null);
+	const isMenuOpen = menuPath === path;
 	const { data: profile } = useProfile();
 	const email = profile?.email ?? '';
 	const initial = (
@@ -38,7 +42,10 @@ export function AppShell({ crumb, children }: { crumb: ReactNode; children: Reac
 	);
 
 	return (
-		<div className="min-h-svh transition-[grid-template-columns] duration-200 ease-out md:grid md:grid-cols-[var(--sidebar-width)_minmax(0,1fr)]">
+		<div
+			data-shell
+			className="min-h-svh transition-[grid-template-columns] duration-200 ease-out md:grid md:grid-cols-[var(--sidebar-width)_minmax(0,1fr)]"
+		>
 			<div className="sticky top-0 z-10 flex h-dvh flex-col border-r border-line bg-sidebar max-md:hidden">
 				<div className="relative flex h-14 shrink-0 items-center gap-2.5 border-b border-line px-4 text-md font-semibold">
 					<Logo size={28} />
@@ -90,7 +97,7 @@ export function AppShell({ crumb, children }: { crumb: ReactNode; children: Reac
 						}
 						aria-expanded={isMenuOpen}
 						aria-controls="phone-navigation"
-						onClick={() => setIsMenuOpen(!isMenuOpen)}
+						onClick={() => setMenuPath(isMenuOpen ? null : path)}
 						className="-ml-3 size-11 text-foreground hover:bg-subtle md:hidden"
 					/>
 					<IconButton

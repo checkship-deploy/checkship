@@ -624,7 +624,8 @@ The dashboard moves from SvelteKit (`front`) to Next.js (`web`), page by page. T
   exist still gets the page, which shows what the API says.
 - **Between the halves, use a full page load** (`<a>` or `window.location`), never `<Link>` or `goto`. They share the
   session cookie and the `localStorage` keys `locale`, `mode-watcher-mode`, `checkship:sidebar-collapsed` and
-  `checkship:recent-apps`. `/profile` answers with a redirect to `/settings/`.
+  `checkship:recent-apps`. Addresses that changed redirect (`formerPage` in `server.go`): `/profile` to `/settings/`,
+  `/targets/:id/edit` to `/targets/:id/settings/`, `/registries/:id/edit` to `/registries/:id/`.
 - **Appearance and language** (12 choices, `CHOICES`) are set as attributes on `<html>` by `src/lib/preferences.ts`, which runs inline before the first paint. The exported
   HTML is English; for French, the page stays hidden until `useTexts()` has the French texts (2s at most).
 - **Texts**: `src/lib/texts/{en,fr}.ts`. `fr` has the type of `en`, so a missing text fails `npm run check`.
@@ -633,6 +634,10 @@ The dashboard moves from SvelteKit (`front`) to Next.js (`web`), page by page. T
   `Section`s; the shell draws the lines and marks.
 - **Data**: TanStack Query, queries in `src/lib/queries.ts`, requests through `api()` in `src/lib/api.ts`. A 401 goes to
   `/signin/?redirectTo=…`, with `&ended=1` when the device was signed out while in use.
+- **Targets, registries, jobs**: `app/(app)/{targets,registries,jobs}/layout.tsx` loads the list and draws it in `Panes`; the
+  pages beside it show one item (`components/{targets,registries,jobs}`). The rules (state of a target, checks of a form,
+  which registry a URL is, what a job is about) are in `lib/{targets,registries,jobs}.ts`, with tests. They ask the server
+  again every few seconds: they don't use the live events yet. The data of a job is shown with secrets replaced by `***`.
 - **Settings**: `components/settings/`, one file per section. The ids of the sections are addresses (`/settings/#api-key`).
 - **Design**: `DESIGN.md`. ESLint refuses gradients, shadows, blur and corners other than `rounded-md`.
 - **Tests**: `npm test`; `e2e/` runs against the real Go server (`make test-e2e`).
@@ -669,9 +674,7 @@ References to DESIGN.md below are to its previous version: `git show 8304691:DES
 - **Routes**:
   - `(main)/` (apps list), `apps/new`, `apps/[id]` (env cards + paginated history), `apps/[id]/edit` (settings + delete)
   - `apps/[id]/deployments/new` (env, kind raw|archive|git, curl panel), `apps/[id]/deployments/[number]` (detail, logs console, redeploy, promote)
-  - `targets`, `targets/new`, `targets/[id]/edit` (status panel, reconfigure, delete)
-  - `registries`, `registries/new`, `registries/[id]/edit`
-  - `jobs` (list grouped by state + cancel). The profile page became Settings, in `web`.
+  - Settings (the former profile page), targets, registries and jobs are in `web`.
 - **Design tokens** in `src/routes/layout.css` (DESIGN.md §3 palette, light and dark): CSS variables mapped to Tailwind with
   `@theme inline`. Tailwind's preflight is the only reset; the old `src/assets/styles.css` and `src/components/` are gone.
 - Tests: `vitest` on `lib` (fetcher cache, curl, select, localization).

@@ -26,16 +26,16 @@ const routes = {
 	appCompose: (id: string) => `/apps/${id}/compose`,
 	createDeployment: (id: string) => `/apps/${id}/deployments/new`,
 	deployment: (id: string, number: number) => `/apps/${id}/deployments/${number}`,
-	targets: '/targets',
-	createTarget: '/targets/new',
-	target: (id: string) => `/targets/${id}`,
-	editTarget: (id: string) => `/targets/${id}/edit`,
-	jobs: '/jobs',
+	/** Targets, jobs and registries are there too. */
+	targets: '/targets/',
+	createTarget: '/targets/new/',
+	target: (id: string) => `/targets/${id}/`,
+	editTarget: (id: string) => `/targets/${id}/settings/`,
+	jobs: '/jobs/',
 	backups: '/backups',
 	backupStorage: '/backups/storage',
-	registries: '/registries',
-	createRegistry: '/registries/new',
-	editRegistry: (id: string) => `/registries/${id}/edit`
+	registries: '/registries/',
+	createRegistry: '/registries/new/'
 } as const;
 
 export default routes;

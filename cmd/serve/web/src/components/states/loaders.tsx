@@ -8,12 +8,12 @@ export function PageLoader({ label }: { label: string }) {
 		<GridFrame
 			className="flex-1"
 			above={
-				<div className="appear-late">
+				<div className="appear-late max-w-[21rem]">
 					<Crane
 						x={0}
 						hook={CONTAINER_HEIGHT}
 						hasLoad
-						isWorking
+						motion="works"
 						lane={
 							<>
 								<FreePlace at={[0, 0]} />

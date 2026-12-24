@@ -193,6 +193,11 @@
 }
 
 @layer base {
+	/* The scrollbar must not decide between the two layouts of a page with a list. */
+	html:has([data-shell]) {
+		scrollbar-gutter: stable;
+	}
+
 	body {
 		background: var(--background);
 		color: var(--foreground);
@@ -219,7 +224,7 @@
 	}
 
 	/* Fields change their own border instead. The clear outline still shows in Windows contrast themes. */
-	input:not([type='radio']):focus-visible {
+	:is(input:not([type='radio']), textarea):focus-visible {
 		outline-color: transparent;
 	}
 

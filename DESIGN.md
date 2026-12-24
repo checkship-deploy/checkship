@@ -575,6 +575,7 @@ The identity of the interface. 1px lines run edge to edge and cross at the edges
 | Signed-in shell                  | One vertical line on the sidebar edge, full height. One horizontal line under the header. + where they cross |
 | Page sections                    | One line from the sidebar edge to the window edge, with a + on the sidebar edge                |
 | Loading, empty, error, not found | The sign-in frame, centered in the main area                                                   |
+| List beside details              | A second vertical line at the list's right edge, under the header. Section lines run from it to the window edge. + on both edges |
 | Tables                           | Every row line runs from the sidebar edge to the window edge. A + only at the last line        |
 | Lists inside a section           | Row lines inside the content only. No +                                                        |
 | Menus, tooltips                  | No guide lines. 1px `line` border                                                              |
@@ -1191,6 +1192,26 @@ Separate items through spacing or subtle dividers.
 
 Do not automatically wrap each item in a card.
 
+## 13.4 A List Beside What Was Chosen
+
+Targets, registries and jobs. The list stays while one item is open, so there is no table and no way back to look for.
+
+- The list is 304px, with its title and one compact button on top. Its rows are 64px: a 36px tile with an icon, the name, one line about it. A state shows at the end of a row only when it needs attention or is moving.
+- The first row is everything at once ("All targets", "The queue"). The chosen row has a `subtle` fill, a 2px `foreground` line on its left and heavier text.
+- Arrow keys move between rows. `/` focuses the search where a list can grow long.
+- Below 928px of room, one of both shows: the list with its overview below, or the chosen item. The breadcrumb leads back. The place of the scrollbar is always kept, so a longer page never switches between the two.
+- An empty list is one empty state over the whole page (section 7.4), without the list.
+
+**Details.** From top to bottom: name, state and actions with the drawing on the right; a strip of numbers (section 7.3); sections. The section that says what went wrong comes first.
+
+**Drawings.** They are made from the data: one container for each environment on a target, one for each job in the queue. A key explains the colors, and the same facts stand in text.
+
+**Ways.** Where something goes through several places, `Path` draws them in a row, or in a column where there is no room. A way that is broken has a dashed line with the failed icon.
+
+**Saved settings.** `SettingRow`: what is saved, and a compact button that opens its fields in the same place, with Save and Cancel. One is open at a time. Opening moves the focus to the first field; closing returns it to the button. Secrets say that they are saved and are never shown.
+
+Built with `Panes` in `src/components/layout/panes.tsx` and the parts in `src/components/layout/detail.tsx`.
+
 ---
 
 # 13A. Charts and People
@@ -1208,7 +1229,7 @@ A chart answers a question that a number can't. Prefer the number, and put it ab
 | Missing data  | A gap or one sentence. Never a zero                                                                    |
 | Motion        | None                                                                                                   |
 
-Built with `BarChart` and `ChartPanel` in `src/components/ui`. Check a new color with a color-blindness tool on both backgrounds.
+Built with `DailyChart` in `src/components/deployments`. Failed parts are outlined in `danger`, so color is not the only difference. Check a new color with a color-blindness tool on both backgrounds.
 
 People are always shown with their picture, in `Avatar`: 6px corners, the first letter when there is no picture, and a deleted account as "?". The login stands beside it, or is the accessible name where only pictures fit. Bots are labelled "bot".
 
@@ -1219,6 +1240,8 @@ People are always shown with their picture, in `Avatar`: 6px corners, the first 
 ## 14.1 Inline Confirmation
 
 A destructive action asks in place. The row expands to show what will happen, a confirming button that names the action, and Cancel. Focus moves to Cancel, and returns to the original button when it closes. Escape cancels.
+
+What takes a lot of work to get back (a target, a registry) asks for its name first. Focus then goes to that field. When something still uses it, the row says what has to move first and has no confirming button.
 
 ## 14.2 Dropdown Menus
 

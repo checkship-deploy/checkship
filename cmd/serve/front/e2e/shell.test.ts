@@ -95,12 +95,12 @@ test.describe('desktop shell', () => {
 	test('the sidebar collapses to icons and remembers it', async ({ page }) => {
 		await signIn(page);
 		await page.getByRole('button', { name: 'Collapse sidebar' }).click();
-		expect((await page.locator('aside').boundingBox())!.width).toBe(56);
+		await expect(page.locator('aside')).toHaveCSS('width', '56px');
 
 		await page.reload();
-		expect((await page.locator('aside').boundingBox())!.width).toBe(56);
+		await expect(page.locator('aside')).toHaveCSS('width', '56px');
 		await page.getByRole('button', { name: 'Expand sidebar' }).click();
-		expect((await page.locator('aside').boundingBox())!.width).toBe(240);
+		await expect(page.locator('aside')).toHaveCSS('width', '240px');
 	});
 
 	test('the theme switch changes and keeps the theme', async ({ page }) => {
@@ -141,7 +141,7 @@ test.describe('desktop shell', () => {
 	test('Settings, a page of ../web, opens from the sidebar and the account menu', async ({
 		page
 	}) => {
-		await signIn(page, '/jobs/');
+		await signIn(page, '/backups/');
 		await page.locator('aside').getByRole('link', { name: 'Settings' }).click();
 		await expect(page).toHaveURL(/\/settings\/$/);
 		await page.goBack();
@@ -169,62 +169,13 @@ test.describe('desktop shell', () => {
 test.describe('pages', () => {
 	test.use({ viewport: { width: 1440, height: 900 } });
 
-	test('targets: create one, see it as a row, delete asks for its name', async ({ page }) => {
-		await signIn(page, '/targets/');
-		await page.getByRole('link', { name: 'New target' }).first().click();
-		await expect(page).toHaveURL(/\/targets\/new\/$/);
-
-		await page.getByLabel('Name').fill('e2e-local');
-		await page.getByRole('switch', { name: 'Expose services automatically' }).click();
-		await expect(page.getByLabel('Url')).toHaveCount(0);
-		await shot(page, 'target-new');
-
-		const create = page.getByRole('button', { name: 'Create target' });
-		await expect(create.locator('svg')).toHaveCount(1);
-		await create.click();
-		// Creating opens the target's overview.
-		await expect(page).toHaveURL(/\/targets\/[^/]+\/$/);
-		await expect(page.getByRole('heading', { level: 1, name: 'e2e-local' })).toBeVisible();
-		await page.goto('/targets/');
-
-		const row = page.getByRole('main').getByRole('listitem').filter({ hasText: 'e2e-local' });
-		await expect(row).toBeVisible();
-		await expect(row).toContainText('This machine · Docker engine');
-		// Figures and the spread over targets sit above the list (DESIGN.md §11.8).
-		await expect(page.getByRole('region', { name: 'Targets at a glance' })).toBeVisible();
-		await expectNoLines(page, 'main li');
-		// Every list is a list now (DESIGN.md §5 Lists): no tables, no Columns menu.
-		await expect(page.getByRole('main').getByRole('table')).toHaveCount(0);
-		await expect(page.getByRole('button', { name: 'Columns' })).toHaveCount(0);
-		await shot(page, 'targets');
-
-		// Delete is disabled while a target is configuring; wait until configuration has finished
-		// (it fails here: this machine has no Docker), then open its settings.
-		const targetId = (await row.getByRole('link').getAttribute('href'))!.split('/')[2];
-		await expect
-			.poll(
-				async () =>
-					(await (await page.request.get(`/api/v1/targets/${targetId}`)).json()).state.status,
-				{ timeout: 20_000 }
-			)
-			.not.toBe(0);
-		await page.goto(`/targets/${targetId}/edit/`);
-		await page.getByRole('button', { name: 'Delete target' }).click();
-		const dialog = page.getByRole('alertdialog');
-		const confirm = dialog.getByRole('button', { name: 'Delete target' });
-		await expect(confirm).toBeDisabled();
-		await dialog.getByLabel('Target name').fill('e2e-local');
-		await expect(confirm).toBeEnabled();
-		await shot(page, 'target-delete-dialog');
-		await dialog.getByRole('button', { name: 'Cancel' }).click();
-		await expect(dialog).toHaveCount(0);
-	});
-
 	test('recent applications: an opened application shows in the sidebar', async ({ page }) => {
-		await signIn(page, '/targets/');
-		const targets = await (await page.request.get('/api/v1/targets')).json();
-		const target = targets[0]?.id;
-		test.skip(!target, 'needs the target created by the previous test');
+		await signIn(page, '/apps/');
+		const { id: target } = await (
+			await page.request.post('/api/v1/targets', {
+				data: { name: 'recent-target', docker: { host: 'recent.e2e.invalid' } }
+			})
+		).json();
 
 		const created = await page.request.post('/api/v1/apps', {
 			data: { name: 'e2e-app', production: { target }, staging: { target } }
@@ -248,16 +199,22 @@ test.describe('pages', () => {
 
 	test('pages fill the workspace: no max width, not centred', async ({ page }) => {
 		await page.setViewportSize({ width: 1920, height: 1000 });
-		await signIn(page, '/jobs/');
+		await signIn(page, '/apps/');
 		const main = (await page.locator('main').boundingBox())!;
 		const title = (await page.getByRole('heading', { level: 1 }).boundingBox())!;
-		const pause = (await page.getByRole('button', { name: 'Pause updates' }).boundingBox())!;
+		const action = (await page
+			.getByRole('button', { name: 'New application' })
+			.first()
+			.boundingBox())!;
+		const scrollbar = await page
+			.locator('main')
+			.evaluate((e: HTMLElement) => e.offsetWidth - e.clientWidth);
 		// 40px padding on every side from 1024px: the title starts at the left edge, the header
 		// button ends at the right.
 		expect(Math.round(title.x - main.x)).toBe(40);
-		expect(Math.round(main.x + main.width - (pause.x + pause.width))).toBe(40);
+		expect(Math.round(main.x + main.width - scrollbar - (action.x + action.width))).toBe(40);
 		// And 40px above the header buttons.
-		expect(Math.round(pause.y - main.y)).toBe(40);
+		expect(Math.round(action.y - main.y)).toBe(40);
 	});
 });
 
@@ -265,7 +222,7 @@ test.describe('smaller screens', () => {
 	test('tablet 834: icon sidebar, the menu button opens the full menu', async ({ page }) => {
 		await page.setViewportSize({ width: 834, height: 1112 });
 		await signIn(page);
-		expect((await page.locator('aside').boundingBox())!.width).toBe(56);
+		await expect(page.locator('aside')).toHaveCSS('width', '56px');
 
 		await page.getByRole('button', { name: 'Open menu' }).click();
 		const sheet = page.getByRole('dialog');

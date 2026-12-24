@@ -304,6 +304,445 @@ export const fr: Texts = {
 		source: 'Code source',
 		credits: 'Crédits'
 	},
+	common: {
+		change: 'Modifier',
+		close: 'Fermer',
+		save: 'Enregistrer',
+		saving: 'Enregistrement...',
+		saved: 'Enregistré.',
+		back: 'Retour',
+		next: 'Suivant',
+		delete: 'Supprimer',
+		deleting: 'Suppression...',
+		creating: 'Création...',
+		newTab: ", s'ouvre dans un nouvel onglet",
+		typeName: (name: string) => `Saisissez **${name}** pour confirmer`,
+		mayBeDeleted: "L'élément a peut-être été supprimé.",
+		notFound: 'Introuvable',
+		optional: '(facultatif)',
+		brokenHere: 'Bloqué ici',
+		environments: { production: 'Production', staging: 'Staging' },
+		applications: (count: number) => (count > 1 ? `${count} applications` : `${count} application`),
+		environmentCount: (count: number) =>
+			count > 1 ? `${count} environnements` : `${count} environnement`,
+		ago: (duration: string) => `il y a ${duration}`
+	},
+	deployments: {
+		title: 'Déploiements, 30 derniers jours',
+		logs: 'Journaux',
+		logsOf: (app: string) => `Journaux de ${app}`,
+		byDay: 'Déploiements par jour',
+		byDayKeys: 'Déploiements par jour, utilisez les flèches',
+		hint: 'Pointez un jour, ou utilisez les flèches.',
+		deployments: (count: number) => (count > 1 ? `${count} déploiements` : `${count} déploiement`),
+		failed: (count: number) => `${count} en échec`,
+		other: (count: number) => `${count} annulés ou en cours`,
+		asTable: 'Voir en tableau',
+		asChart: 'Voir le graphique',
+		day: 'Jour',
+		worked: 'Réussis',
+		failedOnes: 'En échec',
+		otherOnes: 'Autres',
+		loading: 'Chargement des déploiements...',
+		notLoaded: "Les déploiements n'ont pas pu se charger. checkship n'a pas répondu.",
+		last: (count: number, failed: number) => `${count} derniers déploiements, ${failed} en échec`,
+		status: {
+			succeeded: (number: number) => `#${number} est en service`,
+			failed: (number: number) => `#${number} a échoué`,
+			running: (number: number) => `#${number} se déploie`,
+			waiting: (number: number) => `#${number} attend`,
+			cancelled: (number: number) => `#${number} a été annulé`
+		},
+		none: 'Pas encore déployée'
+	},
+	targets: {
+		title: 'Cibles',
+		add: 'Nouvelle',
+		all: 'Toutes les cibles',
+		description: 'Les machines où tournent vos applications.',
+		search: 'Rechercher une cible',
+		searchHint: 'Rechercher',
+		noMatch: (query: string) => `Aucune cible ne correspond à « ${query} ».`,
+		clearSearch: 'Effacer la recherche',
+		loading: 'Chargement des cibles...',
+		failed: "Les cibles n'ont pas pu se charger",
+		failedReason: "checkship n'a pas répondu. Vos applications continuent de tourner.",
+		empty: 'Ajoutez votre première cible',
+		emptyReason: 'Une machine avec Docker pour vos applications : celle-ci, ou un serveur en SSH.',
+		newTarget: 'Nouvelle cible',
+		needs: "Ce qu'il faut au serveur",
+		notFound: 'Cible introuvable',
+		thisMachine: 'Cette machine',
+		states: {
+			ready: 'Prête',
+			failed: 'Échec',
+			configuring: 'Configuration',
+			deleting: 'Suppression'
+		},
+		key: {
+			runs: 'En service',
+			failed: 'En échec',
+			waits: 'En attente',
+			note: 'Un conteneur par environnement.'
+		},
+		down: (name: string) => `**${name}** n'a pas pu être configurée. Ses déploiements échouent.`,
+		seeWhy: 'Voir pourquoi',
+		numbers: {
+			readyOf: (count: number, all: number) => `${count} sur ${all}`,
+			ready: 'prêtes',
+			environments: (count: number) => (count > 1 ? 'environnements' : 'environnement'),
+			deployments: (count: number) => (count > 1 ? 'déploiements' : 'déploiement'),
+			period: 'en 30 jours',
+			worked: 'réussis',
+			failed: (count: number) => (count === 0 ? 'aucun échec' : `${count} en échec`),
+			usual: 'durée habituelle',
+			usualNote: 'la moitié est plus rapide'
+		},
+		byTarget: 'Déploiements par cible',
+		workedShare: (share: string) => `${share} réussis`,
+		noneYet: 'Aucun',
+		overview: "Vue d'ensemble",
+		settings: 'Réglages',
+		setUp: 'Configurée',
+		lines: {
+			failed: "Les déploiements échouent tant que ce n'est pas corrigé.",
+			configuring: "Les déploiements attendent qu'elle soit prête. En général, moins d'une minute.",
+			deleting: "checkship retire ce qu'il a installé, puis elle quitte la liste."
+		},
+		again: 'Reconfigurer',
+		settingUp: 'Configuration...',
+		wrong: {
+			title: "Ce qui n'a pas marché",
+			hint: 'Vérifiez ceci, puis reconfigurez',
+			error: 'Erreur',
+			copy: "Copier l'erreur",
+			unknown: "checkship n'a reçu aucune raison.",
+			reach: (host: string, port: number) => `\`${host}\` répond sur le port ${port}`,
+			key: (user: string) => `La clé publique est dans \`~${user}/.ssh/authorized_keys\``,
+			docker: (user: string) => `\`${user}\` peut y utiliser Docker`,
+			localDocker: 'Docker tourne sur cette machine'
+		},
+		apps: {
+			title: 'Applications ici',
+			none: "Rien n'est encore déployé ici. Choisissez cette cible dans les réglages d'une application."
+		},
+		reached: {
+			title: 'Comment on y accède',
+			byCheckship: 'Par checkship',
+			byVisitors: 'Par vos visiteurs',
+			ssh: (user: string, port: number) => `SSH, ${user}, port ${port}`,
+			runs: 'Fait tourner les conteneurs',
+			sameMachine: 'Sur la même machine',
+			visitors: 'Visiteurs',
+			proxy: 'Proxy',
+			byProxy: 'Géré par checkship',
+			ownProxy: 'Votre propre proxy',
+			youRoute: 'Vous dirigez le trafic',
+			tunnel: (connections: number) =>
+				connections > 1 ? `Tunnel, ${connections} connexions` : `Tunnel, ${connections} connexion`,
+			dns: 'Enregistrements DNS',
+			noApps: "Aucune pour l'instant"
+		},
+		name: 'Nom',
+		nameHint: 'Seulement pour vous. Rien ne change sur le serveur.',
+		server: 'Serveur',
+		serverFixed: (host: string) => `\`${host}\`, ne change pas. Pour déménager, ajoutez une cible.`,
+		serverLocal: 'Cette machine, par son propre Docker.',
+		userAndPort: 'Utilisateur et port',
+		userPort: (user: string, port: number) => `\`${user}\`, port ${port}`,
+		user: 'Utilisateur',
+		userHint: 'Doit pouvoir utiliser Docker.',
+		port: 'Port',
+		privateKey: 'Clé privée',
+		keySaved: "Enregistrée. Elle n'est plus jamais affichée.",
+		keyNone: 'Aucune. checkship utilise sa propre configuration SSH.',
+		keyReplace: 'Remplacer',
+		keyAdd: 'Ajouter',
+		keyHint:
+			'Collez-la ou déposez le fichier. Sans clé, checkship utilise sa propre configuration SSH.',
+		chooseFile: 'Choisir un fichier',
+		address: 'Adresse',
+		addressAuto: (host: string) => `\`*.${host}\`, checkship gère le proxy`,
+		addressOwn: 'Vous dirigez le trafic.',
+		proxies: {
+			checkship: ["checkship s'en charge", 'Une adresse par application.'],
+			own: ["Je m'en charge", 'Pas de proxy de checkship.']
+		},
+		root: 'Adresse racine',
+		rootHint: 'Chaque application reçoit un nom devant.',
+		rootPreview: (address: string) => `**storefront** reçoit \`${address}\``,
+		rootDns: (host: string) => `Dirigez \`*.${host}\` vers le serveur dans votre DNS.`,
+		reconfigures: 'Reconfigure la cible. Les déploiements attendent.',
+		nameSaved: 'Nom enregistré.',
+		savedAgain: 'Enregistré. La cible est en cours de reconfiguration.',
+		cloudflare: {
+			connected: (account: string, domains: number) =>
+				`Connecté à ${account}, ${domains} ${domains > 1 ? 'domaines' : 'domaine'}`,
+			show: 'Voir',
+			tunnel: 'Tunnel',
+			healthy: (connections: number) =>
+				`Actif, ${connections} ${connections > 1 ? 'connexions' : 'connexion'}`,
+			degraded: 'Certaines connexions sont coupées',
+			down: 'Non connecté',
+			noTunnel: 'Aucun, les visiteurs passent par des enregistrements DNS',
+			may: 'Le jeton peut modifier',
+			mayBoth: 'Les tunnels et les enregistrements DNS',
+			mayDns: 'Les enregistrements DNS',
+			domains: 'Domaines',
+			records: 'Enregistrements',
+			none: 'Aucun',
+			disconnect: 'Déconnecter',
+			question:
+				'checkship supprime le tunnel et les enregistrements DNS créés par lui, et oublie le jeton.',
+			affected: (domains: string) =>
+				`Les visiteurs de ces domaines voient une erreur tant que vous ne les dirigez pas ailleurs : ${domains}.`,
+			confirm: 'Déconnecter Cloudflare',
+			disconnecting: 'Déconnexion...',
+			done: 'Cloudflare est déconnecté.'
+		},
+		remove: {
+			title: 'Supprimer cette cible',
+			used: (count: number) =>
+				count > 1
+					? `${count} applications y sont déployées.`
+					: `${count} application y est déployée.`,
+			free: "Rien n'y est déployé.",
+			busy: "Attendez qu'elle soit configurée.",
+			inUse: "Une application y est déployée maintenant. Déplacez-la d'abord vers une autre cible.",
+			backups: "Cette cible garde vos sauvegardes. Choisissez d'abord un autre endroit pour elles.",
+			move: (count: number) =>
+				`Déplacez d'abord ${count > 1 ? 'ces applications' : 'cette application'} vers une autre cible.`,
+			alsoBackups: 'Cette cible garde aussi vos sauvegardes.',
+			backupStorage: 'Ouvrir le stockage des sauvegardes',
+			remote: 'Le proxy et les réseaux créés par checkship y sont supprimés. Le serveur reste.',
+			local:
+				'Le proxy et les réseaux créés par checkship sont supprimés. Cette machine reste comme elle est.',
+			confirm: 'Supprimer la cible',
+			done: (name: string) => `${name} est supprimée.`
+		},
+		create: {
+			description: 'Une machine avec Docker pour vos applications.',
+			steps: 'Étapes',
+			soFar: "Votre cible jusqu'ici",
+			notYet: 'Pas encore',
+			remote: ['Un autre serveur', 'Linux avec Docker, en SSH.'],
+			local: ['Cette machine', 'Rien à préparer.'],
+			localTaken: (name: string) => `Déjà ajoutée : ${name}.`,
+			hostHint: 'Un nom ou une adresse IP. Ne pourra plus changer.',
+			nameHint: 'Seulement pour vous. Vous pourrez le changer.',
+			then: [
+				'checkship se connecte et prépare Docker',
+				'Il lance le proxy',
+				"La cible est prête, en général en moins d'une minute"
+			],
+			submit: 'Créer la cible'
+		},
+		problems: {
+			noHost: "Saisissez le nom ou l'adresse IP du serveur.",
+			badHost: "Seulement le nom ou l'adresse IP, comme server.example.com.",
+			knownHost: 'Une autre cible utilise déjà ce serveur.',
+			noUser: 'Saisissez un utilisateur.',
+			badPort: 'De 1 à 65535.',
+			badKey: "Ce n'est pas une clé privée. Collez tout le fichier, depuis la première ligne.",
+			badUrl: 'Saisissez une adresse complète, comme https://apps.example.com.',
+			knownUrl: 'Une autre cible utilise cette adresse.',
+			noName: 'Donnez-lui un nom.'
+		}
+	},
+	registries: {
+		title: 'Registres',
+		add: 'Nouveau',
+		description: "D'où viennent les images privées. Les publiques n'ont besoin de rien ici.",
+		loading: 'Chargement des registres...',
+		failed: "Les registres n'ont pas pu se charger",
+		empty: 'Ajoutez un registre privé',
+		emptyReason: 'Seulement pour les images privées. Les publiques fonctionnent sans.',
+		newRegistry: 'Nouveau registre',
+		notFound: 'Registre introuvable',
+		all: 'Tous les registres',
+		signedInAs: (user: string) => `Avec ${user}`,
+		noSignIn: 'Sans connexion',
+		other: 'Autre',
+		arrive: {
+			title: 'Comment les images arrivent',
+			private: 'Registre privé',
+			keeps: 'Garde les images',
+			signsIn: 'Se connecte pour vous',
+			signsInAs: (user: string) => `Se connecte avec ${user}`,
+			noSignIn: 'Sans connexion',
+			targets: 'Toutes les cibles',
+			pulls: 'Les tirent et les lancent'
+		},
+		addOne: 'En ajouter un',
+		settings: 'Réglages',
+		name: 'Nom',
+		namePlaceholder: 'Registre du bureau',
+		address: 'Adresse',
+		signIn: 'Connexion',
+		signInSaved: (user: string) => `${user}, le jeton est enregistré et jamais affiché`,
+		signInNone: 'Aucune',
+		withToken: ['Avec un jeton', 'Pour les images privées.'],
+		without: ['Sans', 'Tout le monde peut tirer.', "Supprime l'actuelle."],
+		user: "Nom d'utilisateur",
+		token: 'Mot de passe ou jeton',
+		keepToken: "Laissez vide pour garder l'actuel.",
+		fromNextDeployment: 'Utilisé dès le prochain déploiement.',
+		remove: {
+			title: 'Supprimer ce registre',
+			description: 'Les applications déjà lancées continuent de tourner.',
+			question: 'Les déploiements qui ont besoin de ses images privées échoueront désormais.',
+			confirm: 'Supprimer le registre',
+			done: (name: string) => `${name} est supprimé.`
+		},
+		create: {
+			description: 'Choisissez-en un, le reste se remplit.',
+			registry: 'Registre',
+			needsSignIn: 'Une connexion est nécessaire',
+			submit: 'Créer le registre',
+			done: "Créé. Les déploiements peuvent l'utiliser.",
+			getToken: 'Obtenir un jeton',
+			open: (name: string) => `Ouvrir ${name}`,
+			onlyReads: "checkship ne fait que lire les images, et n'affiche plus jamais le jeton.",
+			onlyPublic: 'Seules les images ouvertes à tous fonctionneront.'
+		},
+		kinds: {
+			docker: {
+				user: "Votre nom d'utilisateur Docker.",
+				steps: [
+					"Ouvrez vos jetons d'accès",
+					'Créez-en un en lecture seule',
+					"Copiez-le, il n'est affiché qu'une fois"
+				]
+			},
+			github: {
+				user: "Votre nom d'utilisateur GitHub.",
+				steps: [
+					'Ouvrez vos jetons classiques',
+					'Cochez seulement `read:packages`',
+					"Copiez-le, il n'est affiché qu'une fois"
+				]
+			},
+			gitlab: {
+				user: "Le nom d'utilisateur du jeton de déploiement.",
+				steps: [
+					'Ouvrez les réglages de votre projet',
+					'Ajoutez un jeton avec `read_registry`',
+					"Copiez son nom d'utilisateur et son jeton"
+				]
+			},
+			quay: {
+				user: 'Le compte robot, comme acme+deploy.',
+				steps: [
+					'Créez un compte robot',
+					'Donnez-lui Read sur vos dépôts',
+					'Copiez son nom et son jeton'
+				]
+			},
+			other: {
+				user: "Le nom d'utilisateur connu du registre.",
+				steps: ["Utilisez l'adresse donnée à `docker login`", 'Préférez un jeton en lecture seule']
+			}
+		},
+		problems: {
+			noName: 'Donnez-lui un nom.',
+			badUrl: 'Saisissez une adresse complète, comme https://registry.example.com.',
+			knownUrl: 'Ce registre est déjà dans la liste.',
+			noUser: "Saisissez un nom d'utilisateur.",
+			noToken: 'Saisissez un mot de passe ou un jeton.'
+		}
+	},
+	jobs: {
+		title: 'Tâches',
+		queue: 'La file',
+		live: 'Ce que checkship fait maintenant. Mise à jour toutes les 5 secondes.',
+		paused: 'En pause. Rien ne bouge sur cette page.',
+		pause: 'Pause',
+		resume: 'Reprendre',
+		loading: 'Chargement des tâches...',
+		failed: "Les tâches n'ont pas pu se charger",
+		empty: 'La file est vide',
+		emptyReason:
+			"Tout est terminé. Les déploiements et sauvegardes s'affichent ici tant qu'ils tournent.",
+		count: (count: number) => (count > 1 ? `${count} tâches` : `${count} tâche`),
+		more: (count: number) => `En afficher ${count} de plus`,
+		loadingMore: 'Chargement...',
+		kinds: {
+			deploy: 'Déploiement',
+			configure_target: 'Configuration de cible',
+			cleanup_app: 'Nettoyage',
+			delete_app: "Suppression d'application",
+			cleanup_target: 'Nettoyage de cible',
+			delete_target: 'Suppression de cible',
+			backup_volumes: 'Sauvegarde de volumes',
+			restore_volumes: 'Restauration de volumes',
+			store_backup: "Copie d'une sauvegarde",
+			configure_storage: 'Configuration du stockage',
+			sync_cloudflare: 'Mise à jour de Cloudflare',
+			disconnect_cloudflare: 'Retrait de Cloudflare',
+			other: 'Tâche'
+		},
+		states: { running: 'En cours', failed: 'Nouvel essai', waiting: 'En attente' },
+		numbers: { running: 'en cours', failed: 'en nouvel essai', waiting: 'en attente' },
+		nothing: {
+			running: 'rien en ce moment',
+			failed: 'aucun échec',
+			waiting: "rien n'attend"
+		},
+		oldest: (duration: string) => `la plus ancienne, il y a ${duration}`,
+		nextTry: (duration: string) => `Prochain essai dans ${duration}`,
+		tryingNow: 'Essai en cours',
+		now: 'maintenant',
+		upNext: 'La suivante',
+		runningNow: 'En cours',
+		thenThis: 'Puis celle-ci',
+		done: 'Cette tâche est terminée',
+		doneReason: 'Elle a quitté la file.',
+		doneShort: 'Terminée',
+		seeQueue: 'Voir la file',
+		open: {
+			deployment: 'Ouvrir le déploiement',
+			app: "Ouvrir l'application",
+			target: 'Ouvrir la cible',
+			backups: 'Ouvrir les sauvegardes'
+		},
+		cancel: 'Annuler la tâche',
+		cancelling: 'Annulation...',
+		cancelQuestion: (name: string) =>
+			`**${name}** quitte la file et ne sera pas lancée. Ce qu'elle a déjà fait reste.`,
+		keep: 'La garder',
+		cancelled: (name: string) => `${name} a quitté la file.`,
+		gone: "Elle n'est plus dans la file.",
+		why: 'Pourquoi elle a échoué',
+		whyTarget: (target: string) =>
+			`${target} n'a pas pu être configurée : rien ne peut s'y exécuter.`,
+		whyOther: 'checkship a reçu cette réponse :',
+		error: 'Erreur',
+		copyError: "Copier l'erreur",
+		retries: 'checkship réessaie toutes les 15 secondes.',
+		fixFirst: (target: string) => `Réparez d'abord ${target}`,
+		stands: 'Où elle en est',
+		mustFinish: "Doit finir d'abord",
+		thisJob: 'Cette tâche',
+		setsUp: 'La configure',
+		runsThere: "S'y exécute",
+		itsTarget: 'Sa cible',
+		queued: 'mise en file',
+		toNextTry: 'avant le prochain essai',
+		ahead: 'avant elle',
+		aheadNone: "démarre dès qu'il y a de la place",
+		rules: 'Règles',
+		rule: {
+			keepsOrder: "En cas d'échec, les suivantes de son groupe attendent",
+			waits: 'Passe après les autres tâches de la même ressource',
+			cancellable: "Vous pouvez l'annuler",
+			replaced: 'Une demande plus récente la remplace'
+		},
+		details: 'Détails techniques',
+		group: 'Groupe',
+		resource: 'Ressource',
+		data: 'Données',
+		copyData: 'Copier les données'
+	},
 	notFound: {
 		title: 'Page introuvable',
 		description: "L'adresse est peut-être mal saisie, ou la page a été supprimée.",

@@ -36,7 +36,8 @@ test.describe('the shell', () => {
 				const overflow = await page.evaluate(
 					() => document.documentElement.scrollWidth - document.documentElement.clientWidth
 				);
-				expect(overflow).toBe(0);
+				// Less is fine: that is the place kept for the scrollbar.
+				expect(overflow).toBeLessThanOrEqual(0);
 				expect(errors).toEqual([]);
 			});
 		}
@@ -67,7 +68,7 @@ test.describe('the shell', () => {
 		await page.getByRole('link', { name: 'Backups' }).focus();
 		await expect(page.getByRole('tooltip', { name: 'Backups' })).toBeVisible();
 		// The pages in ../front follow.
-		await page.goto('/jobs/');
+		await page.goto('/apps/');
 		await expect(page.getByRole('button', { name: 'Expand sidebar' })).toBeVisible();
 		await page.goto('/settings/');
 		await page.getByRole('button', { name: 'Expand sidebar' }).click();
@@ -354,7 +355,7 @@ test.describe('the account', () => {
 		await openSignedIn(page, '/settings/');
 		await page.request.delete('/api/v1/sessions');
 		// One on a page of ../front: it has to notice too.
-		const phone = await otherDevice(browser, '/jobs/');
+		const phone = await otherDevice(browser, '/apps/');
 		await page.reload();
 
 		const devices = section(page, 'Devices');
@@ -367,7 +368,7 @@ test.describe('the account', () => {
 		await signOut.click();
 		await devices.getByRole('button', { name: 'Sign out device' }).click();
 		await expect(devices.getByText('Safari on iPhone is signed out.')).toBeVisible();
-		await expect(phone).toHaveURL(/signin.*jobs/, { timeout: 15_000 });
+		await expect(phone).toHaveURL(/signin.*apps/, { timeout: 15_000 });
 		await expect(phone.getByText('This device was signed out.')).toBeVisible();
 
 		await otherDevice(browser);
