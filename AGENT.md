@@ -10,7 +10,7 @@
 ## 0. TL;DR
 
 - **What it is:** a self-hosted PaaS ("deploy your `compose.yml` to your own servers"). It's an alternative
-  to Heroku, Dokku, CapRover and Coolify. It ships as a **single Go binary** that embeds a **SvelteKit SPA**,
+  to Heroku, Dokku, CapRover and Coolify. It ships as a **single Go binary** that embeds its **dashboard** (Next.js and SvelteKit pages, see §9),
   stores everything in **SQLite**, and drives **Docker / Docker Compose** (locally or over **SSH**).
   It also deploys a **Traefik v2.11** proxy per target so apps get subdomains and Let's Encrypt certificates automatically.
 - **Architecture:** DDD + CQRS + domain events + an in-process message **bus** + a persistent
@@ -32,10 +32,12 @@
 │   ├── version/version.go      # var version = "2.4.2" (rewritten by `make prepare-release`)
 │   ├── config/configuration.go # config struct, defaults, env/yaml loading, validation
 │   ├── startup/server.go       # composition root: DB, bus, scheduler, module setup, first user, expose self
+│   ├── resetpassword/          # `reset-password` subcommand
 │   └── serve/                  # `serve` subcommand = HTTP API (gin) + embedded SPA
 │       ├── cmd.go, server.go, middlewares.go
 │       ├── apps.go deployments.go targets.go registries.go jobs.go sessions.go users.go healthcheck.go
-│       └── front/              # SvelteKit frontend (built into front/build, embedded via go:embed)
+│       ├── web/                # Next.js frontend: the pages that moved (exported to web/out, embedded)
+│       └── front/              # SvelteKit frontend: the pages that did not move yet (built into front/build, embedded)
 ├── internal/
 │   ├── auth/                   # bounded context: users
 │   │   ├── domain/ app/ infra/ fixture/
@@ -72,7 +74,8 @@ File counts: ~477 tracked files, 77 Go test files, 6 frontend test files.
 | Git | go-git (pure Go clone/checkout; no git binary needed) |
 | SSH | system `ssh` (used by the docker CLI `ssh://` transport) + kevinburke/ssh_config to edit `~/.ssh/config` |
 | Proxy | Traefik `v2.11` (deployed as a compose project on each target) |
-| Frontend | SvelteKit 1.20 (adapter-static, SPA mode, SSR off), Svelte 3, TypeScript 4.9, CSS modules, Vite 4, Vitest |
+| Frontend, new (`cmd/serve/web`) | Next.js 16 static export, React 19 with the React Compiler, TypeScript 6, Tailwind 4, Phosphor Icons, Geist, Vitest, Playwright |
+| Frontend, old (`cmd/serve/front`) | SvelteKit 1.20 (adapter-static, SPA mode, SSR off), Svelte 3, TypeScript 4.9, CSS modules, Vite 4, Vitest |
 | Docs | VitePress 1.x |
 | Release | semantic-release → bumps `cmd/version/version.go`, builds multi-arch Docker image → GitHub Container Registry `ghcr.io/checkship-deploy/checkship` |
 
@@ -90,10 +93,11 @@ Renaming them breaks the build unless you fork those repos yourself.
 
 ```sh
 make serve-back     # ADMIN_EMAIL=admin@example.com ADMIN_PASSWORD=admin LOG_LEVEL=debug go run main.go serve  (API on :8080)
-make serve-front    # vite dev server; proxies /api/v1 -> http://127.0.0.1:8080
+make serve-web      # Next.js dev server on :3000 for the pages in cmd/serve/web; everything else comes from serve-back
+make serve-front    # vite dev server for the pages in cmd/serve/front; proxies /api/v1 and the sign-in page to serve-back
 make serve-docs     # vitepress dev
 make test           # front (vitest) + back (go vet ./... && go test ./... --cover)
-make build          # build-front (npm run build -> cmd/serve/front/build) then build-back (go build -tags release -ldflags="-s -w" -o checkship)
+make build          # build-front (npm run build in both -> cmd/serve/web/out and cmd/serve/front/build) then build-back (go build -tags release -ldflags="-s -w" -o checkship)
 make ts             # prints unix timestamp, used as migration filename prefix
 make outdated       # list direct deps with newer versions
 make prepare-release CHECKSHIP_VERSION=x.y.z   # sed version.go
@@ -101,8 +105,8 @@ make release-docker CHECKSHIP_VERSION=x.y.z    # buildx amd64+arm64 push ghcr.io
 ```
 
 Gotchas:
-- **Build the frontend before the backend.** `cmd/serve/server.go` has `//go:embed all:front/build/*`.
-  Only `front/build/.keep` is committed, so a backend-only build serves no UI (`fallback.html` is missing).
+- **Build the frontend before the backend.** `cmd/serve/server.go` embeds `web/out` and `front/build`.
+  Only their `.keep` files are committed, so a backend-only build serves no UI (`fallback.html` is missing).
 - `-tags release` excludes `//go:build !release` files: `pkg/bus/spy`, `internal/*/fixture`.
 - Windows builds need gcc (sqlite3 CGO).
 - VS Code launch config: `.vscode/launch.json` → `checkship:serve` with debug env.
@@ -161,7 +165,7 @@ $TMPDIR/checkship-archive-*            # uploaded tar.gz archives (never cleaned
           ▼                            ▼
  ┌──────────────────── gin HTTP server (cmd/serve) ────────────────────┐
  │ /api/v1/*  → handlers → bus.Send(Command|Query)                     │
- │ everything else → embedded SPA (front/build, fallback.html)         │
+ │ everything else → embedded files (web/out, then front/build)        │
  └───────────────┬─────────────────────────────────────────────────────┘
                  ▼
      ┌──── in-memory Bus (pkg/bus/memory) ──────┐
@@ -305,7 +309,8 @@ Naming helpers (`config_snapshot.go`):
 - subdomain: `appname` (production) / `appname-staging`; non-default services get `service.` prefixed.
 
 **Auth domain**: `User{id, email, bcrypt password hash, apiKey (64 random alnum chars), registeredAt}`. Only one user is
-actually used: the first account (there is no user-management UI).
+actually used: the first account (there is no user-management UI). `Session` is one signed-in device; the policy for new
+passwords is in `domain/password.go` (15 to 72 bytes, not the email, not the present one).
 
 ### 5.7 Event → reaction wiring (`internal/deployment/infra/mod.go`)
 
@@ -325,11 +330,22 @@ actually used: the first account (there is no user-management UI).
 
 ### 6.1 Login / sessions / API key
 - `POST /api/v1/sessions {email,password}` → `login` (bcrypt compare; failures become a validation error on both fields).
-  Stores `checkship-session=<uid>` in the cookie session named **`checkship`** (HttpOnly, SameSite=Strict, Secure per config).
+  Adds a row to `sessions` and puts a random 256-bit token in the cookie session named **`checkship`** (HttpOnly,
+  SameSite=Strict, Secure per config). The table only has the SHA-256 of the token, so deleting a row signs that device out.
+- A session ends after 14 days without use, or 90 days in all (`domain/session.go`). `last_seen_at` is written every 5
+  minutes at most. Expired rows are deleted at the next sign-in. Open streams check their session every 30 s
+  (`whileSignedIn` in `middlewares.go`).
+- `GET /sessions` lists the devices, `DELETE /sessions/:id` and `DELETE /sessions` sign out one or all others.
+- Wrong passwords: after 5, the next try waits (429 `too_many_attempts` with `Retry-After`), per email at sign-in and per
+  session in Settings. In memory (`infra/attempts`), so a restart clears it.
+- `checkship reset-password` sets a new password for the only account and ends every session. It asks on the terminal, or reads stdin.
 - `authenticate(withApiAccess)` middleware: cookie first; if allowed, `Authorization: Bearer <apiKey>` is looked up by
   equality in `users.api_key`. The user id is attached to the ctx via `auth.WithUserID`. Every command reads `auth.CurrentUser(ctx)`.
-- `PUT /profile/key` → `refresh_api_key`. `PATCH /profile` → `update_user` (checks email uniqueness).
-- `DELETE /session` clears the cookie.
+- `PUT /profile/key` → `refresh_api_key`. `PATCH /profile` → `update_user`: needs `current_password`, checks
+  email uniqueness. A new password gives this session a new token and ends the others, in one transaction.
+- `DELETE /session` deletes the row and clears the cookie.
+- The API answers 403 to a change sent from another site (`refuseOtherSites`, from `Sec-Fetch-Site`): deployed apps are often on the
+  same domain as the dashboard, where SameSite=Strict still sends the cookie. No page can show the dashboard in a frame.
 
 ### 6.2 Create / update a target
 `create_target`: validates the name and optional url, then `provider.Prepare(payload)` (docker: host via
@@ -534,9 +550,10 @@ error. A cancel button appears only for `Cancellable` jobs (`DELETE /jobs/:id`; 
 
 | Method & path | Auth | Handler → message |
 |---|---|---|
-| POST /sessions | public | login (+ get_profile) |
+| POST /sessions | public | login (+ get_profile); 429 `too_many_attempts` |
+| GET/DELETE /sessions, DELETE /sessions/:id | cookie | list_sessions / end_other_sessions / end_session |
 | GET /healthcheck | public | `{version}` |
-| DELETE /session | cookie | clear session |
+| DELETE /session | cookie | end_session, clear cookie |
 | GET /jobs ?page | cookie | ScheduledJobsStore.GetAllJobs |
 | DELETE /jobs/:id | cookie | cancel (Cancellable only) |
 | GET/PATCH /profile, PUT /profile/key | cookie | get_profile / update_user / refresh_api_key |
@@ -557,7 +574,7 @@ error. A cancel button appears only for `Cancellable` jobs (`DELETE /jobs/:id`; 
 
 Errors: `apperr.Error{code, detail}`. App errors → **400** (404 for `not_found`). Bind errors → 422. Anything else → 500
 `{code:"unexpected_error"}` (logged). Validation errors are `validation_failed` with `detail` = `{ "field.path": {code} }`,
-which the frontend maps to form fields. Creates return 201 + `Location`. Responses carry `Cache-Control: public, max-age=0, must-revalidate`.
+which the frontend maps to form fields. Creates return 201 + `Location`. Responses carry `Cache-Control: no-store`.
 Static `.js/.css` get immutable caching for a year.
 
 ---
@@ -566,6 +583,7 @@ Static `.js/.css` get immutable caching for a year.
 
 ```
 users(id PK, email UQ, password_hash, api_key UQ, registered_at)
+sessions(id PK, user_id→users, token_hash UQ, user_agent, created_at, last_seen_at)   # one row per signed-in device
 targets(id PK, name, url NULL UQ, provider_kind, provider_fingerprint UQ, provider JSON,
         state_status, state_version, state_errcode, state_last_ready_version, entrypoints JSON default '{}',
         cleanup_requested_at/by, created_at/by→users)
@@ -588,7 +606,40 @@ History notes: v1→v2 migration `1706004450_add_target` created a default targe
 
 ---
 
-## 9. Frontend (`cmd/serve/front`)
+## 9. Frontend (`cmd/serve/web` and `cmd/serve/front`)
+
+The dashboard moves from SvelteKit (`front`) to Next.js (`web`), page by page. There is still one Go binary and no Node server.
+
+### 9.1 The new half: `cmd/serve/web`
+
+- **Static export** (`output: 'export'` in `next.config.ts`): no server actions, cookies, headers, redirects or middleware.
+- **Lookup** (`dashboardFS` in `server.go`): a file comes from `web/out`, then from `front/build`, then `front/build/fallback.html`.
+  So a page moves by existing in `web`. Don't add `src/app/page.tsx` before the overview moves: it would replace `/`.
+  Unknown addresses get the Next.js not-found page with status 404. `sveltePages` in
+  `cmd/serve/server.go` lists the pages Svelte still has: take a line out when its page moves.
+- **Pages with an ID** (`/apps/[id]`): the export has them once, for a stand-in that Go replaces with the ID from the address
+  (`idPage` in `server.go`). In `[id]/layout.tsx` (or in the page, when it is the last part of the address), a server file:
+  `export const generateStaticParams = () => [{ id: '__id__' }]`. For `[number]`: `'__number__'`. Read the ID with `useParams()`,
+  use `<Link>` as usual. An ID has only letters, digits, `_` and `-`; Go answers 404 to anything else. An ID that doesn't
+  exist still gets the page, which shows what the API says.
+- **Between the halves, use a full page load** (`<a>` or `window.location`), never `<Link>` or `goto`. They share the
+  session cookie and the `localStorage` keys `locale`, `mode-watcher-mode`, `checkship:sidebar-collapsed` and
+  `checkship:recent-apps`. `/profile` answers with a redirect to `/settings/`.
+- **Appearance and language** (12 choices, `CHOICES`) are set as attributes on `<html>` by `src/lib/preferences.ts`, which runs inline before the first paint. The exported
+  HTML is English; for French, the page stays hidden until `useTexts()` has the French texts (2s at most).
+- **Texts**: `src/lib/texts/{en,fr}.ts`. `fr` has the type of `en`, so a missing text fails `npm run check`.
+- **Sign-in**: `src/app/signin/page.tsx`. The API checks the fields. `redirectTarget()` only accepts addresses on this site.
+- **Signed-in pages** live in `src/app/(app)`, inside `components/shell/app-shell.tsx`. A page is a `PageHeader` and
+  `Section`s; the shell draws the lines and marks.
+- **Data**: TanStack Query, queries in `src/lib/queries.ts`, requests through `api()` in `src/lib/api.ts`. A 401 goes to
+  `/signin/?redirectTo=…`, with `&ended=1` when the device was signed out while in use.
+- **Settings**: `components/settings/`, one file per section. The ids of the sections are addresses (`/settings/#api-key`).
+- **Design**: `DESIGN.md`. ESLint refuses gradients, shadows, blur and corners other than `rounded-md`.
+- **Tests**: `npm test`; `e2e/` runs against the real Go server (`make test-e2e`).
+
+### 9.2 The old half: `cmd/serve/front`
+
+References to DESIGN.md below are to its previous version: `git show 8304691:DESIGN.md`.
 
 - SPA: `+layout.ts` sets `ssr=false`, `prerender=false`, `trailingSlash='always'`. adapter-static `fallback: 'fallback.html'`.
   The Go side serves files from the embed FS and falls back to `fallback.html`.
@@ -608,20 +659,19 @@ History notes: v1→v2 migration `1706004450_add_target` created a default targe
   (`post/patch/put/delete`) invalidate their url plus extra keys and call SvelteKit `invalidate`.
 - **Resources** `src/lib/resources/*.ts` are thin typed services per API resource (apps, deployments, targets, registries,
   jobs, sessions, users, healthcheck). Polling: 5s in general (`POLLING_INTERVAL_MS`), 2.5s for running deployments.
-- **Auth**: `(main)/+layout.ts` calls `GET /profile` (`auth.checkSession`). On failure it logs out and redirects to
-  `/signin?redirectTo=...`. Login resets the fetch cache and redirects.
+- **Auth**: `(main)/+layout.ts` calls `GET /profile`. Any 401, also while polling, goes to `/signin/?redirectTo=...`, a page
+  of `web`, with a full page load (`onUnauthorized` in `lib/fetcher/index.ts`).
 - **Forms**: `lib/form.ts submitter()` provides the loading state and the error mapping (`BadRequestError.fields` from
   `validation_failed`); confirmations use `#lib/components/confirm-dialog.svelte`.
 - **i18n**: `lib/localization` (en, fr). Typed keys; error codes and job message names are translation keys. The locale is
   stored in `localStorage['locale']` and changing it reloads the page.
 - **cURL helper**: `lib/curl.ts` builds the CI command shown on the "New deployment" page.
 - **Routes**:
-  - `(auth)/signin`
   - `(main)/` (apps list), `apps/new`, `apps/[id]` (env cards + paginated history), `apps/[id]/edit` (settings + delete)
   - `apps/[id]/deployments/new` (env, kind raw|archive|git, curl panel), `apps/[id]/deployments/[number]` (detail, logs console, redeploy, promote)
   - `targets`, `targets/new`, `targets/[id]/edit` (status panel, reconfigure, delete)
   - `registries`, `registries/new`, `registries/[id]/edit`
-  - `jobs` (list grouped by state + cancel), `profile` (email, password, locale, API key)
+  - `jobs` (list grouped by state + cancel). The profile page became Settings, in `web`.
 - **Design tokens** in `src/routes/layout.css` (DESIGN.md §3 palette, light and dark): CSS variables mapped to Tailwind with
   `@theme inline`. Tailwind's preflight is the only reset; the old `src/assets/styles.css` and `src/components/` are gone.
 - Tests: `vitest` on `lib` (fetcher cache, curl, select, localization).
@@ -698,26 +748,22 @@ git ls-files | grep -vE 'package-lock|go\.sum|AGENT\.md' | xargs grep -nIi 'seel
 
 ## 13. Brand: the checkship logo
 
-Sources of truth (repository root):
-- `assets/brand/logo-mark.svg`: the mark, 24-unit grid, stroke 2. Blue switches with `prefers-color-scheme`.
-- `assets/brand/logo.svg`: the lockup, with the wordmark outlined (Inter SemiBold), viewBox `0 0 119.7 24`.
-- `assets/brand/icon.png` (512px) and `icon.ico` (16–256): generated by `scripts/build-icons.mjs` (`npm run build:icons`, uses `@resvg/resvg-js`).
+Since 2026-12-24, the "Loading bay": a letter C, and a container that slides out of it. It replaces the "Check of containers".
 
-Geometry (since 2026-11-21, "Check of containers"): three containers on the three points of a check, drawn as
-squares: `M2.5 7.5h4.5v4.5h-4.5z`, `M9 15.5h4.5v4.5H9z` and `M15 4.5h6v6h-6z` (centres 4.75,9.75 · 11.25,17.75 ·
-18,7.5; the last one larger). Closest gap 3.5 units, 1.5 open with the stroke. Round caps and joins, no fill.
+- `assets/brand/logo-mark.svg` is the source. Its colours follow `prefers-color-scheme`.
+- `npm run build:icons` (`scripts/build-icons.mjs`, with `@resvg/resvg-js`) writes every other file from it: `logo.svg`,
+  `icon.png` (512px), `icon.ico` (16 to 256), both favicons, `web/src/app/icon.svg` and the docs logos.
+- Two components repeat its shapes: `web/src/components/brand/logo.tsx` (a test compares it with the source) and
+  `front/src/lib/components/logo.svelte`.
 
-Rules:
-1. Stroke only. No background tile, no fill, no gradient, no shadow.
-2. Stroke colour is the brand blue: `#2f5bea` in light, `#7f95ff` in dark. It does not follow the accent tone. The dashboard keeps its emerald accent (`--co-primary-*`), and the logo uses `--co-brand`.
-3. Wordmark "checkship" in Inter 600, lower case, in ink, tracking −0.02em, font size 0.75× the mark.
-4. The mark sits left of the wordmark with a gap of 0.4× the mark size.
-5. Sizes (mark height): 22px title bar (dashboard top bar), 28px sidebar header (docs nav, `--vp-nav-logo-height`), 56px welcome screen (sign-in page), 72px Settings › About (no such screen yet).
-6. App icon: the same mark at stroke 2.25 on a 512px transparent canvas, in `#2f5bea`.
+Rules (DESIGN.md §17A):
+1. Solid faces, lit from above. No outline, no background tile, no gradient, no shadow.
+2. The C is grey, light on dark and dark on light. The container is the brand blue: `#2563eb` in light, `#5b9bff` in dark.
+3. The name is "checkship" in Geist 600, lower case, tracking −0.02em, 0.75× the mark, with a gap of 0.4×. It is outlined in the files.
+4. Sizes (mark height): 52px sign-in, 28px sidebar and docs navigation, 22px top bar on phones.
 
 Where it's used:
-- Dashboard: `cmd/serve/front/src/assets/logo.svelte` (props `size`, `markOnly`), `static/favicon.svg` (= `logo-mark.svg`).
-  Inter 600 is bundled via `@fontsource/inter` (`latin-600.css` imported in `src/routes/+layout.svelte`).
+- Dashboard: the two components above, `web/src/app/icon.svg` and `front/static/favicon.svg`.
 - Docs: `docs/public/logo-light.svg`, `logo-dark.svg` (fixed colours per theme), `favicon.svg`.
 - README: `<picture>` with the docs light/dark logos.
 - Docs theme (`docs/.vitepress/theme/custom.css`): the brand colours are the dashboard accent (`#2f5bea`, dark `#7f95ff`).

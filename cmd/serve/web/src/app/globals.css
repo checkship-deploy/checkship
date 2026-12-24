@@ -1,0 +1,420 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/atkinson-hyperlegible-next/wght.css';
+
+/*
+ * Tokens. DESIGN.md section 3 explains each one. The first value is light, the second dark.
+ * .palette takes them again, for a part of a page in another theme: the build turns light-dark()
+ * into variables for older browsers, and those are settled where the tokens are declared.
+ */
+:root {
+	color-scheme: dark;
+}
+
+:root,
+.palette {
+	--background: light-dark(#ffffff, #0a0a0a);
+	--sidebar: light-dark(#fafafa, #0f0f0f);
+	--subtle: light-dark(#f5f5f5, #171717);
+	--selected: light-dark(#dcdcdc, #333333);
+	--foreground: light-dark(#171717, #ededed);
+	--muted: light-dark(#5c5c5c, #a1a1a1);
+	--line: light-dark(#e5e5e5, #262626);
+	--control: light-dark(#858585, #717171);
+
+	--success: light-dark(#15803d, #4ade80);
+	--warning: light-dark(#a16207, #fbbf24);
+	--danger: light-dark(#b91c1c, #f87171);
+
+	/* The one blue: the logo, the drawings and the charts. Never a button, never a state. */
+	--brand: light-dark(#2563eb, #5b9bff);
+
+	/* Drawings only. */
+	--pad: light-dark(#e4edff, #10203d);
+	--ground: light-dark(#dcdcdc, #262626);
+	--lantern-top: light-dark(#6ba1ff, #a8ccff);
+	--lantern-left: light-dark(#2563eb, #5b9bff);
+	--lantern-right: light-dark(#1a45b0, #2563eb);
+	--tower-top: light-dark(#6b6b6b, #f4f4f4);
+	--tower-left: light-dark(#454545, #cfcfcf);
+	--tower-right: light-dark(#171717, #8a8a8a);
+	--slab-top: light-dark(#e5e5e5, #3a3a3a);
+	--slab-left: light-dark(#cfcfcf, #2b2b2b);
+	--slab-right: light-dark(#b5b5b5, #1f1f1f);
+	--barrier-top: #ffe08a;
+	--barrier-left: #fbbf24;
+	--barrier-right: #b98508;
+	--failed-top: #fca5a5;
+	--failed-left: #f87171;
+	--failed-right: #b33a3a;
+
+	/* The text of a search that was found. */
+	--found: light-dark(#cfdffb, #14294a);
+}
+
+:root {
+	/* Space. Appearance changes these. */
+	--sidebar-width: 15.5rem;
+	--gutter: 1rem;
+	--row-space: 0.75rem;
+	--section-space: 2.5rem;
+	--header-space: 1.75rem;
+
+	@variant md {
+		--gutter: 2rem;
+	}
+}
+
+[data-theme='light'] {
+	color-scheme: light;
+}
+
+[data-theme='system'] {
+	color-scheme: light dark;
+}
+
+/*
+ * The other choices in Settings, Appearance. src/lib/preferences.ts puts them on <html>, all of
+ * them, before anything is painted.
+ */
+[data-contrast='high'],
+[data-contrast='high'] .palette {
+	--background: light-dark(#ffffff, #000000);
+	--sidebar: light-dark(#ffffff, #000000);
+	--subtle: light-dark(#ebebeb, #1f1f1f);
+	--selected: light-dark(#c2c2c2, #474747);
+	--foreground: light-dark(#000000, #ffffff);
+	--muted: light-dark(#3d3d3d, #d4d4d4);
+	--line: light-dark(#8a8a8a, #6b6b6b);
+	--control: light-dark(#4d4d4d, #b0b0b0);
+	--success: light-dark(#0b5a2a, #86efac);
+	--warning: light-dark(#6b3f00, #fcd34d);
+	--danger: light-dark(#8f1414, #fca5a5);
+	--brand: light-dark(#1d4ed8, #8bb8ff);
+}
+
+/* The same, when the computer asks for it. */
+@media (prefers-contrast: more) {
+	[data-contrast='system'],
+	[data-contrast='system'] .palette {
+		--background: light-dark(#ffffff, #000000);
+		--sidebar: light-dark(#ffffff, #000000);
+		--subtle: light-dark(#ebebeb, #1f1f1f);
+		--selected: light-dark(#c2c2c2, #474747);
+		--foreground: light-dark(#000000, #ffffff);
+		--muted: light-dark(#3d3d3d, #d4d4d4);
+		--line: light-dark(#8a8a8a, #6b6b6b);
+		--control: light-dark(#4d4d4d, #b0b0b0);
+		--success: light-dark(#0b5a2a, #86efac);
+		--warning: light-dark(#6b3f00, #fcd34d);
+		--danger: light-dark(#8f1414, #fca5a5);
+		--brand: light-dark(#1d4ed8, #8bb8ff);
+	}
+}
+
+[data-text='small'] {
+	font-size: 93.75%;
+}
+
+[data-text='large'] {
+	font-size: 112.5%;
+}
+
+[data-text='larger'] {
+	font-size: 125%;
+}
+
+[data-density='compact'] {
+	--row-space: 0.375rem;
+	--section-space: 1.5rem;
+	--header-space: 1rem;
+}
+
+[data-width='centered'] {
+	@variant md {
+		/* 100cqi is the width of <main>. */
+		--gutter: max(2rem, calc((100cqi - 64rem) / 2));
+	}
+}
+
+[data-sidebar='collapsed'] {
+	--sidebar-width: calc(1.25rem + 44px);
+}
+
+[data-marks='hidden'] .guide-mark {
+	display: none;
+}
+
+/* The defaults are removed so only the design system's values exist. */
+@theme inline {
+	--color-*: initial;
+	--color-background: var(--background);
+	--color-sidebar: var(--sidebar);
+	--color-subtle: var(--subtle);
+	--color-selected: var(--selected);
+	--color-foreground: var(--foreground);
+	--color-muted: var(--muted);
+	--color-line: var(--line);
+	--color-control: var(--control);
+	--color-success: var(--success);
+	--color-warning: var(--warning);
+	--color-danger: var(--danger);
+	--color-brand: var(--brand);
+	--color-found: var(--found);
+	--color-current-page: light-dark(#ededed, #1f1f1f);
+
+	--font-sans: var(--font-geist-sans), system-ui, sans-serif;
+	--font-mono: var(--font-geist-mono);
+
+	--text-*: initial;
+	--text-xs: 0.75rem;
+	--text-xs--line-height: 1.4;
+	--text-sm: 0.8125rem;
+	--text-sm--line-height: 1.5;
+	--text-base: 0.875rem;
+	--text-base--line-height: 1.5;
+	--text-md: 0.9375rem;
+	--text-md--line-height: 1.5;
+	--text-lg: 1rem;
+	--text-lg--line-height: 1.4;
+	--text-xl: 1.25rem;
+	--text-xl--line-height: 1.2;
+	--text-2xl: 1.5rem;
+	--text-2xl--line-height: 1.2;
+
+	--radius-*: initial;
+	--radius-md: 6px;
+
+	--shadow-*: initial;
+	--inset-shadow-*: initial;
+	--drop-shadow-*: initial;
+	--blur-*: initial;
+
+	--default-transition-duration: 120ms;
+}
+
+@layer base {
+	body {
+		background: var(--background);
+		color: var(--foreground);
+		font-family: var(--font-sans);
+		font-size: var(--text-base);
+		line-height: 1.5;
+	}
+
+	[data-font='system'] body {
+		font-family: system-ui, sans-serif;
+	}
+
+	[data-font='legible'] body {
+		font-family: 'Atkinson Hyperlegible Next Variable', var(--font-sans);
+	}
+
+	[data-cursor='hand'] :is(button, [role^='menuitem'], label:has([type='radio'])) {
+		cursor: pointer;
+	}
+
+	:focus-visible {
+		outline: 2px solid var(--control);
+		outline-offset: 2px;
+	}
+
+	/* Fields change their own border instead. The clear outline still shows in Windows contrast themes. */
+	input:not([type='radio']):focus-visible {
+		outline-color: transparent;
+	}
+
+	::selection {
+		background: var(--foreground);
+		color: var(--background);
+	}
+}
+
+/*
+ * Drawing animation. Loading screens arrive before JavaScript, so this is CSS only.
+ * Without motion, every drawing shows its finished shape.
+ */
+@layer components {
+	/* A link that looks like the text around it. */
+	.quiet-link {
+		text-underline-offset: 4px;
+
+		&:hover,
+		[data-links='always'] & {
+			text-decoration: underline;
+		}
+	}
+
+	/* Their fill alone is enough at normal contrast. */
+	[data-contrast='high'] .control-edge {
+		border-color: var(--control);
+	}
+
+	@media (prefers-contrast: more) {
+		[data-contrast='system'] .control-edge {
+			border-color: var(--control);
+		}
+	}
+
+	/* The page is English until JavaScript runs. Other languages wait for it, but never for long. */
+	[data-wait] body {
+		animation: appear 1ms linear 2s both;
+	}
+
+	.appear-late {
+		animation: appear 1ms linear 300ms both;
+	}
+
+	/* Only while busy. The dots wait, hidden, inside every button that can load. */
+	[aria-busy='true'] .dot-wave {
+		animation: dot-wave 1.2s ease-in-out infinite;
+		animation-delay: calc(var(--step) * 120ms);
+	}
+
+	/* The section loader: light passes between the two sides of the logo's container. */
+	.lantern-pass {
+		animation: lantern-pass 1.4s ease-in-out infinite;
+	}
+
+	.lantern-pass-back {
+		animation: lantern-pass 1.4s ease-in-out -700ms infinite;
+	}
+
+	/* Empty states, once: the crane arrives, then the object rises. */
+	.crane-arrive {
+		animation: crane-arrive 900ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+	}
+
+	.object-rise {
+		animation: object-rise 400ms ease-out 900ms both;
+	}
+
+	/* The page loader: the crane carries a container across, and comes back for the next. */
+	.crane-carry {
+		animation: crane-carry 3.6s ease-in-out infinite;
+
+		.crane-load {
+			animation: crane-load 3.6s ease-in-out infinite;
+		}
+
+		.crane-rope {
+			transform-box: fill-box;
+			transform-origin: top;
+			animation: crane-rope 3.6s ease-in-out infinite;
+		}
+
+		.crane-cargo {
+			animation: crane-cargo 3.6s linear infinite;
+		}
+	}
+}
+
+/* Without motion. Outside the layers, so it wins over everything above and every utility. */
+[data-motion='reduced'] * {
+	animation: none !important;
+	transition: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	[data-motion='system'] * {
+		animation: none !important;
+		transition: none !important;
+	}
+}
+
+@keyframes appear {
+	from {
+		opacity: 0;
+	}
+}
+
+@keyframes dot-wave {
+	0%,
+	60%,
+	100% {
+		opacity: 0.22;
+	}
+	25% {
+		opacity: 1;
+	}
+}
+
+@keyframes lantern-pass {
+	0%,
+	100% {
+		opacity: 1;
+	}
+	50% {
+		opacity: 0.2;
+	}
+}
+
+@keyframes crane-arrive {
+	from {
+		transform: var(--from);
+	}
+}
+
+@keyframes object-rise {
+	from {
+		opacity: 0;
+		transform: translateY(10px);
+	}
+}
+
+/* 81 steps along the beam, in the drawing's projection: 81 x 0.9 and 81 x 0.45. */
+@keyframes crane-carry {
+	0%,
+	18%,
+	92%,
+	100% {
+		transform: none;
+	}
+	45%,
+	74% {
+		transform: translate(72.9px, 36.5px);
+	}
+}
+
+@keyframes crane-load {
+	0%,
+	60%,
+	66%,
+	96%,
+	100% {
+		transform: none;
+	}
+	18%,
+	45%,
+	74%,
+	88% {
+		transform: translateY(-34px);
+	}
+}
+
+@keyframes crane-rope {
+	0%,
+	60%,
+	66%,
+	96%,
+	100% {
+		transform: none;
+	}
+	18%,
+	45%,
+	74%,
+	88% {
+		transform: scaleY(0.277);
+	}
+}
+
+@keyframes crane-cargo {
+	0%,
+	60%,
+	100% {
+		opacity: 1;
+	}
+	66%,
+	95% {
+		opacity: 0;
+	}
+}

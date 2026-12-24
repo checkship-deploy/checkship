@@ -32,9 +32,6 @@
 	--danger: #c4322b;
 	--danger-soft: #fbe6e5;
 
-	/* Logo only, never follows the accent tone (DESIGN.md §10) */
-	--brand: #2f5bea;
-
 	/* Raised: lines are gone (DESIGN.md §1, no dividers), so the line hex becomes a fill one step
 	   above surface: secondary buttons, hover, segmented tracks. Same values, no new colour. */
 	--raised: var(--line);
@@ -71,7 +68,6 @@
 	--danger: #ff6f64;
 	--danger-soft: #3a1d1b;
 
-	--brand: #7f95ff;
 	--overlay: var(--line);
 	--hover: var(--line-strong);
 	--hover-frame: var(--line-strong);
@@ -105,7 +101,6 @@
 	--color-warning-soft: var(--warning-soft);
 	--color-danger: var(--danger);
 	--color-danger-soft: var(--danger-soft);
-	--color-brand: var(--brand);
 	--color-raised: var(--raised);
 	--color-overlay: var(--overlay);
 	--color-hover: var(--hover);

@@ -29,8 +29,24 @@ Environment variables can also be defined in a `.env` or `.env.local` file in th
 | http.secret<br>HTTP_SECRET                              | Secret key to use when signing cookies                                                                                                                                                                                                                      | &lt;generated if empty&gt;            |
 | runners<br>RUNNERS_CONFIGURATION                        | Runners processing the [background jobs](/reference/jobs), [see below](#runners)                                                                                                                                                                            | [see below](#runners)                 |
 | -<br>ADMIN_EMAIL                                        | Email of the first user account to create (ignored if a user already exists)                                                                                                                                                                                |                                       |
-| -<br>ADMIN_PASSWORD                                     | Password of the first user account to create (ignored if a user already exists)                                                                                                                                                                             |                                       |
+| -<br>ADMIN_PASSWORD                                     | Password of the first user account to create (ignored if a user already exists). To change it later, see [Password](#password)                                                                                                                                                                             |                                       |
 | -<br>EXPOSED_ON                                         | Url at which the checkship container [will be exposed](/guide/installation#exposing-checkship) and default target url. In the form `<url scheme>://<container name>@<default target url>`                                                                           |                                       |
+
+## Password {#password}
+
+Change the email or the password of the account in **Settings**. Both need the current password. A new password has at least 15 characters, and signs every other device out.
+
+If you forgot the password, run this on the server, in the folder of your `compose.yml`:
+
+```sh
+docker compose exec web ./checkship -c /checkship/data/conf.yml reset-password
+```
+
+It asks for a new password and signs every device out. If you started checkship with `docker run`, use `docker exec -it <container name>` in place of `docker compose exec web`.
+
+A device is signed out after 14 days without use, and after 90 days in any case. **Settings › Devices** lists where the account is signed in.
+
+After five wrong passwords, the next try has to wait. Restarting checkship clears the wait.
 
 ## Runners {#runners}
 

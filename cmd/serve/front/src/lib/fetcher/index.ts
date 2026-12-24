@@ -1,4 +1,5 @@
 import type { Readable } from 'svelte/store';
+import routes from '#lib/path.ts';
 import CacheFetchService from './cache';
 import { SvelteInvalidator } from './set';
 
@@ -62,6 +63,13 @@ export interface FetchService {
 	reset(): Promise<void>;
 }
 
-const service: FetchService = new CacheFetchService(new SvelteInvalidator());
+const service: FetchService = new CacheFetchService(new SvelteInvalidator(), {
+	// Signing in is a page of ../web, so this is a full page load.
+	onUnauthorized: (wasSignedIn) => {
+		const { pathname, search, hash } = window.location;
+		window.location.assign(routes.signin(pathname + search + hash, wasSignedIn));
+		return new Promise(() => {});
+	}
+});
 
 export default service;

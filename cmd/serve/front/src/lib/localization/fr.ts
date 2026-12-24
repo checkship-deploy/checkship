@@ -6,10 +6,6 @@ export default {
 	displayName: 'Français',
 	translations: {
 		// Authentication
-		'auth.signin.title': 'Connexion',
-		'auth.signin.description':
-			'Remplissez le formulaire ci-dessous pour accéder au tableau de bord.',
-		'auth.tagline': 'Plateforme de déploiement auto-hébergée, sans prise de tête.',
 		// App
 		'app.no_targets': 'Aucune cible trouvée',
 		'app.no_targets.description': `Vous avez besoin d'au moins une cible pour pouvoir déployer votre application. Dirigez-vous vers la <a href="${routes.createTarget}">page de création</a> pour en créer une.`,
@@ -418,23 +414,6 @@ Vous devriez probablement essayer de rendre la cible accessible avant de la supp
 		'registry.password': 'Mot de passe',
 		'registry.name.help': `Le nom est utilisé uniquement pour l'affichage. Vous pouvez choisir ce que vous voulez.`,
 		// Account
-		'profile.my': 'mon profil',
-		'profile.logout': 'se déconnecter',
-		'profile.password': 'Nouveau mot de passe',
-		'profile.password.help': 'Laissez vide si vous ne souhaitez pas changer de mot de passe.',
-		'profile.informations': 'Informations du compte',
-		'profile.interface': 'Interface utilisateur',
-		'profile.locale': 'Langue',
-		'profile.integration': 'Intégration',
-		'profile.integration.title': 'Intégration Continue',
-		'profile.integration.description':
-			"Si vous souhaitez déclencher un déploiement pour une application, vous aurez besoin de ce jeton. Vous pouvez également <strong>Afficher la commande cURL</strong> depuis la page de déploiement et l'utiliser dans votre pipeline car il inclut le jeton dans l'en-tête approprié.",
-		'profile.key': 'Clé API',
-		'profile.key.help':
-			"Passez ce jeton dans l'entête <code>Authorization: Bearer</code> pour communiquer avec l'API checkship. <strong>Vous devez le garder secret !</strong>",
-		'profile.key.refresh': "Regénérer la clé d'API",
-		'profile.key.refresh.confirm':
-			"L'ancienne clé ne sera plus valide. Confirmez-vous cette action ?",
 		// Deployment
 		'deployment.new': 'Nouveau déploiement',
 		'deployment.deploy': 'Déployer',
@@ -502,7 +481,6 @@ Vous devriez probablement essayer de rendre la cible accessible avant de la supp
 		'breadcrumb.registries': 'Registres',
 		'breadcrumb.registry.new': 'Nouveau registre',
 		'breadcrumb.registry.settings': (name: string) => `Paramètes de ${name}`,
-		'breadcrumb.profile': 'Profil',
 		'breadcrumb.not_found': 'Ressource introuvable',
 		// Footer
 		'footer.description': (version: string) =>
@@ -544,7 +522,6 @@ Vous devriez probablement essayer de rendre la cible accessible avant de la supp
 			'Cette archive dépasse la taille acceptée par le serveur (SOURCE_ARCHIVE_MAX_SIZE).',
 		git_branch_not_found: 'Branche non trouvée',
 		git_remote_not_reachable: 'Origine injoignable',
-		invalid_email_or_password: 'Email ou mot de passe invalide',
 		invalid_app_name: "Nom d'application invalide",
 		url_already_taken: 'Url déjà utilisée',
 		config_already_taken: 'Une cible pour cet hôte existe déjà',
@@ -576,9 +553,10 @@ Vous devriez probablement essayer de rendre la cible accessible avant de la supp
 		'language.menu': (name: string) => `Langue : ${name}`,
 		'language.title': 'Langue',
 		'account.signed_in': 'Connecté',
-		'account.profile': 'Profil',
+		'account.settings': 'Réglages',
 		'account.api_key': "Clé d'API pour la CI",
 		'account.sign_out': 'Se déconnecter',
+		'account.sign_out_failed': "checkship n'a pas répondu. Vous êtes toujours connecté.",
 		'apps.summary': (count: number, failed: number, queued: number) =>
 			[
 				count === 1 ? '1 application' : `${count} applications`,
@@ -693,12 +671,6 @@ Vous devriez probablement essayer de rendre la cible accessible avant de la supp
 			'Désactivé : le moteur Docker de la machine qui exécute checkship.',
 		'target.page.description':
 			'Une cible est un hôte Docker sur lequel checkship déploie, sur cette machine ou via SSH.',
-		'profile.signed_in_since': (date: string) => `Inscrit depuis le ${date}`,
-		'profile.account': 'Compte',
-		'profile.locale.help': 'La page se recharge dans la nouvelle langue.',
-		'profile.saved': 'Profil enregistré',
-		'profile.key.refresh.title': "Régénérer la clé d'API ?",
-		'profile.key.regenerated': "Clé d'API régénérée",
 		// Page application, tiroirs, réglages (DESIGN.md §11.6)
 		'app.settings': 'Réglages',
 		'app.created': (date: string, by: string) => `Créée le ${date} par ${by}`,
@@ -1093,9 +1065,6 @@ Vous devriez probablement essayer de rendre la cible accessible avant de la supp
 		'errors.back.targets': 'Retour aux cibles',
 		'errors.back.registries': 'Retour aux registres',
 		close: 'Fermer',
-		'profile.account.description': "L'e-mail de connexion et votre mot de passe.",
-		'profile.interface.description': 'La langue du tableau de bord, pour ce navigateur.',
-		'profile.integration.short': "Votre clé d'API, pour déployer depuis la CI.",
 		// Tâches v4 et profil v4 (DESIGN.md §11.9)
 		'jobs.live': 'En direct · mise à jour toutes les 5 s',
 		'jobs.paused': 'Mises à jour en pause',
@@ -1135,39 +1104,6 @@ Vous devriez probablement essayer de rendre la cible accessible avant de la supp
 		'jobs.empty.filtered.description': 'Choisissez Tous les états pour voir toute la file.',
 		'jobs.cancel.subject': (label: string) =>
 			`${label} quitte la file et ne s’exécutera pas. Ce qui est déjà fait reste.`,
-		'profile.created': (date: string) => `Compte créé le ${date}`,
-		'profile.sign_out': 'Se déconnecter',
-		'profile.email.description':
-			'L’adresse avec laquelle vous vous connectez. Elle doit être unique.',
-		'profile.email.save': 'Enregistrer l’adresse',
-		'profile.email.saved': 'Adresse enregistrée',
-		'profile.password.section': 'Mot de passe',
-		'profile.password.description':
-			'Choisissez un nouveau mot de passe. Vous restez connecté sur ce navigateur.',
-		'profile.password.repeat': 'Répétez-le',
-		'profile.password.repeat.help': 'Vérifié ici avant l’enregistrement.',
-		'profile.password.mismatch': 'Les deux mots de passe ne correspondent pas.',
-		'profile.password.empty': 'Saisissez un nouveau mot de passe.',
-		'profile.password.change': 'Changer le mot de passe',
-		'profile.password.changed': 'Mot de passe changé',
-		'profile.interface.browser':
-			'Pour ce navigateur. Le changement de thème est en bas de la barre latérale.',
-		'profile.key.section': 'Clé d’API',
-		'profile.key.description':
-			'Permet à la CI de déployer sans se connecter. Quiconque la possède peut déployer n’importe quelle application.',
-		'profile.key.reveal': 'Afficher',
-		'profile.key.hide': 'Masquer',
-		'profile.key.usage':
-			'Gardez-la dans un secret de la CI. La commande cURL de chaque page Nouveau déploiement l’inclut déjà.',
-		'profile.key.example': 'Déployer depuis la CI',
-		'profile.key.regenerate.title': 'Régénérer la clé',
-		'profile.key.regenerate.description':
-			'La clé actuelle cesse de fonctionner immédiatement ; mettez à jour chaque secret de CI qui l’utilise.',
-		'profile.key.regenerate': 'Régénérer',
-		'profile.key.regenerate.confirm_label': 'Régénérer la clé',
-		'profile.key.regenerate.confirm':
-			'La clé actuelle cesse de fonctionner immédiatement. Les tâches de CI et scripts qui l’utilisent échouent jusqu’à ce que vous leur donniez la nouvelle.',
-		'profile.key.copied': 'Clé d’API copiée',
 		// Tableau de bord (DESIGN.md §11.10)
 		'breadcrumb.overview': "Vue d'ensemble",
 		'dashboard.live': 'En direct',

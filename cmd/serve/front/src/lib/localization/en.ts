@@ -3,9 +3,6 @@ import routes from '#lib/path.ts';
 
 const translations = {
 	// Authentication
-	'auth.signin.title': 'Sign in',
-	'auth.signin.description': 'Please fill the form below to access your dashboard.',
-	'auth.tagline': 'Painless self-hosted deployment platform.',
 	// App
 	'app.no_targets': 'No targets found',
 	'app.no_targets.description': `You need at least one target to deploy your application. Head to the <a href="${routes.createTarget}">create target</a> page to create one.`,
@@ -405,22 +402,6 @@ You may reconsider and try to make the target reachable before deleting it.`,
 	'registry.password': 'Password',
 	'registry.name.help': 'The name is being used only for display, it can be anything you want.',
 	// Account
-	'profile.my': 'my profile',
-	'profile.logout': 'log out',
-	'profile.password': 'New password',
-	'profile.password.help': "Leave empty if you don't want to change your password.",
-	'profile.informations': 'Account informations',
-	'profile.interface': 'User interface',
-	'profile.locale': 'Language',
-	'profile.integration': 'Integration',
-	'profile.integration.title': 'Integration with CI',
-	'profile.integration.description':
-		"If you want to trigger a deployment for an application, you'll need this token. You can also <strong>Show the cURL command</strong> from the deployment page and use it in your pipeline since it includes the token in the appropriate header.",
-	'profile.key': 'API Key',
-	'profile.key.help':
-		'Pass this token as an <code>Authorization: Bearer</code> header to communicate with the checkship API. <strong>You MUST keep it secret!</strong>',
-	'profile.key.refresh': 'Regenerate API Key',
-	'profile.key.refresh.confirm': 'It will make the old key invalid. Do you confirm?',
 	// Deployment
 	'deployment.new': 'New deployment',
 	'deployment.deploy': 'Deploy',
@@ -487,7 +468,6 @@ You may reconsider and try to make the target reachable before deleting it.`,
 	'breadcrumb.registries': 'Registries',
 	'breadcrumb.registry.new': 'New registry',
 	'breadcrumb.registry.settings': (name: string) => `${name} settings`,
-	'breadcrumb.profile': 'Profile',
 	'breadcrumb.not_found': 'Not found',
 	// Footer
 	'footer.description': (version: string) =>
@@ -528,7 +508,6 @@ You may reconsider and try to make the target reachable before deleting it.`,
 		'This archive is larger than the server accepts (SOURCE_ARCHIVE_MAX_SIZE).',
 	git_branch_not_found: 'Branch not found',
 	git_remote_not_reachable: 'Remote not reachable',
-	invalid_email_or_password: 'Invalid email or password',
 	invalid_app_name: 'Invalid app name',
 	url_already_taken: 'Url is already taken',
 	config_already_taken: 'A target for this host already exists',
@@ -558,9 +537,10 @@ You may reconsider and try to make the target reachable before deleting it.`,
 	'language.menu': (name: string) => `Language: ${name}`,
 	'language.title': 'Language',
 	'account.signed_in': 'Signed in',
-	'account.profile': 'Profile',
+	'account.settings': 'Settings',
 	'account.api_key': 'API key for CI',
 	'account.sign_out': 'Sign out',
+	'account.sign_out_failed': "checkship didn't answer. You are still signed in.",
 	// Lists
 	'apps.summary': (count: number, failed: number, queued: number) =>
 		[
@@ -675,12 +655,6 @@ You may reconsider and try to make the target reachable before deleting it.`,
 	'target.page.description':
 		'A target is a Docker host checkship deploys to, on this machine or over SSH.',
 	// Profile
-	'profile.signed_in_since': (date: string) => `Signed in since ${date}`,
-	'profile.account': 'Account',
-	'profile.locale.help': 'The page reloads in the new language.',
-	'profile.saved': 'Profile saved',
-	'profile.key.refresh.title': 'Regenerate the API key?',
-	'profile.key.regenerated': 'API key regenerated',
 	// Application page, drawers, settings (DESIGN.md §11.6)
 	'app.settings': 'Settings',
 	'app.created': (date: string, by: string) => `Created ${date} by ${by}`,
@@ -1067,9 +1041,6 @@ You may reconsider and try to make the target reachable before deleting it.`,
 	'errors.back.targets': 'Back to targets',
 	'errors.back.registries': 'Back to registries',
 	close: 'Close',
-	'profile.account.description': 'The email you sign in with, and your password.',
-	'profile.interface.description': 'The language of the dashboard, for this browser.',
-	'profile.integration.short': 'Your API key, to deploy from CI.',
 	// Jobs v4 and profile v4 (DESIGN.md §11.9)
 	'jobs.live': 'Live · updates every 5 s',
 	'jobs.paused': 'Updates paused',
@@ -1108,37 +1079,6 @@ You may reconsider and try to make the target reachable before deleting it.`,
 	'jobs.empty.filtered.description': 'Choose Any state to see the whole queue.',
 	'jobs.cancel.subject': (label: string) =>
 		`${label} leaves the queue and won’t run. Anything already done stays.`,
-	'profile.created': (date: string) => `Account created ${date}`,
-	'profile.sign_out': 'Sign out',
-	'profile.email.description': 'The email you sign in with. It must be unique.',
-	'profile.email.save': 'Save email',
-	'profile.email.saved': 'Email saved',
-	'profile.password.section': 'Password',
-	'profile.password.description': 'Choose a new password. You stay signed in on this browser.',
-	'profile.password.repeat': 'Repeat it',
-	'profile.password.repeat.help': 'Checked here before saving.',
-	'profile.password.mismatch': 'The two passwords don’t match.',
-	'profile.password.empty': 'Enter a new password.',
-	'profile.password.change': 'Change password',
-	'profile.password.changed': 'Password changed',
-	'profile.interface.browser':
-		'For this browser. The theme switch is at the bottom of the sidebar.',
-	'profile.key.section': 'API key',
-	'profile.key.description':
-		'Lets CI deploy without signing in. Anyone with it can deploy any application.',
-	'profile.key.reveal': 'Reveal',
-	'profile.key.hide': 'Hide',
-	'profile.key.usage':
-		'Keep it in a CI secret. The cURL command on every New deployment page already includes it.',
-	'profile.key.example': 'Deploy from CI',
-	'profile.key.regenerate.title': 'Regenerate the key',
-	'profile.key.regenerate.description':
-		'The current key stops working at once; update every CI secret that uses it.',
-	'profile.key.regenerate': 'Regenerate',
-	'profile.key.regenerate.confirm_label': 'Regenerate key',
-	'profile.key.regenerate.confirm':
-		'The current key stops working at once. CI jobs and scripts using it fail until you give them the new key.',
-	'profile.key.copied': 'API key copied',
 	// Overview dashboard (DESIGN.md §11.10)
 	'breadcrumb.overview': 'Overview',
 	'dashboard.live': 'Live',

@@ -1,6 +1,6 @@
 import type { StartStopNotifier } from 'svelte/store';
 
-import { HttpError } from '#lib/error.ts';
+import { HttpError, UnauthorizedError } from '#lib/error.ts';
 import type { FetchOptions, FetchService, MutateOptions, QueryOptions, QueryResult } from './index';
 import CacheSet, { type Invalidator } from './set';
 import type CacheData from './data';
@@ -13,11 +13,17 @@ export type CacheFetchServiceOptions = {
 	now?(): number;
 	/** Requests in this interval will be deduped */
 	dedupeInterval?: number;
+	/**
+	 * Called when the API refuses this device (HTTP 401). The request waits for the returned
+	 * promise, so one that never settles keeps the page still while the browser leaves.
+	 */
+	onUnauthorized?(wasSignedIn: boolean): Promise<void>;
 };
 
 export default class CacheFetchService implements FetchService {
 	private readonly _options: Required<CacheFetchServiceOptions>;
 	private readonly _cache: CacheSet;
+	private _wasSignedIn = false;
 
 	public constructor(
 		invalidator?: Invalidator,
@@ -27,6 +33,7 @@ export default class CacheFetchService implements FetchService {
 		this._options = {
 			now: DEFAULT_NOW_FN,
 			dedupeInterval: DEFAULT_DEDUPE_INTERVAL_MS,
+			onUnauthorized: () => Promise.resolve(),
 			...options
 		};
 
@@ -109,7 +116,7 @@ export default class CacheFetchService implements FetchService {
 		options?: FetchOptions,
 		at?: number
 	): Promise<TOut> {
-		return cache.update(() => api<TOut>('GET', cache.key, undefined, options), at) as TOut;
+		return cache.update(() => this.request<TOut>('GET', cache.key, undefined, options), at) as TOut;
 	}
 
 	private async tryRevalidate(
@@ -124,13 +131,26 @@ export default class CacheFetchService implements FetchService {
 		await this.revalidate(cache, options, at).catch(() => {});
 	}
 
+	private async request<TOut, TIn = unknown>(
+		...args: Parameters<typeof api<TOut, TIn>>
+	): Promise<TOut> {
+		try {
+			const result = await api<TOut, TIn>(...args);
+			this._wasSignedIn = true;
+			return result;
+		} catch (error) {
+			if (error instanceof UnauthorizedError) await this._options.onUnauthorized(this._wasSignedIn);
+			throw error;
+		}
+	}
+
 	private async mutate<TOut, TIn>(
 		method: HttpMethod,
 		url: string,
 		body?: TIn,
 		options?: MutateOptions
 	): Promise<TOut> {
-		const result = await api<TOut, TIn>(method, url, body, options);
+		const result = await this.request<TOut, TIn>(method, url, body, options);
 
 		// Invalidate all the cache entries that matches the base key
 		const keys = options?.invalidate ?? [];

@@ -19,7 +19,10 @@ export default defineConfig({
 	server: {
 		proxy: {
 			// During development, proxy api requests to the go server to make things transparent
-			'/api/v1': 'http://127.0.0.1:8080'
+			'/api/v1': 'http://127.0.0.1:8080',
+			// And the sign-in page, which is in ../web
+			'/signin/': 'http://127.0.0.1:8080',
+			'/_next/': 'http://127.0.0.1:8080'
 		}
 	},
 	test: {

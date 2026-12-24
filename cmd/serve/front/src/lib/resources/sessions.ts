@@ -2,20 +2,12 @@ import fetcher, { type FetchOptions, type FetchService } from '#lib/fetcher/inde
 import type { Profile } from '#lib/resources/users.ts';
 
 export interface SessionsService {
-	create(email: string, password: string): Promise<Profile>;
 	getCurrent(options?: FetchOptions): Promise<Profile>;
 	delete(): Promise<void>;
 }
 
 export class RemoteSessionsService implements SessionsService {
 	constructor(private readonly _fetcher: FetchService) {}
-
-	create(email: string, password: string): Promise<Profile> {
-		return this._fetcher.post('/api/v1/sessions', {
-			email,
-			password
-		});
-	}
 
 	getCurrent(options?: FetchOptions): Promise<Profile> {
 		return this._fetcher.get('/api/v1/profile', options);

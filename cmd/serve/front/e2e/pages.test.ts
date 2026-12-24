@@ -19,7 +19,7 @@ services:
 async function signIn(page: Page, path = '/') {
 	await page.goto(`/signin/?redirectTo=${encodeURIComponent(path)}`);
 	await page.getByLabel('Email').fill(ADMIN.email);
-	await page.getByLabel('Password').fill(ADMIN.password);
+	await page.getByLabel('Password', { exact: true }).fill(ADMIN.password);
 	await page.getByRole('button', { name: 'Sign in' }).click();
 	await expect(page).toHaveURL(new RegExp(`${path.replaceAll('/', '\\/')}$`));
 }

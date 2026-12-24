@@ -6,8 +6,8 @@
 <script lang="ts">
 	import Key01Icon from '@hugeicons/core-free-icons/Key01Icon';
 	import Logout03Icon from '@hugeicons/core-free-icons/Logout03Icon';
-	import UserIcon from '@hugeicons/core-free-icons/UserIcon';
-	import { goto } from '$app/navigation';
+	import Settings01Icon from '@hugeicons/core-free-icons/Settings01Icon';
+	import { toast } from 'svelte-sonner';
 	import Icon from '#lib/components/icon.svelte';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import auth from '#lib/auth.ts';
@@ -16,6 +16,14 @@
 	import type { Profile } from '#lib/resources/users.ts';
 
 	let { user }: { user: Profile } = $props();
+
+	async function signOut() {
+		try {
+			await auth.logout();
+		} catch {
+			toast.error(l.translate('account.sign_out_failed'));
+		}
+	}
 
 	const initial = $derived((user.email.trim()[0] ?? '?').toUpperCase());
 </script>
@@ -46,18 +54,21 @@
 				<span class="text-xs text-muted-foreground">{l.translate('account.signed_in')}</span>
 			</span>
 		</div>
-		<DropdownMenu.Item class="h-9 gap-3 px-2.5" onSelect={() => goto(routes.profile)}>
-			<Icon icon={UserIcon} class="size-4.5" />
-			{l.translate('account.profile')}
+		<DropdownMenu.Item
+			class="h-9 gap-3 px-2.5"
+			onSelect={() => window.location.assign(routes.settings)}
+		>
+			<Icon icon={Settings01Icon} class="size-4.5" />
+			{l.translate('account.settings')}
 		</DropdownMenu.Item>
 		<DropdownMenu.Item
 			class="h-9 gap-3 px-2.5"
-			onSelect={() => goto(`${routes.profile}#integration`)}
+			onSelect={() => window.location.assign(routes.apiKey)}
 		>
 			<Icon icon={Key01Icon} class="size-4.5" />
 			{l.translate('account.api_key')}
 		</DropdownMenu.Item>
-		<DropdownMenu.Item class="mt-1.5 h-9 gap-3 px-2.5" onSelect={() => auth.logout()}>
+		<DropdownMenu.Item class="mt-1.5 h-9 gap-3 px-2.5" onSelect={signOut}>
 			<Icon icon={Logout03Icon} class="size-4.5" />
 			{l.translate('account.sign_out')}
 		</DropdownMenu.Item>

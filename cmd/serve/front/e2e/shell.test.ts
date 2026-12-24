@@ -10,7 +10,7 @@ const ADMIN = { email: 'admin@example.com', password: 'admin' };
 async function signIn(page: Page, path = '/') {
 	await page.goto(`/signin/?redirectTo=${encodeURIComponent(path)}`);
 	await page.getByLabel('Email').fill(ADMIN.email);
-	await page.getByLabel('Password').fill(ADMIN.password);
+	await page.getByLabel('Password', { exact: true }).fill(ADMIN.password);
 	await page.getByRole('button', { name: 'Sign in' }).click();
 	await expect(page).toHaveURL(new RegExp(`${path.replaceAll('/', '\\/')}$`));
 }
@@ -138,13 +138,26 @@ test.describe('desktop shell', () => {
 		await expect(page.getByRole('button', { name: 'Language: English' })).toBeVisible();
 	});
 
+	test('Settings, a page of ../web, opens from the sidebar and the account menu', async ({
+		page
+	}) => {
+		await signIn(page, '/jobs/');
+		await page.locator('aside').getByRole('link', { name: 'Settings' }).click();
+		await expect(page).toHaveURL(/\/settings\/$/);
+		await page.goBack();
+		await page.getByRole('button', { name: /^Account:/ }).click();
+		await page.getByRole('menuitem', { name: 'API key for CI' }).click();
+		await expect(page).toHaveURL(/\/settings\/#api-key$/);
+		await expect(page.getByRole('region', { name: 'API key' })).toBeInViewport();
+	});
+
 	test('the account menu opens from the avatar and signs out', async ({ page }) => {
 		await signIn(page);
 		await page.getByRole('button', { name: `Account: ${ADMIN.email}` }).click();
 
 		const menu = page.getByRole('menu');
 		await expect(menu).toContainText(ADMIN.email);
-		await expect(page.getByRole('menuitem', { name: 'Profile' })).toBeVisible();
+		await expect(page.getByRole('menuitem', { name: 'Settings' })).toBeVisible();
 		await expect(page.getByRole('menuitem', { name: 'API key for CI' })).toBeVisible();
 		await shot(page, 'account-menu');
 
@@ -231,47 +244,6 @@ test.describe('pages', () => {
 		await expect(page.locator('aside').getByRole('link', { name: 'e2e-app' })).toBeVisible();
 		await page.goto('/apps/');
 		await shot(page, 'applications-with-recent');
-	});
-
-	test('profile: sections save on their own, the key is masked', async ({ page }) => {
-		await signIn(page, '/profile/');
-		await expect(page.getByRole('heading', { level: 1, name: 'Profile' })).toBeVisible();
-
-		for (const name of [
-			'Sign out',
-			'Save email',
-			'Change password',
-			'Reveal',
-			'Copy',
-			'Regenerate'
-		]) {
-			await expect(
-				page.getByRole('button', { name, exact: true }).first().locator('svg')
-			).toHaveCount(1);
-		}
-
-		// Nothing to save until the email or the password is typed.
-		await expect(page.getByRole('button', { name: 'Save email' })).toBeDisabled();
-		await expect(page.getByRole('button', { name: 'Change password' })).toBeDisabled();
-
-		// The password is typed twice and checked here, without calling the API.
-		await page.getByLabel('New password').fill('one');
-		await page.getByLabel('Repeat it').fill('two');
-		await page.getByRole('button', { name: 'Change password' }).click();
-		await expect(page.getByText('The two passwords don’t match.')).toBeVisible();
-
-		// The key is masked until revealed.
-		const key = (await (await page.request.get('/api/v1/profile')).json()).api_key as string;
-		await expect(page.getByText(key, { exact: true })).toHaveCount(0);
-		await page.getByRole('button', { name: 'Reveal' }).click();
-		await expect(page.getByText(key, { exact: true })).toBeVisible();
-		await page.getByRole('button', { name: 'Hide' }).click();
-
-		await page.getByRole('button', { name: 'Regenerate', exact: true }).click();
-		await expect(page.getByRole('alertdialog')).toContainText('Regenerate the API key?');
-		await shot(page, 'profile-regenerate');
-		await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel' }).click();
-		await shot(page, 'profile');
 	});
 
 	test('pages fill the workspace: no max width, not centred', async ({ page }) => {

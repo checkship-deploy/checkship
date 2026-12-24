@@ -2,9 +2,15 @@
  * Expose application routes.
  */
 const routes = {
-	signin: (redirectTo?: string) =>
-		redirectTo ? `/signin?redirectTo=${encodeURIComponent(redirectTo)}` : '/signin',
-	profile: '/profile',
+	/**
+	 * In ../web, so it needs a full page load. `ended` says that this device was signed out while it
+	 * was in use.
+	 */
+	signin: (redirectTo: string, ended = false) =>
+		`/signin/?redirectTo=${encodeURIComponent(redirectTo)}${ended ? '&ended=1' : ''}`,
+	/** The same. */
+	settings: '/settings/',
+	apiKey: '/settings/#api-key',
 	dashboard: '/',
 	apps: '/apps',
 	createApp: '/apps/new',

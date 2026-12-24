@@ -10,6 +10,10 @@ When switching from a major version to another one (ex. `v1.x.x` to `v2.x.x`), c
 You should always **make a backup** before updating **checkship** to make sure you don't lose anything if something goes wrong.
 :::
 
+::: info
+The first update to a version with **Settings › Devices** signs every device out once. Sign in again with the same email and password.
+:::
+
 ## With Compose
 
 Go where the initial `compose.yml` file has been created and run:

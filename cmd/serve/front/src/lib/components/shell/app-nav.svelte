@@ -16,6 +16,7 @@
 	import Loading03Icon from '@hugeicons/core-free-icons/Loading03Icon';
 	import PackageIcon from '@hugeicons/core-free-icons/PackageIcon';
 	import ServerStack01Icon from '@hugeicons/core-free-icons/ServerStack01Icon';
+	import Settings01Icon from '@hugeicons/core-free-icons/Settings01Icon';
 	import TaskDone01Icon from '@hugeicons/core-free-icons/TaskDone01Icon';
 	import { page } from '$app/state';
 	import Icon from '#lib/components/icon.svelte';
@@ -159,6 +160,14 @@
 					{/if}
 				{/snippet}
 			</NavLink>
+			<!-- A page of ../web: no route matches here, so the browser loads it whole. -->
+			<NavLink
+				href={routes.settings}
+				label={l.translate('account.settings')}
+				icon={Settings01Icon}
+				{collapsed}
+				onclick={onnavigate}
+			/>
 		</div>
 
 		{#if !collapsed && recent.length > 0}
