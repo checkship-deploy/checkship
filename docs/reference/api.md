@@ -46,6 +46,8 @@ POST /backups/:id/restore
 POST /backups/:id/store
 POST /backups/:id/retry
 DELETE /backups/:id
+POST /backups/:id/cancel
+POST /backups/:id/restores/:restore/cancel
 ```
 
 The [Backups](/reference/backups#api) page describes their bodies.

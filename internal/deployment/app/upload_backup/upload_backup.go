@@ -1,11 +1,9 @@
 package upload_backup
 
 import (
-	"archive/tar"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"errors"
 	"io"
 	"mime/multipart"
 
@@ -113,74 +111,27 @@ func Import(src io.Reader, dst io.Writer, maxSize int64) (volumearchive.Manifest
 		result  domain.BackupResult
 	)
 
-	archive, err := volumearchive.Open(tee)
+	manifest, volumes, err := volumearchive.Check(tee, volumearchive.UploadLimits(maxSize))
 
-	if err != nil {
-		return volumearchive.Manifest{}, result, err
-	}
-
-	defer archive.Close()
-
-	manifest := archive.Manifest()
-
-	err = archive.Volumes(nil, func(key string, _ *volumearchive.RootInfo, content io.Reader) error {
-		stats := volumearchive.VolumeStats{Key: key}
-		tr := tar.NewReader(content)
-
-		for {
-			hdr, err := tr.Next()
-
-			if errors.Is(err, io.EOF) {
-				break
-			}
-
-			if err != nil {
-				return err
-			}
-
-			stats.Files++
-
-			if hdr.Typeflag == tar.TypeReg {
-				n, err := io.Copy(io.Discard, tr)
-
-				if err != nil {
-					return err
-				}
-
-				stats.Size += n
-			}
-		}
-
-		result.Volumes = append(result.Volumes, stats)
-		return nil
-	})
-
-	if err != nil {
-		return manifest, result, normalize(err)
-	}
-
-	// Whatever follows the tar end (gzip footer, padding) is part of the file
-	if _, err = io.Copy(io.Discard, tee); err != nil {
-		return manifest, result, err
+	if err == nil {
+		// Whatever follows (padding) is part of the file
+		_, err = io.Copy(io.Discard, tee)
 	}
 
 	if counter.n > maxSize {
-		return manifest, result, ErrArchiveTooLarge
+		return manifest, result, ErrArchiveTooLarge // Cut there, so it looks damaged
+	}
+
+	if err != nil {
+		return manifest, result, err
 	}
 
 	result.Size = counter.n
 	result.SHA256 = hex.EncodeToString(hash.Sum(nil))
+	result.Volumes = volumes
 	result.Skipped = manifest.Skipped
 
 	return manifest, result, nil
-}
-
-func normalize(err error) error {
-	if _, ok := apperr.As[apperr.Error](err); ok {
-		return err
-	}
-
-	return errors.Join(volumearchive.ErrInvalidEntry, err)
 }
 
 type countingWriter struct{ n int64 }

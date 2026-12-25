@@ -58,17 +58,34 @@ func Test_BackupStorage(t *testing.T) {
 		assert.Equal(t, "storage_unreachable", s.ErrorCode().MustGet())
 	})
 
-	t.Run("should keep the keys and move the archives when the built-in storage changes target", func(t *testing.T) {
+	t.Run("should only keep the keys of the built-in storage on the same target", func(t *testing.T) {
 		s := domain.DefaultBackupStorage()
 		s.UseBuiltin("local", "key", "secret")
 		s.BuiltinConfigured(s.Version(), "checkship-storage:7070", false, nil)
 
-		s.UseBuiltin("remote", "other", "other-secret")
-
+		s.UseBuiltin("local", "other", "other-secret")
 		assert.Equal(t, "key", s.Access().AccessKey)
-		evt := assert.EventIs[domain.BackupStorageChanged](t, &s, 2)
-		assert.Equal(t, domain.TargetID("local"), evt.Previous.MustGet())
-		assert.Equal(t, "checkship-storage:7070", evt.PreviousAccess.MustGet().Endpoint)
+
+		// Both run until the archives are moved, under the same name: with the same keys, checkship could
+		// take the old one for the new one, "move" the archives onto themselves and then remove them all
+		s.UseBuiltin("remote", "other", "other-secret")
+		assert.Equal(t, "other", s.Access().AccessKey)
+		assert.Equal(t, "other-secret", string(s.Access().SecretKey))
+	})
+
+	t.Run("should tell storages apart by where they are, not by their keys", func(t *testing.T) {
+		s := domain.DefaultBackupStorage()
+		assert.Equal(t, domain.StorageID(""), s.ID())
+
+		s.UseBuiltin("local", "key", "secret")
+		assert.Equal(t, domain.StorageID("builtin:local"), s.ID())
+
+		s.UseExternal(domain.BackupStorageAccess{Endpoint: "https://s3.example.com/", Bucket: "b", Prefix: "/checkship/", AccessKey: "a", SecretKey: "s"})
+		assert.Equal(t, domain.StorageID("external:s3.example.com/b/checkship"), s.ID())
+		before := s.ID()
+
+		s.UseExternal(domain.BackupStorageAccess{Endpoint: "s3.example.com", Bucket: "b", Prefix: "checkship", AccessKey: "new", SecretKey: "new"})
+		assert.Equal(t, before, s.ID())
 	})
 
 	t.Run("should keep the secret of an external storage when none is given", func(t *testing.T) {

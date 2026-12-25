@@ -6,6 +6,7 @@ import (
 	"time"
 
 	auth "github.com/checkship-deploy/checkship/internal/auth/domain"
+	"github.com/checkship-deploy/checkship/pkg/apperr"
 	"github.com/checkship-deploy/checkship/pkg/bus"
 	shared "github.com/checkship-deploy/checkship/pkg/domain"
 	"github.com/checkship-deploy/checkship/pkg/event"
@@ -20,11 +21,29 @@ const (
 	RestoreStatusRunning   RestoreStatus = "running"
 	RestoreStatusSucceeded RestoreStatus = "succeeded"
 	RestoreStatusFailed    RestoreStatus = "failed"
+
+	RestoreStepChecking    RestoreStep = "checking"     // The archive, against its checksum
+	RestoreStepSaving      RestoreStep = "saving"       // The safety backup
+	RestoreStepStopping    RestoreStep = "stopping"     // The containers
+	RestoreStepReplacing   RestoreStep = "replacing"    // The volumes. A cut-off restore may have emptied them
+	RestoreStepPuttingBack RestoreStep = "putting_back" // The safety backup, after a failure
+	RestoreStepStarting    RestoreStep = "starting"     // The containers
+
+	RestoreOutcomePutBack RestoreOutcome = "put_back" // The volumes are as they were before
+	RestoreOutcomeStopped RestoreOutcome = "stopped"  // Volumes are half replaced: the application is kept stopped
+)
+
+var (
+	ErrRestoreCancelled = ErrBackupCancelled
+	// An earlier restore left other volumes half replaced: the application can't start without them
+	ErrVolumesHalfReplaced = apperr.New("volumes_half_replaced")
 )
 
 type (
-	RestoreID     string
-	RestoreStatus string
+	RestoreID      string
+	RestoreStatus  string
+	RestoreStep    string
+	RestoreOutcome string
 
 	// Puts the volumes of a backup back into an application environment. Kept so
 	// the outcome stays visible once its job is gone: a restore is never retried
@@ -42,6 +61,8 @@ type (
 		status        RestoreStatus
 		restored      VolumeKeys
 		snapshot      monad.Maybe[BackupID]
+		stopped       []string // Containers this restore stopped, to start again even if checkship was cut off
+		outcome       RestoreOutcome
 		errorCode     monad.Maybe[string]
 		requested     shared.Action[auth.UserID]
 		finishedAt    monad.Maybe[time.Time]
@@ -50,6 +71,10 @@ type (
 	RestoresReader interface {
 		GetByID(context.Context, RestoreID) (Restore, error)
 		GetByBackup(context.Context, BackupID) ([]Restore, error)
+		// The newest one into an application environment, whatever its state. The given one is left out.
+		GetLatest(context.Context, AppID, Environment, RestoreID) (Restore, error)
+		// True when a restore that isn't finished reads this backup, or keeps it as its safety backup.
+		IsInUse(context.Context, BackupID) (bool, error)
 	}
 
 	RestoresWriter interface {
@@ -78,7 +103,37 @@ type (
 	RestoreStarted struct {
 		bus.Notification
 
-		ID RestoreID
+		ID        RestoreID
+		App       AppID
+		StartedAt time.Time
+	}
+
+	RestoreStepped struct {
+		bus.Notification
+
+		ID   RestoreID
+		App  AppID
+		Step RestoreStep
+		// Set from the moment the first volume is replaced: if the restore is cut off then, the application
+		// must stay stopped until its volumes are whole again.
+		Outcome RestoreOutcome
+	}
+
+	// The safety backup has an ID. Saved before anything is touched: a restore that comes back after it
+	// was cut off must never back up half-replaced volumes over the good ones.
+	RestoreSnapshotChosen struct {
+		bus.Notification
+
+		ID       RestoreID
+		Snapshot BackupID
+	}
+
+	// Its containers are about to be stopped.
+	RestoreContainersStopped struct {
+		bus.Notification
+
+		ID         RestoreID
+		Containers []string
 	}
 
 	RestoreSucceeded struct {
@@ -87,7 +142,7 @@ type (
 		ID         RestoreID
 		App        AppID
 		Restored   VolumeKeys
-		Snapshot   monad.Maybe[BackupID]
+		NotRunning []string // Services that don't stay up with the restored data
 		FinishedAt time.Time
 	}
 
@@ -97,13 +152,22 @@ type (
 		ID         RestoreID
 		App        AppID
 		ErrorCode  string
-		Snapshot   monad.Maybe[BackupID]
+		Outcome    RestoreOutcome // Empty when no volume was touched
+		Touched    VolumeKeys     // Left half replaced, as far as it is known
+		NotRunning []string       // Services that didn't start again
 		FinishedAt time.Time
 	}
 )
 
 func (RestoreRequested) Name_() string { return "deployment.event.restore_requested" }
 func (RestoreStarted) Name_() string   { return "deployment.event.restore_started" }
+func (RestoreStepped) Name_() string   { return "deployment.event.restore_stepped" }
+func (RestoreSnapshotChosen) Name_() string {
+	return "deployment.event.restore_snapshot_chosen"
+}
+func (RestoreContainersStopped) Name_() string {
+	return "deployment.event.restore_containers_stopped"
+}
 func (RestoreSucceeded) Name_() string { return "deployment.event.restore_succeeded" }
 func (RestoreFailed) Name_() string    { return "deployment.event.restore_failed" }
 
@@ -156,6 +220,8 @@ func NewRestore(
 func RestoreFrom(scanner storage.Scanner) (r Restore, err error) {
 	var (
 		snapshot    monad.Maybe[string] // Maybe cannot scan into a named string type
+		outcome     monad.Maybe[string]
+		stopped     VolumeKeys
 		requestedAt time.Time
 		requestedBy auth.UserID
 	)
@@ -175,7 +241,12 @@ func RestoreFrom(scanner storage.Scanner) (r Restore, err error) {
 		&requestedAt,
 		&requestedBy,
 		&r.finishedAt,
+		&stopped,
+		&outcome,
 	)
+
+	r.stopped = stopped
+	r.outcome = RestoreOutcome(outcome.Get(""))
 
 	r.requested = shared.ActionFrom(requestedBy, requestedAt)
 
@@ -191,25 +262,56 @@ func (r *Restore) Started() {
 		return
 	}
 
-	r.apply(RestoreStarted{ID: r.id})
+	r.apply(RestoreStarted{ID: r.id, App: r.app, StartedAt: time.Now().UTC()})
 }
 
-func (r *Restore) Succeeded(restored []string, snapshot monad.Maybe[BackupID]) {
+func (r *Restore) AtStep(step RestoreStep) {
+	evt := RestoreStepped{ID: r.id, App: r.app, Step: step}
+
+	if step == RestoreStepReplacing {
+		evt.Outcome = RestoreOutcomeStopped
+	}
+
+	r.apply(evt)
+}
+
+func (r *Restore) SavesIn(snapshot BackupID) {
+	r.apply(RestoreSnapshotChosen{ID: r.id, Snapshot: snapshot})
+}
+
+func (r *Restore) StopsContainers(ids []string) {
+	r.apply(RestoreContainersStopped{ID: r.id, Containers: ids})
+}
+
+func (r *Restore) Succeeded(restored []string, notRunning ...string) {
 	r.apply(RestoreSucceeded{
 		ID:         r.id,
 		App:        r.app,
 		Restored:   restored,
-		Snapshot:   snapshot,
+		NotRunning: notRunning,
 		FinishedAt: time.Now().UTC(),
 	})
 }
 
-func (r *Restore) Failed(err error, snapshot monad.Maybe[BackupID]) {
+// Gives up on a restore that still waits.
+func (r *Restore) Cancel() error {
+	if r.status != RestoreStatusPending {
+		return ErrBackupStarted
+	}
+
+	r.Failed(ErrRestoreCancelled, "", nil)
+
+	return nil
+}
+
+func (r *Restore) Failed(err error, outcome RestoreOutcome, touched []string, notRunning ...string) {
 	r.apply(RestoreFailed{
 		ID:         r.id,
 		App:        r.app,
 		ErrorCode:  errorCode(err),
-		Snapshot:   snapshot,
+		Outcome:    outcome,
+		Touched:    touched,
+		NotRunning: notRunning,
 		FinishedAt: time.Now().UTC(),
 	})
 }
@@ -219,16 +321,20 @@ func (r *Restore) IsFinished() bool {
 	return r.status == RestoreStatusSucceeded || r.status == RestoreStatusFailed
 }
 
-func (r *Restore) ID() RestoreID                         { return r.id }
-func (r *Restore) Backup() BackupID                      { return r.backup }
-func (r *Restore) App() AppID                            { return r.app }
-func (r *Restore) Environment() Environment              { return r.environment }
-func (r *Restore) Target() TargetID                      { return r.target }
-func (r *Restore) Volumes() []string                     { return r.volumes }
-func (r *Restore) SnapshotFirst() bool                   { return r.snapshotFirst }
-func (r *Restore) Status() RestoreStatus                 { return r.status }
+func (r *Restore) ID() RestoreID            { return r.id }
+func (r *Restore) Backup() BackupID         { return r.backup }
+func (r *Restore) App() AppID               { return r.app }
+func (r *Restore) Environment() Environment { return r.environment }
+func (r *Restore) Target() TargetID         { return r.target }
+func (r *Restore) Volumes() []string        { return r.volumes }
+func (r *Restore) SnapshotFirst() bool      { return r.snapshotFirst }
+func (r *Restore) Status() RestoreStatus    { return r.status }
+
+// The volumes replaced, or the ones a failure left half replaced.
 func (r *Restore) Restored() []string                    { return r.restored }
 func (r *Restore) Snapshot() monad.Maybe[BackupID]       { return r.snapshot }
+func (r *Restore) Stopped() []string                     { return r.stopped }
+func (r *Restore) Outcome() RestoreOutcome               { return r.outcome }
 func (r *Restore) ErrorCode() monad.Maybe[string]        { return r.errorCode }
 func (r *Restore) Requested() shared.Action[auth.UserID] { return r.requested }
 
@@ -246,15 +352,24 @@ func (r *Restore) apply(e event.Event) {
 		r.status = RestoreStatusPending
 	case RestoreStarted:
 		r.status = RestoreStatusRunning
+	case RestoreStepped:
+		if v.Outcome != "" {
+			r.outcome = v.Outcome
+		}
+	case RestoreSnapshotChosen:
+		r.snapshot.Set(v.Snapshot)
+	case RestoreContainersStopped:
+		r.stopped = v.Containers
 	case RestoreSucceeded:
 		r.status = RestoreStatusSucceeded
 		r.restored = v.Restored
-		r.snapshot = v.Snapshot
+		r.outcome = ""
 		r.finishedAt.Set(v.FinishedAt)
 	case RestoreFailed:
 		r.status = RestoreStatusFailed
 		r.errorCode.Set(v.ErrorCode)
-		r.snapshot = v.Snapshot
+		r.outcome = v.Outcome
+		r.restored = v.Touched
 		r.finishedAt.Set(v.FinishedAt)
 	}
 

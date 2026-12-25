@@ -6,6 +6,7 @@ import (
 	auth "github.com/checkship-deploy/checkship/internal/auth/domain"
 	"github.com/checkship-deploy/checkship/internal/deployment/domain"
 	"github.com/checkship-deploy/checkship/pkg/bus"
+	"github.com/checkship-deploy/checkship/pkg/monad"
 	"github.com/checkship-deploy/checkship/pkg/validate"
 )
 
@@ -13,10 +14,12 @@ import (
 type Command struct {
 	bus.Command[string]
 
-	AppID          string   `json:"-"`
-	Environment    string   `json:"environment"`
-	Volumes        []string `json:"volumes"`         // Every volume if empty
-	StopContainers bool     `json:"stop_containers"` // The dashboard sends true unless "Keep running" is on
+	AppID       string   `json:"-"`
+	Environment string   `json:"environment"`
+	Volumes     []string `json:"volumes"` // Every volume if empty
+	// True if not set: the files of a database copied while it writes may not fit together, and it then
+	// doesn't start from them.
+	StopContainers monad.Maybe[bool] `json:"stop_containers"`
 }
 
 func (Command) Name_() string { return "deployment.command.request_backup" }
@@ -40,7 +43,7 @@ func Handler(
 			return "", err
 		}
 
-		backup, err := domain.NewBackup(app, env, domain.BackupTriggerManual, cmd.Volumes, cmd.StopContainers, auth.CurrentUser(ctx).MustGet())
+		backup, err := domain.NewBackup(app, env, domain.BackupTriggerManual, cmd.Volumes, cmd.StopContainers.Get(true), auth.CurrentUser(ctx).MustGet())
 
 		if err != nil {
 			return "", err

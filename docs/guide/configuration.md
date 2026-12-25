@@ -21,7 +21,7 @@ Environment variables can also be defined in a `.env` or `.env.local` file in th
 | source.archive.max_size<br>SOURCE_ARCHIVE_MAX_SIZE      | Largest archive accepted when deploying from an uploaded file, with a unit: b, kb, mb, gb or tb (powers of 1024), such as `64mb`                                                                                                                    | 32mb                                  |
 | backups.helper_image<br>BACKUPS_HELPER_IMAGE | Image that mounts each volume during a [backup](/reference/backups#how) or a restore | busybox:1.37 |
 | backups.storage_image<br>BACKUPS_STORAGE_IMAGE | Image of the [built-in backup storage](/reference/backups#builtin) | versity/versitygw:v1.11.0 |
-| backups.max_upload_size<br>BACKUPS_MAX_UPLOAD_SIZE | Largest backup archive accepted by **Upload backup**, with a unit: b, kb, mb, gb or tb (powers of 1024) | 5gb |
+| backups.max_upload_size<br>BACKUPS_MAX_UPLOAD_SIZE | Largest backup archive accepted by **Upload**, with a unit: b, kb, mb, gb or tb (powers of 1024) | 5gb |
 | backups.before_cleanup<br>BACKUPS_BEFORE_CLEANUP | Back up volumes before checkship removes them: application deleted, environment moved to another target ([see](/reference/backups#safety-nets)) | true |
 | http.host<br>HTTP_HOST                                  | Host to listen to                                                                                                                                                                                                                                           | 0.0.0.0                               |
 | http.port<br>HTTP_PORT,PORT                             | Port to listen to                                                                                                                                                                                                                                           | 8080                                  |
@@ -90,6 +90,7 @@ Job names:
 - `deployment.command.restore_volumes`
 - `deployment.command.store_backup`
 - `deployment.command.configure_storage`
+- `deployment.command.move_backups`
 
 Every job must be handled by exactly one runner. **checkship** refuses to start if a job is listed twice, if a name is unknown, or if a job is handled by no runner. If every job is already listed and the last runner has no `jobs`, that runner is not started and a warning is logged.
 

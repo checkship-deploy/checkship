@@ -49,8 +49,10 @@ type (
 		// Write an archive of an application environment's volumes to the given writer.
 		BackupVolumes(context.Context, Target, AppID, Environment, BackupVolumesOptions, io.Writer) (BackupVolumesResult, error)
 		// Replace volumes of an application environment with the content of an archive.
-		// Returns the keys of the volumes restored.
-		RestoreVolumes(context.Context, Target, AppID, Environment, RestoreVolumesOptions, io.Reader) ([]string, error)
+		RestoreVolumes(context.Context, Target, AppID, Environment, RestoreVolumesOptions, io.Reader) (RestoreVolumesResult, error)
+		// Starts containers that a backup or a restore stopped and could not start again. Returns the
+		// services that don't start. The ones removed since are ignored.
+		StartContainers(context.Context, Target, []string) ([]string, error)
 		// Runs the built-in backup storage on a target and returns the ways to reach it, best first.
 		SetupStorage(context.Context, Target, BuiltinStorageSpec) ([]StorageEndpoint, error)
 		// Stops the built-in backup storage on a target and removes its data.

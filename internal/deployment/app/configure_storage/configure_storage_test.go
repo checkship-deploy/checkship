@@ -39,12 +39,6 @@ func (c fakeChecker) Check(_ context.Context, access domain.BackupStorageAccess)
 	return errors.New("connection refused")
 }
 
-type noMove struct{}
-
-func (noMove) Move(context.Context, domain.BackupStorageAccess, domain.BackupStorageAccess) (int, error) {
-	return 0, nil
-}
-
 func Test_ConfigureStorage(t *testing.T) {
 	logger := must.Panic(log.NewLogger())
 	user := authfixture.User()
@@ -58,7 +52,7 @@ func Test_ConfigureStorage(t *testing.T) {
 		assert.Nil(t, store.Write(ctx.Context, &settings))
 		settings = must.Panic(store.Get(ctx.Context))
 
-		handler := configure_storage.Handler(store, store, ctx.TargetsStore, provider, checker, noMove{}, options{}, logger)
+		handler := configure_storage.Handler(store, store, ctx.TargetsStore, provider, checker, options{}, logger)
 		_, err := handler(ctx.Context, configure_storage.Command{Version: settings.Version()})
 		assert.Nil(t, err)
 

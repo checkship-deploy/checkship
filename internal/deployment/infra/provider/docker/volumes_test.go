@@ -7,10 +7,12 @@ import (
 	"errors"
 	"io"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/checkship-deploy/checkship/internal/deployment/domain"
 	"github.com/checkship-deploy/checkship/internal/deployment/fixture"
@@ -38,7 +40,7 @@ func Test_Volumes(t *testing.T) {
 
 	arrange := func(t *testing.T, fake *volumesAPI) docker.Docker {
 		cli := &volumesCli{api: fake}
-		return docker.New(logger, docker.WithTestConfig(cli, cli, filepath.Join(t.TempDir(), "config")))
+		return docker.New(logger, docker.WithTestConfig(cli, cli, filepath.Join(t.TempDir(), "config")), docker.WithStartWatch(20*time.Millisecond))
 	}
 
 	labels := func(env domain.Environment, key string) map[string]string {
@@ -171,7 +173,7 @@ func Test_Volumes(t *testing.T) {
 		restored, err := provider.RestoreVolumes(context.Background(), target, "app", domain.Staging, domain.RestoreVolumesOptions{ProjectName: "blog-staging-app"}, bytes.NewReader(data))
 
 		assert.Nil(t, err)
-		assert.ArrayEqual(t, []string{"dbdata"}, restored)
+		assert.ArrayEqual(t, []string{"dbdata"}, restored.Restored)
 		assert.DeepEqual(t, map[string]string{"PG_VERSION": "17", "base/1": "rows"}, fake.files("blog-staging-app_dbdata"))
 		assert.ArrayEqual(t, []string{"stop stg-db", "start stg-db"}, fake.lifecycle())
 		assert.Equal(t, 0, fake.helperCount())
@@ -189,7 +191,7 @@ func Test_Volumes(t *testing.T) {
 		}, bytes.NewReader(data))
 
 		assert.Nil(t, err)
-		assert.ArrayEqual(t, []string{"uploads"}, restored)
+		assert.ArrayEqual(t, []string{"uploads"}, restored.Restored)
 		assert.DeepEqual(t, map[string]string{"a.png": "png"}, fake.files("blog-staging-app_uploads"))
 		l := fake.volumeLabels("blog-staging-app_uploads")
 		assert.Equal(t, "blog-staging-app", l[api.ProjectLabel])
@@ -207,6 +209,284 @@ func Test_Volumes(t *testing.T) {
 
 		assert.ErrorIs(t, domain.ErrVolumeNotFound, err)
 		assert.HasLength(t, 0, fake.lifecycle())
+	})
+}
+
+// What happens when something goes wrong half-way.
+func Test_VolumesInterrupted(t *testing.T) {
+	logger := must.Panic(log.NewLogger())
+	target := fixture.Target(fixture.WithProviderConfig(docker.Data{}))
+	ctx := context.Background()
+
+	arrange := func(t *testing.T, fake *volumesAPI) docker.Docker {
+		cli := &volumesCli{api: fake}
+		return docker.New(logger, docker.WithTestConfig(cli, cli, filepath.Join(t.TempDir(), "config")), docker.WithStartWatch(20*time.Millisecond))
+	}
+
+	labels := func(app string, env domain.Environment, extra ...string) map[string]string {
+		l := map[string]string{docker.AppLabel: app, docker.TargetLabel: string(target.ID()), docker.EnvironmentLabel: string(env)}
+		for i := 0; i+1 < len(extra); i += 2 {
+			l[extra[i]] = extra[i+1]
+		}
+		return l
+	}
+
+	// web needs db, listed first so the order can't be right by chance
+	seed := func() *volumesAPI {
+		fake := newVolumesAPI()
+		project := "blog-production-app"
+		fake.addVolume(project+"_dbdata", labels("app", domain.Production, api.VolumeLabel, "dbdata", api.ProjectLabel, project), map[string]string{"rows": "new"})
+		fake.addVolume(project+"_uploads", labels("app", domain.Production, api.VolumeLabel, "uploads", api.ProjectLabel, project), map[string]string{"a.png": "new"})
+		fake.addContainer("web", "web", labels("app", domain.Production, api.ProjectLabel, project, api.DependenciesLabel, "db:service_healthy:false"), "running",
+			dockertypes.MountPoint{Type: mount.TypeVolume, Name: project + "_uploads"})
+		fake.addContainer("db", "db", labels("app", domain.Production, api.ProjectLabel, project), "running",
+			dockertypes.MountPoint{Type: mount.TypeVolume, Name: project + "_dbdata"})
+		return fake
+	}
+
+	archiveOf := func(t *testing.T, provider docker.Docker) []byte {
+		var buf bytes.Buffer
+		_, err := provider.BackupVolumes(ctx, target, "app", domain.Production, domain.BackupVolumesOptions{}, &buf)
+		assert.Nil(t, err)
+		return buf.Bytes()
+	}
+
+	restore := func(provider docker.Docker, data []byte, opts domain.RestoreVolumesOptions) (domain.RestoreVolumesResult, error) {
+		opts.ProjectName = "blog-production-app"
+		return provider.RestoreVolumes(ctx, target, "app", domain.Production, opts, bytes.NewReader(data))
+	}
+
+	t.Run("should record the containers before the first one stops, and stop what depends on others first", func(t *testing.T) {
+		fake := seed()
+		var recorded [][]string
+		_, err := arrange(t, fake).BackupVolumes(ctx, target, "app", domain.Production, domain.BackupVolumesOptions{
+			StopContainers: true,
+			Interruptible: domain.Interruptible{OnStop: func(ids []string) error {
+				if len(recorded) == 0 {
+					assert.HasLength(t, 0, fake.events)
+				}
+				recorded = append(recorded, ids)
+				return nil
+			}},
+		}, io.Discard)
+
+		assert.Nil(t, err)
+		assert.HasLength(t, 2, recorded)
+		assert.ArrayEqual(t, []string{"web", "db"}, recorded[0])
+		assert.HasLength(t, 0, recorded[1]) // They run again
+		assert.Equal(t, "stop web,stop db,start db,start web", strings.Join(fake.events, ","))
+	})
+
+	t.Run("should not stop anything when it can't be recorded", func(t *testing.T) {
+		fake := seed()
+		_, err := arrange(t, fake).BackupVolumes(ctx, target, "app", domain.Production, domain.BackupVolumesOptions{
+			StopContainers: true,
+			Interruptible:  domain.Interruptible{OnStop: func([]string) error { return errors.New("database is locked") }},
+		}, io.Discard)
+
+		assert.NotNil(t, err)
+		assert.False(t, slices.Contains(fake.events, "stop web"))
+	})
+
+	t.Run("should start what a cut-off run stopped, and remove the helper it left", func(t *testing.T) {
+		fake := seed()
+		fake.appContainer("db").summary.State = "exited"
+		fake.appContainer("web").summary.State = "exited"
+		fake.addContainer("left", "", map[string]string{docker.HelperLabel: "true", docker.HelperOwnerLabel: "backup1"}, "created")
+		fake.addContainer("other", "", map[string]string{docker.HelperLabel: "true", docker.HelperOwnerLabel: "backup2"}, "running")
+
+		_, err := arrange(t, fake).BackupVolumes(ctx, target, "app", domain.Production, domain.BackupVolumesOptions{
+			StopContainers: true,
+			Interruptible:  domain.Interruptible{Owner: "backup1", Stopped: []string{"web", "db", "removed-since"}},
+		}, io.Discard)
+
+		assert.Nil(t, err)
+		assert.Equal(t, "start db,start web", strings.Join(fake.events, ","))
+		assert.True(t, fake.appContainer("left") == nil)
+		assert.True(t, fake.appContainer("other") != nil)
+	})
+
+	t.Run("should keep a complete archive when a container doesn't start again, and say which", func(t *testing.T) {
+		fake := seed()
+		fake.startErr = map[string]error{"web": errors.New("port is already allocated")}
+
+		result, err := arrange(t, fake).BackupVolumes(ctx, target, "app", domain.Production, domain.BackupVolumesOptions{StopContainers: true}, io.Discard)
+
+		assert.Nil(t, err)
+		assert.HasLength(t, 2, result.Summary.Volumes)
+		assert.ArrayEqual(t, []string{"web"}, result.NotRunning)
+	})
+
+	t.Run("should leave containers stopped before their volumes are removed, only if the copy worked", func(t *testing.T) {
+		fake := seed()
+		provider := arrange(t, fake)
+
+		fake.copyErr = errors.New("connection reset")
+		_, err := provider.BackupVolumes(ctx, target, "app", domain.Production, domain.BackupVolumesOptions{StopContainers: true, LeaveStopped: true}, io.Discard)
+		assert.ErrorIs(t, domain.ErrVolumeCopyFailed, err)
+		assert.Equal(t, "running", fake.appContainer("db").summary.State)
+
+		fake.copyErr = nil
+		_, err = provider.BackupVolumes(ctx, target, "app", domain.Production, domain.BackupVolumesOptions{StopContainers: true, LeaveStopped: true}, io.Discard)
+		assert.Nil(t, err)
+		assert.Equal(t, "exited", fake.appContainer("db").summary.State)
+	})
+
+	t.Run("should touch nothing when the volumes don't fit", func(t *testing.T) {
+		fake := seed()
+		provider := arrange(t, fake)
+		data := archiveOf(t, provider)
+		delete(fake.volumes, "blog-production-app_uploads")
+		fake.roomCode = 3
+
+		result, err := restore(provider, data, domain.RestoreVolumesOptions{
+			Volumes: []string{"dbdata", "uploads"},
+			Sizes:   map[string]int64{"dbdata": 1 << 40, "uploads": 1},
+		})
+
+		assert.ErrorIs(t, domain.ErrTargetDiskFull, err)
+		assert.HasLength(t, 0, result.Touched)
+		assert.HasLength(t, 0, fake.events)
+		assert.Equal(t, "rows=new", flatten(fake.files("blog-production-app_dbdata")))
+		assert.False(t, fake.hasVolume("blog-production-app_uploads")) // Created for the check, removed again
+	})
+
+	t.Run("should go on when the room can't be checked", func(t *testing.T) {
+		fake := seed()
+		provider := arrange(t, fake)
+		data := archiveOf(t, provider)
+		fake.roomCode = 127
+
+		_, err := restore(provider, data, domain.RestoreVolumesOptions{Sizes: map[string]int64{"dbdata": 1}})
+
+		assert.Nil(t, err)
+	})
+
+	t.Run("should leave the application stopped once a volume is emptied and the copy fails", func(t *testing.T) {
+		fake := seed()
+		provider := arrange(t, fake)
+		data := archiveOf(t, provider)
+		fake.copyInErr = errors.New("write /v/rows: no space left on device")
+		var recorded [][]string
+
+		result, err := restore(provider, data, domain.RestoreVolumesOptions{
+			Interruptible: domain.Interruptible{OnStop: func(ids []string) error { recorded = append(recorded, ids); return nil }},
+		})
+
+		assert.ErrorIs(t, domain.ErrTargetDiskFull, err)
+		assert.ArrayEqual(t, []string{"dbdata"}, result.Touched)
+		assert.Equal(t, "exited", fake.appContainer("db").summary.State)
+		assert.Equal(t, "exited", fake.appContainer("web").summary.State)
+		assert.HasLength(t, 1, recorded) // Still recorded as stopped
+	})
+
+	t.Run("should start the application again when it fails before any volume is touched", func(t *testing.T) {
+		fake := seed()
+		provider := arrange(t, fake)
+		data := archiveOf(t, provider)
+
+		_, err := restore(provider, data, domain.RestoreVolumesOptions{OnStep: func(step domain.RestoreStep) error {
+			if step == domain.RestoreStepReplacing {
+				return errors.New("database is locked")
+			}
+			return nil
+		}})
+
+		assert.NotNil(t, err)
+		assert.Equal(t, "stop web,stop db,start db,start web", strings.Join(fake.events, ","))
+		assert.Equal(t, "rows=new", flatten(fake.files("blog-production-app_dbdata")))
+	})
+
+	t.Run("should keep it stopped when an earlier run may have emptied volumes", func(t *testing.T) {
+		fake := seed()
+		provider := arrange(t, fake)
+		data := archiveOf(t, provider)
+
+		_, err := restore(provider, data, domain.RestoreVolumesOptions{Dirty: true, OnStep: func(step domain.RestoreStep) error {
+			if step == domain.RestoreStepReplacing {
+				return errors.New("database is locked")
+			}
+			return nil
+		}})
+
+		assert.NotNil(t, err)
+		assert.Equal(t, "exited", fake.appContainer("db").summary.State)
+	})
+
+	t.Run("should say which services don't stay up with the restored data", func(t *testing.T) {
+		fake := seed()
+		provider := arrange(t, fake)
+		data := archiveOf(t, provider)
+		fake.crashes = map[string]bool{"db": true}
+
+		result, err := restore(provider, data, domain.RestoreVolumesOptions{})
+
+		assert.Nil(t, err)
+		assert.ArrayEqual(t, []string{"db"}, result.NotRunning)
+	})
+
+	t.Run("should refuse a volume that belongs to another environment or to something else", func(t *testing.T) {
+		fake := seed()
+		provider := arrange(t, fake)
+		data := archiveOf(t, provider)
+
+		// "name: shared" in the compose file: both environments mount the same one, production owns it
+		fake.addVolume("shared", labels("app", domain.Production, api.VolumeLabel, "dbdata"), map[string]string{"rows": "production"})
+		fake.addContainer("staging-db", "db", labels("app", domain.Staging), "running", dockertypes.MountPoint{Type: mount.TypeVolume, Name: "shared"})
+		_, err := provider.RestoreVolumes(ctx, target, "app", domain.Staging, domain.RestoreVolumesOptions{ProjectName: "blog-staging-app", Volumes: []string{"dbdata"}}, bytes.NewReader(data))
+		assert.ErrorIs(t, domain.ErrVolumeShared, err)
+		assert.HasLength(t, 0, fake.events)
+
+		fake.addVolume("blog-staging-app_uploads", nil, map[string]string{"mine": "yes"})
+		_, err = provider.RestoreVolumes(ctx, target, "app", domain.Staging, domain.RestoreVolumesOptions{ProjectName: "blog-staging-app", Volumes: []string{"uploads"}}, bytes.NewReader(data))
+		assert.ErrorIs(t, domain.ErrVolumeShared, err)
+		assert.Equal(t, "mine=yes", flatten(fake.files("blog-staging-app_uploads")))
+	})
+
+	t.Run("should also stop another environment that writes in the same volume", func(t *testing.T) {
+		fake := seed()
+		fake.addContainer("staging-db", "db", labels("app", domain.Staging), "running",
+			dockertypes.MountPoint{Type: mount.TypeVolume, Name: "blog-production-app_dbdata"})
+
+		_, err := arrange(t, fake).BackupVolumes(ctx, target, "app", domain.Production, domain.BackupVolumesOptions{StopContainers: true}, io.Discard)
+
+		assert.Nil(t, err)
+		assert.True(t, slices.Contains(fake.events, "stop staging-db"))
+		assert.True(t, slices.Contains(fake.events, "start staging-db"))
+	})
+
+	t.Run("should run its helper as root with few rights, whatever the image says, and keep owners", func(t *testing.T) {
+		fake := seed()
+		fake.images["registry.example.com/helper:1"] = true
+		provider := arrange(t, fake)
+		data := archiveOf(t, provider)
+
+		_, err := restore(provider, data, domain.RestoreVolumesOptions{HelperImage: "registry.example.com/helper:1", Interruptible: domain.Interruptible{Owner: "restore1"}})
+
+		assert.Nil(t, err)
+		assert.True(t, len(fake.copyIn) > 0)
+		for _, o := range fake.copyIn {
+			assert.False(t, o.CopyUIDGID)
+		}
+		for _, h := range fake.created {
+			assert.Equal(t, "0:0", h.config.User)
+			assert.Equal(t, "sh", h.config.Entrypoint[0])
+			assert.ArrayEqual(t, []string{"ALL"}, h.host.CapDrop)
+			assert.ArrayEqual(t, []string{"no-new-privileges"}, h.host.SecurityOpt)
+			assert.True(t, h.host.Mounts[0].VolumeOptions.NoCopy)
+		}
+		assert.Equal(t, "restore1", fake.created[len(fake.created)-1].config.Labels[docker.HelperOwnerLabel])
+	})
+
+	t.Run("should start containers left stopped, ignoring the ones removed since", func(t *testing.T) {
+		fake := seed()
+		fake.appContainer("db").summary.State = "exited"
+
+		failed, err := arrange(t, fake).StartContainers(ctx, target, []string{"db", "gone"})
+
+		assert.Nil(t, err)
+		assert.HasLength(t, 0, failed)
+		assert.Equal(t, "running", fake.appContainer("db").summary.State)
 	})
 }
 
@@ -256,6 +536,8 @@ type (
 	fakeHelper struct {
 		volume string
 		cmd    []string
+		config *container.Config
+		host   *container.HostConfig
 	}
 
 	volumesAPI struct {
@@ -269,6 +551,13 @@ type (
 		pulled     []string
 		events     []string
 		copyErr    error
+		copyInErr  error // Of the copy into a volume, which is emptied by then
+		copyIn     []container.CopyToContainerOptions
+		created    []*fakeHelper
+		roomCode   int64 // Exit code of the helper that checks the room left
+		stopErr    error
+		startErr   map[string]error
+		crashes    map[string]bool // Containers that stop with an error once started
 		seq        int
 	}
 )
@@ -356,7 +645,10 @@ func (a *volumesAPI) ContainerList(_ context.Context, options container.ListOpti
 		if !matches(c.summary.Labels, options.Filters.Get("label")) {
 			continue
 		}
-		if len(status) > 0 && c.summary.State != status[0] {
+		if len(status) > 0 && !slices.Contains(status, c.summary.State) {
+			continue
+		}
+		if volumes := options.Filters.Get("volume"); len(volumes) > 0 && !slices.ContainsFunc(c.summary.Mounts, func(m dockertypes.MountPoint) bool { return slices.Contains(volumes, m.Name) }) {
 			continue
 		}
 		out = append(out, c.summary)
@@ -389,6 +681,9 @@ func (a *volumesAPI) appContainer(id string) *fakeAppContainer {
 func (a *volumesAPI) ContainerStop(_ context.Context, id string, _ container.StopOptions) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	if a.stopErr != nil {
+		return a.stopErr
+	}
 	a.appContainer(id).summary.State = "exited"
 	a.events = append(a.events, "stop "+id)
 	return nil
@@ -398,20 +693,55 @@ func (a *volumesAPI) ContainerStart(_ context.Context, id string, _ container.St
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if h, ok := a.helpers[id]; ok {
-		// The only command a helper runs empties its volume
-		if len(h.cmd) > 0 {
+		if strings.Contains(strings.Join(h.cmd, " "), "-delete") {
 			a.volumes[h.volume].files = map[string]string{}
 		}
 		return nil
 	}
+	if err := a.startErr[id]; err != nil {
+		return err
+	}
 	a.appContainer(id).summary.State = "running"
+	if a.crashes[id] {
+		a.appContainer(id).summary.State = "crashed"
+	}
 	a.events = append(a.events, "start "+id)
 	return nil
 }
 
-func (a *volumesAPI) ContainerWait(_ context.Context, _ string, _ container.WaitCondition) (<-chan container.WaitResponse, <-chan error) {
+func (a *volumesAPI) ContainerInspect(_ context.Context, id string) (dockertypes.ContainerJSON, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	c := a.appContainer(id)
+	state := &dockertypes.ContainerState{Running: c.summary.State == "running"}
+	if c.summary.State == "crashed" {
+		state.ExitCode = 1
+	}
+	return dockertypes.ContainerJSON{
+		ContainerJSONBase: &dockertypes.ContainerJSONBase{ID: id, State: state},
+		Config:            &container.Config{Labels: c.summary.Labels},
+	}, nil
+}
+
+func (a *volumesAPI) VolumeInspect(_ context.Context, name string) (volume.Volume, error) {
+	if v, ok := a.volumes[name]; ok {
+		return volume.Volume{Name: name, Labels: v.labels}, nil
+	}
+	return volume.Volume{}, errdefs.NotFound(errors.New("no such volume"))
+}
+
+func (a *volumesAPI) VolumeRemove(_ context.Context, name string, _ bool) error {
+	delete(a.volumes, name)
+	return nil
+}
+
+func (a *volumesAPI) ContainerWait(_ context.Context, id string, _ container.WaitCondition) (<-chan container.WaitResponse, <-chan error) {
 	res := make(chan container.WaitResponse, 1)
-	res <- container.WaitResponse{StatusCode: 0}
+	var code int64
+	if strings.Contains(strings.Join(a.helpers[id].cmd, " "), "df -Pk") {
+		code = a.roomCode
+	}
+	res <- container.WaitResponse{StatusCode: code}
 	return res, make(chan error)
 }
 
@@ -426,13 +756,15 @@ func (a *volumesAPI) ContainerCreate(_ context.Context, config *container.Config
 	}
 	a.seq++
 	id := name
-	a.helpers[id] = &fakeHelper{volume: host.Mounts[0].Source, cmd: config.Cmd}
+	a.helpers[id] = &fakeHelper{volume: host.Mounts[0].Source, cmd: config.Entrypoint, config: config, host: host}
+	a.created = append(a.created, a.helpers[id])
 	return container.CreateResponse{ID: id}, nil
 }
 
 func (a *volumesAPI) ContainerRemove(_ context.Context, id string, _ container.RemoveOptions) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	a.containers = slices.DeleteFunc(a.containers, func(c *fakeAppContainer) bool { return c.summary.ID == id })
 	delete(a.helpers, id)
 	return nil
 }
@@ -459,8 +791,12 @@ func (a *volumesAPI) CopyFromContainer(_ context.Context, id, path string) (io.R
 	return io.NopCloser(&buf), container.PathStat{Name: "v"}, nil
 }
 
-func (a *volumesAPI) CopyToContainer(_ context.Context, id, path string, content io.Reader, _ container.CopyToContainerOptions) error {
+func (a *volumesAPI) CopyToContainer(_ context.Context, id, path string, content io.Reader, options container.CopyToContainerOptions) error {
 	h := a.helpers[id]
+	a.copyIn = append(a.copyIn, options)
+	if a.copyInErr != nil {
+		return a.copyInErr
+	}
 	files := map[string]string{}
 	tr := tar.NewReader(content)
 	for {

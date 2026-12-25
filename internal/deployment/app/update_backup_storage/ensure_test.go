@@ -8,12 +8,13 @@ import (
 	authdomain "github.com/checkship-deploy/checkship/internal/auth/domain"
 	authfixture "github.com/checkship-deploy/checkship/internal/auth/fixture"
 	"github.com/checkship-deploy/checkship/internal/deployment/app/configure_storage"
+	"github.com/checkship-deploy/checkship/internal/deployment/app/move_backups"
 	"github.com/checkship-deploy/checkship/internal/deployment/app/update_backup_storage"
 	"github.com/checkship-deploy/checkship/internal/deployment/domain"
 	"github.com/checkship-deploy/checkship/internal/deployment/fixture"
 	deploymentsqlite "github.com/checkship-deploy/checkship/internal/deployment/infra/sqlite"
-	"github.com/checkship-deploy/checkship/pkg/assert"
 	"github.com/checkship-deploy/checkship/pkg/apperr"
+	"github.com/checkship-deploy/checkship/pkg/assert"
 	"github.com/checkship-deploy/checkship/pkg/bus"
 	"github.com/checkship-deploy/checkship/pkg/must"
 )
@@ -91,7 +92,9 @@ func Test_EnsureBackupStorage(t *testing.T) {
 				assert.Nil(t, err)
 				got := must.Panic(store.Get(ctx.Context))
 				assert.Equal(t, mode, got.Mode())
-				assert.HasLength(t, 0, scheduler.requests)
+				// Only goes on with a move that was cut off
+				assert.HasLength(t, 1, scheduler.requests)
+				assert.Is[move_backups.Command](t, scheduler.requests[0])
 				_, err = ctx.TargetsStore.GetLocalTarget(ctx.Context)
 				assert.True(t, errors.Is(err, apperr.ErrNotFound))
 			})

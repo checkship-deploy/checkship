@@ -4,11 +4,13 @@ import (
 	"context"
 	"errors"
 	"github.com/checkship-deploy/checkship/internal/deployment/app/backup_volumes"
+	"github.com/checkship-deploy/checkship/internal/deployment/app/cancel_backup"
 	"github.com/checkship-deploy/checkship/internal/deployment/app/configure_storage"
 	"github.com/checkship-deploy/checkship/internal/deployment/app/delete_backup"
 	"github.com/checkship-deploy/checkship/internal/deployment/app/get_app_volumes"
 	"github.com/checkship-deploy/checkship/internal/deployment/app/get_backup_archive"
 	"github.com/checkship-deploy/checkship/internal/deployment/app/get_backup_storage"
+	"github.com/checkship-deploy/checkship/internal/deployment/app/move_backups"
 	"github.com/checkship-deploy/checkship/internal/deployment/app/request_backup"
 	"github.com/checkship-deploy/checkship/internal/deployment/app/request_restore"
 	"github.com/checkship-deploy/checkship/internal/deployment/app/restore_volumes"
@@ -70,6 +72,7 @@ type Options interface {
 	upload_backup.Options
 	cleanup_app.Options
 	configure_storage.Options
+	get_backup_storage.Options
 	archive.Options
 
 	// The address checkship itself is exposed on (EXPOSED_ON), if any: no application can
@@ -85,6 +88,7 @@ func Setup(
 	db *sqlite.Database,
 	b bus.Bus,
 	scheduler bus.Scheduler,
+	jobs bus.JobsCanceller,
 	logSignals *live.Signals, // Notified with the log path each time a deployment log is written
 ) error {
 	appsStore := deploymentsqlite.NewAppsStore(db)
@@ -110,9 +114,10 @@ func Setup(
 		dock,
 	)
 
-	backupFiles := backupstore.New(opts, backupstore.Resolver(backupStorageStore))
+	backupFiles := backupstore.New(opts, backupstore.NewRemotes(backupStorageStore))
 	storageChecker := backupstore.NewChecker()
 	backupRunner := backup_volumes.NewRunner(targetsStore, backupsStore, backupsStore, providerFacade, backupFiles, opts, logger)
+	backupMover := move_backups.NewMover(backupStorageStore, backupsStore, backupsStore, backupFiles, logger)
 
 	bus.Register(b, expose_checkship_container.Handler(targetsStore, targetsStore, dock))
 	domainsRules := create_app.DomainsRules{Targets: targetsStore, Apps: appsStore, Reserved: opts.AppExposedUrl()}
@@ -163,15 +168,19 @@ func Setup(
 	bus.Register(b, backup_volumes.Handler(backupsStore, backupRunner))
 	bus.Register(b, upload_backup.Handler(appsStore, backupsStore, backupFiles, opts))
 	bus.Register(b, retry_backup.Handler(backupsStore, backupsStore))
-	bus.Register(b, delete_backup.Handler(backupsStore, backupsStore, backupFiles))
+	bus.Register(b, delete_backup.Handler(backupsStore, backupsStore, restoresStore, backupFiles))
 	bus.Register(b, store_backup.RequestHandler(backupsStore, scheduler))
-	bus.Register(b, store_backup.Handler(backupsStore, backupsStore, backupFiles, logger))
+	bus.Register(b, store_backup.Handler(backupsStore, backupMover, logger))
+	bus.Register(b, move_backups.RequestHandler(scheduler))
+	bus.Register(b, move_backups.Handler(backupStorageStore, backupStorageStore, backupsStore, targetsStore, providerFacade, storageChecker, backupMover, logger))
+	bus.Register(b, cancel_backup.Handler(backupsStore, backupsStore, jobs))
+	bus.Register(b, cancel_backup.RestoreHandler(restoresStore, restoresStore, jobs))
 	bus.Register(b, request_restore.Handler(backupsStore, appsStore, restoresStore))
 	bus.Register(b, restore_volumes.Handler(restoresStore, restoresStore, backupsStore, appsStore, targetsStore, backupFiles, providerFacade, backupRunner, opts, logger))
 	bus.Register(b, update_backup_storage.Handler(backupStorageStore, backupStorageStore, targetsStore, storageChecker))
-	bus.Register(b, update_backup_storage.TestHandler(storageChecker))
+	bus.Register(b, update_backup_storage.TestHandler(backupStorageStore, storageChecker))
 	bus.Register(b, update_backup_storage.EnsureHandler(backupStorageStore, backupStorageStore, targetsStore, targetsStore, dock, scheduler))
-	bus.Register(b, configure_storage.Handler(backupStorageStore, backupStorageStore, targetsStore, providerFacade, storageChecker, backupstore.NewMover(), opts, logger))
+	bus.Register(b, configure_storage.Handler(backupStorageStore, backupStorageStore, targetsStore, providerFacade, storageChecker, opts, logger))
 	bus.Register(b, get_backup_storage.Handler(backupStorageStore, opts))
 	bus.Register(b, get_app_volumes.Handler(appsStore, targetsStore, providerFacade))
 	bus.Register(b, get_backup_archive.Handler(backupsStore, backupFiles))
@@ -193,7 +202,11 @@ func Setup(
 	bus.On(b, backup_volumes.OnBackupRequestedHandler(scheduler))
 	bus.On(b, backup_volumes.OnBackupRetriedHandler(scheduler))
 	bus.On(b, configure_storage.OnBackupStorageChangedHandler(scheduler))
+	bus.On(b, move_backups.OnBackupStorageChangedHandler(scheduler))
+	bus.On(b, move_backups.OnBackupSucceededHandler(scheduler))
+	bus.On(b, store_backup.OnBackupSucceededHandler(backupStorageStore, scheduler))
 	bus.On(b, request_restore.OnRestoreRequestedHandler(scheduler))
+	bus.On(b, cancel_backup.OnJobCancelledHandler(backupsStore, backupsStore, restoresStore, restoresStore))
 	bus.On(b, redeploy.OnAppEnvChangedHandler(appsStore, deploymentsStore, deploymentsStore))
 	bus.On(b, delete_app.OnAppCleanupRequestedHandler(scheduler))
 	bus.On(b, cleanup_app.OnAppEnvChangedHandler(scheduler, opts))
@@ -215,6 +228,11 @@ func Setup(
 
 	if err := db.Migrate(deploymentsqlite.Migrations); err != nil {
 		return err
+	}
+
+	// No job runs yet: what is there was left by a backup that was cut off
+	if err := backupFiles.CleanPartials(); err != nil {
+		logger.Warnw("could not remove unfinished archives", "error", err)
 	}
 
 	if err := ReconfigureOutdatedProxies(context.Background(), targetsStore, logger); err != nil {

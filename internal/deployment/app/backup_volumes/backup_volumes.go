@@ -91,7 +91,7 @@ func OnBackupRetriedHandler(scheduler bus.Scheduler) bus.SignalHandler[domain.Ba
 
 		return scheduler.Queue(ctx, Command{ID: string(evt.ID)},
 			bus.WithGroup(app.EnvironmentGroup(domain.ProjectName(evt.AppName, evt.Environment, evt.App))),
-			bus.WithPolicy(bus.JobPolicyRetryPreserveOrder|bus.JobPolicyCancellable),
+			bus.WithPolicy(bus.JobPolicyRetryPreserveOrder|bus.JobPolicyCancellable|bus.JobPolicyNotOnceStarted),
 		)
 	}
 }
@@ -106,7 +106,7 @@ func OnBackupRequestedHandler(scheduler bus.Scheduler) bus.SignalHandler[domain.
 
 		return scheduler.Queue(ctx, Command{ID: string(evt.ID)},
 			bus.WithGroup(app.EnvironmentGroup(domain.ProjectName(evt.AppName, evt.Environment, evt.App))),
-			bus.WithPolicy(bus.JobPolicyRetryPreserveOrder|bus.JobPolicyCancellable),
+			bus.WithPolicy(bus.JobPolicyRetryPreserveOrder|bus.JobPolicyCancellable|bus.JobPolicyNotOnceStarted),
 		)
 	}
 }
@@ -128,21 +128,23 @@ func (r *Runner) Run(ctx context.Context, backup domain.Backup) (domain.Backup, 
 		return backup, err
 	}
 
+	backup.AtStep(domain.BackupStepCopying)
+
 	if backup, err = r.save(ctx, backup); err != nil {
 		return backup, err
 	}
 
-	result, local, stored, storeErr, err := r.copy(ctx, backup)
+	result, copies, notRunning, err := r.copy(ctx, backup)
 
 	if err != nil {
 		r.logger.Errorw("volume backup failed", "backup", backup.ID(), "app", backup.App(), "environment", backup.Environment(), "error", err)
-		backup.Failed(err)
+		backup.Failed(err, notRunning...)
 	} else {
-		if storeErr != nil {
-			r.logger.Warnw("backup kept in the data folder only", "backup", backup.ID(), "error", storeErr)
+		if copies.Err != nil {
+			r.logger.Warnw("backup kept in the data folder only", "backup", backup.ID(), "error", copies.Err)
 		}
 
-		backup.Succeeded(result, local, stored, storeErr)
+		backup.Succeeded(result, copies, notRunning...)
 	}
 
 	saved, werr := r.save(ctx, backup)
@@ -170,17 +172,57 @@ func (r *Runner) save(ctx context.Context, backup domain.Backup) (domain.Backup,
 	return saved, nil
 }
 
-func (r *Runner) copy(ctx context.Context, backup domain.Backup) (result domain.BackupResult, local, stored bool, storeErr, err error) {
+// Changes the backup as it is stored now, while it is being copied.
+func (r *Runner) update(ctx context.Context, id domain.BackupID, change func(*domain.Backup)) error {
+	backup, err := r.reader.GetByID(ctx, id)
+
+	if err != nil {
+		return err
+	}
+
+	change(&backup)
+
+	return r.writer.Write(ctx, &backup)
+}
+
+func (r *Runner) startAgain(ctx context.Context, target domain.Target, id domain.BackupID, notRunning []string) []string {
+	backup, err := r.reader.GetByID(ctx, id)
+
+	if err != nil || len(backup.Stopped()) == 0 {
+		return notRunning
+	}
+
+	failed, err := r.provider.StartContainers(ctx, target, backup.Stopped())
+
+	if err == nil {
+		err = r.update(ctx, id, func(b *domain.Backup) { b.StopsContainers(nil) })
+	}
+
+	if err != nil {
+		r.logger.Errorw("could not start the containers stopped for a backup", "backup", id, "error", err)
+	}
+
+	return failed
+}
+
+func (r *Runner) copy(ctx context.Context, backup domain.Backup) (result domain.BackupResult, copies domain.BackupCopies, notRunning []string, err error) {
 	target, err := r.targets.GetByID(ctx, backup.Target())
 
 	if err != nil {
-		return result, false, false, nil, err
+		return result, copies, nil, err
 	}
+
+	// Containers stopped by a run that was cut off start again, even if this one doesn't get to them
+	defer func() {
+		if err != nil {
+			notRunning = r.startAgain(ctx, target, backup.ID(), notRunning)
+		}
+	}()
 
 	file, err := r.files.Create(ctx)
 
 	if err != nil {
-		return result, false, false, nil, err
+		return result, copies, nil, err
 	}
 
 	defer file.Abort()
@@ -196,15 +238,23 @@ func (r *Runner) copy(ctx context.Context, backup domain.Backup) (result domain.
 		},
 		Volumes:        backup.Volumes(),
 		StopContainers: backup.StopContainers(),
+		LeaveStopped:   backup.PrecedesRemoval(),
 		HelperImage:    r.options.BackupHelperImage(),
+		Interruptible: domain.Interruptible{
+			Owner:   string(backup.ID()),
+			Stopped: backup.Stopped(),
+			OnStop: func(ids []string) error {
+				return r.update(ctx, backup.ID(), func(b *domain.Backup) { b.StopsContainers(ids) })
+			},
+		},
 	}, file)
 
 	if err != nil {
-		return result, false, false, nil, err
+		return result, copies, copied.NotRunning, err
 	}
 
 	if err = file.Commit(backup); err != nil {
-		return result, false, false, nil, err
+		return result, copies, copied.NotRunning, err
 	}
 
 	result = domain.BackupResult{
@@ -213,17 +263,25 @@ func (r *Runner) copy(ctx context.Context, backup domain.Backup) (result domain.
 		Volumes: copied.Summary.Volumes,
 		Skipped: copied.Manifest.Skipped,
 	}
+	copies.Local = true
+
+	// The archive is complete: nothing below makes the backup fail
+	if err = r.update(ctx, backup.ID(), func(b *domain.Backup) { b.AtStep(domain.BackupStepStoring) }); err != nil {
+		r.logger.Warnw("could not record the step of a backup", "backup", backup.ID(), "error", err)
+	}
 
 	store, storeErr := r.files.Store(ctx, backup)
-	local = true
+	copies.Stored = store.Stored
+	copies.Storage = store.Storage
+	copies.Err = storeErr
 
 	if store.Stored && !store.KeepLocal {
 		if rmErr := r.files.RemoveLocal(ctx, backup); rmErr == nil {
-			local = false
+			copies.Local = false
 		} else {
 			r.logger.Warnw("could not remove the local copy of a stored backup", "backup", backup.ID(), "error", rmErr)
 		}
 	}
 
-	return result, local, store.Stored, storeErr, nil
+	return result, copies, copied.NotRunning, nil
 }

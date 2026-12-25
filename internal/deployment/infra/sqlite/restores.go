@@ -38,7 +38,9 @@ const restoreColumns = `
 	,error_code
 	,requested_at
 	,requested_by
-	,finished_at`
+	,finished_at
+	,stopped
+	,outcome`
 
 func (s *restoresStore) GetByBackup(ctx context.Context, id domain.BackupID) ([]domain.Restore, error) {
 	return builder.
@@ -48,25 +50,25 @@ func (s *restoresStore) GetByBackup(ctx context.Context, id domain.BackupID) ([]
 
 func (s *restoresStore) GetByID(ctx context.Context, id domain.RestoreID) (domain.Restore, error) {
 	return builder.
-		Query[domain.Restore](`
-		SELECT
-			id
-			,backup_id
-			,app_id
-			,environment
-			,target_id
-			,volumes
-			,snapshot_first
-			,status
-			,restored
-			,snapshot_id
-			,error_code
-			,requested_at
-			,requested_by
-			,finished_at
-		FROM backup_restores
-		WHERE id = ?`, id).
+		Query[domain.Restore]("SELECT"+restoreColumns+" FROM backup_restores WHERE id = ?", id).
 		One(s.db, ctx, domain.RestoreFrom)
+}
+
+func (s *restoresStore) GetLatest(ctx context.Context, app domain.AppID, env domain.Environment, except domain.RestoreID) (domain.Restore, error) {
+	return builder.
+		Query[domain.Restore]("SELECT"+restoreColumns+` FROM backup_restores
+		WHERE app_id = ? AND environment = ? AND id <> ?
+		ORDER BY requested_at DESC LIMIT 1`, app, env, except).
+		One(s.db, ctx, domain.RestoreFrom)
+}
+
+func (s *restoresStore) IsInUse(ctx context.Context, id domain.BackupID) (bool, error) {
+	return builder.
+		Query[bool](`SELECT EXISTS (
+			SELECT 1 FROM backup_restores
+			WHERE status IN ('pending', 'running') AND (backup_id = ? OR snapshot_id = ?)
+		)`, id, id).
+		Extract(s.db, ctx)
 }
 
 func (s *restoresStore) Write(ctx context.Context, restores ...*domain.Restore) error {
@@ -89,7 +91,31 @@ func (s *restoresStore) Write(ctx context.Context, restores ...*domain.Restore) 
 				Exec(s.db, ctx)
 		case domain.RestoreStarted:
 			return builder.
-				Update("backup_restores", builder.Values{"status": domain.RestoreStatusRunning}).
+				Update("backup_restores", builder.Values{
+					"status":     domain.RestoreStatusRunning,
+					"started_at": evt.StartedAt,
+				}).
+				F("WHERE id = ?", evt.ID).
+				Exec(s.db, ctx)
+		case domain.RestoreStepped:
+			values := builder.Values{"step": evt.Step}
+
+			if evt.Outcome != "" {
+				values["outcome"] = evt.Outcome
+			}
+
+			return builder.
+				Update("backup_restores", values).
+				F("WHERE id = ?", evt.ID).
+				Exec(s.db, ctx)
+		case domain.RestoreSnapshotChosen:
+			return builder.
+				Update("backup_restores", builder.Values{"snapshot_id": evt.Snapshot}).
+				F("WHERE id = ?", evt.ID).
+				Exec(s.db, ctx)
+		case domain.RestoreContainersStopped:
+			return builder.
+				Update("backup_restores", builder.Values{"stopped": domain.VolumeKeys(evt.Containers)}).
 				F("WHERE id = ?", evt.ID).
 				Exec(s.db, ctx)
 		case domain.RestoreSucceeded:
@@ -97,7 +123,8 @@ func (s *restoresStore) Write(ctx context.Context, restores ...*domain.Restore) 
 				Update("backup_restores", builder.Values{
 					"status":      domain.RestoreStatusSucceeded,
 					"restored":    evt.Restored,
-					"snapshot_id": evt.Snapshot,
+					"outcome":     nil,
+					"not_running": domain.VolumeKeys(evt.NotRunning),
 					"finished_at": evt.FinishedAt,
 				}).
 				F("WHERE id = ?", evt.ID).
@@ -107,7 +134,9 @@ func (s *restoresStore) Write(ctx context.Context, restores ...*domain.Restore) 
 				Update("backup_restores", builder.Values{
 					"status":      domain.RestoreStatusFailed,
 					"error_code":  evt.ErrorCode,
-					"snapshot_id": evt.Snapshot,
+					"outcome":     evt.Outcome,
+					"restored":    evt.Touched,
+					"not_running": domain.VolumeKeys(evt.NotRunning),
 					"finished_at": evt.FinishedAt,
 				}).
 				F("WHERE id = ?", evt.ID).

@@ -200,6 +200,7 @@ func Test_App(t *testing.T) {
 
 		assert.DeepEqual(t, domain.AppEnvChanged{
 			ID:          app.ID(),
+			Name:        app.Name(),
 			Environment: domain.Production,
 			Config:      newConfig,
 			OldConfig:   production,
@@ -209,6 +210,7 @@ func Test_App(t *testing.T) {
 
 		assert.DeepEqual(t, domain.AppEnvChanged{
 			ID:          app.ID(),
+			Name:        app.Name(),
 			Environment: domain.Staging,
 			Config:      newConfig,
 			OldConfig:   staging,
@@ -236,6 +238,7 @@ func Test_App(t *testing.T) {
 
 		assert.DeepEqual(t, domain.AppCleanupRequested{
 			ID:               app.ID(),
+			Name:             app.Name(),
 			ProductionConfig: production,
 			StagingConfig:    staging,
 			Requested:        shared.ActionFrom[auth.UserID]("uid", evt.Requested.At()),

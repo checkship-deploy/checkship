@@ -2,9 +2,11 @@ package sqlite_test
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"testing"
 
+	"github.com/checkship-deploy/checkship/pkg/apperr"
 	"github.com/checkship-deploy/checkship/pkg/assert"
 	"github.com/checkship-deploy/checkship/pkg/bus"
 	"github.com/checkship-deploy/checkship/pkg/bus/spy"
@@ -157,6 +159,68 @@ func Test_Store(t *testing.T) {
 		assert.HasLength(t, 1, again)
 		assert.Equal(t, claimed[0].ID(), again[0].ID())
 	})
+
+	notOnceStarted := bus.CreateOptions{Policy: bus.JobPolicyCancellable | bus.JobPolicyNotOnceStarted}
+
+	t.Run("should cancel a job that waits and tell who queued it", func(t *testing.T) {
+		store, _, dispatcher := openAll(t)
+		assert.Nil(t, store.Create(ctx, firstCommand{Resource: "a"}, notOnceStarted))
+		assert.Nil(t, store.Create(ctx, secondCommand{Resource: "a"}, notOnceStarted))
+
+		assert.Nil(t, store.Cancel(ctx, firstCommand{}.Name_(), "a"))
+
+		signals := dispatcher.Signals()
+		assert.HasLength(t, 1, signals)
+		evt := assert.Is[bus.JobCancelled](t, signals[0])
+		assert.Equal(t, firstCommand{}.Name_(), evt.MessageName)
+		assert.Equal(t, "a", evt.ResourceID)
+		left, err := store.GetNextPendingJobs(ctx, 10)
+		assert.Nil(t, err)
+		assert.HasLength(t, 1, left)
+		assert.ErrorIs(t, apperr.ErrNotFound, store.Cancel(ctx, firstCommand{}.Name_(), "a"))
+	})
+
+	t.Run("should not cancel a job once it has started, until it waits again", func(t *testing.T) {
+		store, _, dispatcher := openAll(t)
+		assert.Nil(t, store.Create(ctx, firstCommand{Resource: "a"}, notOnceStarted))
+		claimed, err := store.GetNextPendingJobs(ctx, 10)
+		assert.Nil(t, err)
+		assert.HasLength(t, 1, claimed)
+
+		assert.ErrorIs(t, bus.ErrJobStarted, store.Cancel(ctx, firstCommand{}.Name_(), "a"))
+		assert.ErrorIs(t, bus.ErrJobStarted, store.Delete(ctx, claimed[0].ID()))
+		assert.HasLength(t, 0, dispatcher.Signals())
+
+		assert.Nil(t, store.Retry(ctx, claimed[0], errors.New("target unreachable")))
+		assert.Nil(t, store.Delete(ctx, claimed[0].ID()))
+	})
+
+	t.Run("should still not cancel a job that was cut off", func(t *testing.T) {
+		store := openStore(t)
+		assert.Nil(t, store.Create(ctx, firstCommand{Resource: "a"}, notOnceStarted))
+		_, err := store.GetNextPendingJobs(ctx, 10)
+		assert.Nil(t, err)
+
+		assert.Nil(t, store.Setup()) // checkship starts again
+
+		assert.ErrorIs(t, bus.ErrJobStarted, store.Cancel(ctx, firstCommand{}.Name_(), "a"))
+	})
+
+	t.Run("should let the group go on while a job that doesn't keep its order waits to be tried again", func(t *testing.T) {
+		store := openStore(t)
+		assert.Nil(t, store.Create(ctx, firstCommand{Resource: "cleanup"}, groupOptions("env")))
+		assert.Nil(t, store.Create(ctx, secondCommand{Resource: "deploy"}, groupOptions("env")))
+		claimed, err := store.GetNextPendingJobs(ctx, 10)
+		assert.Nil(t, err)
+		assert.HasLength(t, 1, claimed)
+
+		assert.Nil(t, store.Retry(ctx, claimed[0], errors.New("target unreachable")))
+
+		next, err := store.GetNextPendingJobs(ctx, 10)
+		assert.Nil(t, err)
+		assert.HasLength(t, 1, next)
+		assert.Equal(t, "deploy", next[0].Message().(secondCommand).Resource)
+	})
 }
 
 func groupOptions(name string) bus.CreateOptions {
@@ -171,8 +235,14 @@ func openStore(t *testing.T) bus.ScheduledJobsStore {
 }
 
 func openStoreAndDatabase(t *testing.T) (bus.ScheduledJobsStore, *sqlite.Database) {
+	store, db, _ := openAll(t)
+	return store, db
+}
+
+func openAll(t *testing.T) (bus.ScheduledJobsStore, *sqlite.Database, spy.Dispatcher) {
+	dispatcher := spy.NewDispatcher()
 	db, err := sqlite.Open("file:"+filepath.Join(t.TempDir(), "test.db")+"?_journal=WAL&_txlock=immediate",
-		must.Panic(log.NewLogger()), spy.NewDispatcher())
+		must.Panic(log.NewLogger()), dispatcher)
 
 	assert.Nil(t, err)
 	t.Cleanup(func() { _ = db.Close() })
@@ -180,5 +250,5 @@ func openStoreAndDatabase(t *testing.T) (bus.ScheduledJobsStore, *sqlite.Databas
 	store := bussqlite.NewScheduledJobsStore(db)
 	assert.Nil(t, store.Setup())
 
-	return store, db
+	return store, db, dispatcher
 }

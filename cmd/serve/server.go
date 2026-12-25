@@ -135,6 +135,7 @@ func newHttpServer(options ServerOptions, root startup.ServerRoot) *server {
 	v1secured.GET("/backup-storage", s.getBackupStorageHandler())
 	v1secured.PUT("/backup-storage", s.updateBackupStorageHandler())
 	v1secured.POST("/backup-storage/test", s.testBackupStorageHandler())
+	v1secured.POST("/backup-storage/move", s.moveBackupsHandler())
 
 	// Allow API Key authentication for those routes
 	// FIXME: in the future, maybe all the API should be accessible, but not before https://github.com/checkship-deploy/checkship/issues/45
@@ -161,6 +162,8 @@ func newHttpServer(options ServerOptions, root startup.ServerRoot) *server {
 	v1securedAllowApi.POST("/backups/:id/restore", s.restoreBackupHandler())
 	v1securedAllowApi.POST("/backups/:id/store", s.storeBackupHandler())
 	v1securedAllowApi.POST("/backups/:id/retry", s.retryBackupHandler())
+	v1securedAllowApi.POST("/backups/:id/cancel", s.cancelBackupHandler())
+	v1securedAllowApi.POST("/backups/:id/restores/:restore/cancel", s.cancelRestoreHandler())
 	v1securedAllowApi.DELETE("/backups/:id", s.deleteBackupHandler())
 
 	s.router.Use(serveDashboard(embeddedDashboard()))

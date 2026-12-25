@@ -144,6 +144,11 @@ func (db *Database) InTransaction(ctx context.Context, fn func(context.Context) 
 	return fn(ctx)
 }
 
+// Sends signals to their handlers, which take part in the transaction of the context.
+func (db *Database) Notify(ctx context.Context, signals ...bus.Signal) error {
+	return db.bus.Notify(ctx, signals...)
+}
+
 type afterCommitHooks struct {
 	fns []func()
 }

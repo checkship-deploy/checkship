@@ -81,6 +81,7 @@ type (
 		bus.Notification
 
 		ID          AppID
+		Name        AppName
 		Environment Environment
 		Config      EnvironmentConfig
 		OldConfig   EnvironmentConfig          // Old configuration, used to ease the cleanup handling
@@ -111,6 +112,7 @@ type (
 		bus.Notification
 
 		ID               AppID
+		Name             AppName
 		ProductionConfig EnvironmentConfig
 		StagingConfig    EnvironmentConfig
 		Requested        shared.Action[domain.UserID]
@@ -287,6 +289,7 @@ func (a *App) RequestCleanupWithBackup(requestedBy domain.UserID, backupVolumes 
 
 	a.apply(AppCleanupRequested{
 		ID:               a.id,
+		Name:             a.name,
 		ProductionConfig: a.production,
 		StagingConfig:    a.staging,
 		Requested:        shared.NewAction(requestedBy),
@@ -354,6 +357,7 @@ func (a *App) tryUpdateEnvironmentConfig(
 
 	evt := AppEnvChanged{
 		ID:          a.id,
+		Name:        a.name,
 		Environment: env,
 		Config:      updatedConfig,
 		OldConfig:   existingConfig,

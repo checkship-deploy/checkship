@@ -296,6 +296,8 @@ func (a *adapter) Create(_ context.Context, msg bus.Schedulable, opts bus.Create
 
 func (a *adapter) Delete(context.Context, string) error { return nil }
 
+func (a *adapter) Cancel(context.Context, string, string) error { return nil }
+
 func (a *adapter) AfterCommit(_ context.Context, fn func()) { fn() }
 
 func (a *adapter) GetNextPendingJobs(_ context.Context, limit int, names ...string) ([]bus.ScheduledJob, error) {

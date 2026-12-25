@@ -37,7 +37,7 @@ Only a deployment of this checkship instance can be stopped while it runs. After
 
 ## Live logs {#live-logs}
 
-The log of a deployment shows **live** on its page while it runs: each line appears as checkship writes it, with a green **Live** marker next to the heading. The page resumes where it was after a network drop (**Reconnecting…**), and falls back to reloading the whole log every few seconds if the stream keeps failing, for example behind a proxy that buffers responses (see [Behind a reverse proxy](/guide/installation#reverse-proxy)).
+The log of a deployment shows **live** on its page while it runs: each line appears as checkship writes it. The page resumes where it was after a network drop (**Reconnecting…**), and falls back to reloading the whole log every few seconds if the stream keeps failing, for example behind a proxy that buffers responses (see [Behind a reverse proxy](/guide/installation#reverse-proxy)).
 
 - **Image downloads** move every second: a layer that is downloading or extracting writes a line when it reaches another tenth of its size, and at least once a second while it moves. On the page, the lines of each layer collapse into one line that updates in place, the way the Docker CLI shows them in a terminal. **Copy** copies the full log, every line included.
 - **Image builds** (BuildKit) can arrive in bursts of a few seconds. BuildKit's plain output only reprints a layer download after 5% or 5 seconds, and when several build steps run in parallel it holds back the output of the ones it isn't showing for up to 10 seconds. These delays are part of BuildKit, not checkship.

@@ -7,6 +7,7 @@ import (
 
 	auth "github.com/checkship-deploy/checkship/internal/auth/domain"
 	"github.com/checkship-deploy/checkship/internal/deployment/app/configure_storage"
+	"github.com/checkship-deploy/checkship/internal/deployment/app/move_backups"
 	"github.com/checkship-deploy/checkship/internal/deployment/domain"
 	"github.com/checkship-deploy/checkship/pkg/apperr"
 	"github.com/checkship-deploy/checkship/pkg/bus"
@@ -142,7 +143,7 @@ func Handler(
 			}
 
 			if err = checker.Check(ctx, access); err != nil {
-				return bus.Unit, apperr.Wrap(domain.ErrStorageUnreachable, err)
+				return bus.Unit, checkError(err)
 			}
 
 			settings.UseExternal(access)
@@ -158,18 +159,41 @@ func Handler(
 	}
 }
 
-func TestHandler(checker domain.BackupStorageChecker) bus.RequestHandler[bus.UnitType, TestCommand] {
+func TestHandler(reader domain.BackupStorageReader, checker domain.BackupStorageChecker) bus.RequestHandler[bus.UnitType, TestCommand] {
 	return func(ctx context.Context, cmd TestCommand) (bus.UnitType, error) {
-		if err := cmd.External.validate(true); err != nil {
+		settings, err := reader.Get(ctx)
+
+		if err != nil {
 			return bus.Unit, err
 		}
 
-		if err := checker.Check(ctx, cmd.External.access()); err != nil {
-			return bus.Unit, apperr.Wrap(domain.ErrStorageUnreachable, err)
+		access := cmd.External.access()
+		// The secret is never sent to the browser: without a new one, the saved one is tested
+		useSaved := access.SecretKey == "" && settings.Mode() == domain.BackupStorageExternal &&
+			settings.Access().AccessKey == access.AccessKey
+
+		if err = cmd.External.validate(!useSaved); err != nil {
+			return bus.Unit, err
+		}
+
+		if useSaved {
+			access.SecretKey = settings.Access().SecretKey
+		}
+
+		if err = checker.Check(ctx, access); err != nil {
+			return bus.Unit, checkError(err)
 		}
 
 		return bus.Unit, nil
 	}
+}
+
+func checkError(err error) error {
+	if _, known := apperr.As[apperr.Error](err); known {
+		return err
+	}
+
+	return apperr.Wrap(domain.ErrStorageUnreachable, err)
 }
 
 // Keys of a new built-in storage, generated once and kept on this server.
@@ -211,7 +235,8 @@ func EnsureHandler(
 
 		if settings.Saved() {
 			if settings.Mode() != domain.BackupStorageBuiltin {
-				return bus.Unit, nil // An explicit local or external choice always wins
+				// An explicit local or external choice always wins. Goes on with what was cut off.
+				return bus.Unit, move_backups.Queue(ctx, scheduler)
 			}
 
 			// Re-run setup at each start: besides recovering a failed gateway, this

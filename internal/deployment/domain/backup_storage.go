@@ -28,11 +28,22 @@ const (
 var (
 	ErrInvalidBackupStorageMode = apperr.New("invalid_backup_storage_mode")
 	ErrStorageNotReady          = apperr.New("storage_not_ready")
+
+	// Where a check of a storage stops, one after the other. ErrStorageUnreachable comes first.
+	ErrStorageCertificate = apperr.New("storage_certificate_invalid")
+	ErrStorageCredentials = apperr.New("storage_credentials_refused")
+	ErrStorageBucket      = apperr.New("storage_bucket_refused")
+	ErrStorageReadWrite   = apperr.New("storage_read_write_failed")
+	ErrStorageIncomplete  = apperr.New("storage_copy_incomplete") // It kept less than what was sent
 )
 
 type (
 	BackupStorageMode   string
 	BackupStorageStatus string
+
+	// Says which storage has the copy of a backup. Made from where the storage is, so new keys for the
+	// same place keep it. Empty for the data folder only.
+	StorageID string
 
 	// How to reach an S3-compatible storage.
 	BackupStorageAccess struct {
@@ -63,16 +74,43 @@ type (
 	BackupStorageReader interface {
 		// Returns the settings, the default ones (data folder only) if never saved.
 		Get(context.Context) (BackupStorage, error)
+		// How to reach a storage that has copies, in use or not.
+		GetAccess(context.Context, StorageID) (BackupStorageAccess, error)
+		// The storages used before that were not cleared yet.
+		GetFormer(context.Context) ([]FormerStorage, error)
+		// Why a storage can't be used at the moment, as a code.
+		GetProblem(context.Context, StorageID) (monad.Maybe[string], error)
+	}
+
+	// A storage that was used before the current one.
+	FormerStorage struct {
+		ID        StorageID
+		Mode      BackupStorageMode
+		Target    monad.Maybe[TargetID]
+		Copies    int // Backups that still have a copy there
+		ErrorCode monad.Maybe[string]
 	}
 
 	BackupStorageWriter interface {
 		Write(context.Context, ...*BackupStorage) error
+		// Records why a storage can't be used at the moment, nil once it works.
+		SetProblem(context.Context, StorageID, error) error
+		// Drops the access to a storage that has nothing left.
+		Forget(context.Context, StorageID) error
 	}
 
 	// Connects to a storage, creates its bucket if needed and checks an object can
 	// be written, read and deleted.
 	BackupStorageChecker interface {
 		Check(context.Context, BackupStorageAccess) error
+	}
+
+	// A storage stopped working, or works again.
+	BackupStorageProblemChanged struct {
+		bus.Notification
+
+		ID        StorageID
+		ErrorCode monad.Maybe[string]
 	}
 
 	BackupStorageChanged struct {
@@ -85,12 +123,12 @@ type (
 		Status    BackupStorageStatus
 		ErrorCode monad.Maybe[string]
 		Version   time.Time
-		Previous  monad.Maybe[TargetID] // Target that ran the built-in storage before this change
-		// How to reach the built-in storage this change replaces, so its archives can be moved
-		PreviousAccess monad.Maybe[BackupStorageAccess]
 	}
 )
 
+func (BackupStorageProblemChanged) Name_() string {
+	return "deployment.event.backup_storage_problem_changed"
+}
 func (BackupStorageChanged) Name_() string { return "deployment.event.backup_storage_changed" }
 
 // Safe temporary settings before first-run setup selects the built-in storage.
@@ -145,7 +183,9 @@ func (s *BackupStorage) UseBuiltin(target TargetID, accessKey, secretKey string)
 		SecretKey: storage.SecretString(secretKey),
 	}
 
-	if s.mode == BackupStorageBuiltin && s.access.AccessKey != "" {
+	// Another target gets its own keys: until the archives are moved both storages run, and checkship
+	// must never take one for the other.
+	if s.mode == BackupStorageBuiltin && s.access.AccessKey != "" && s.target == monad.Value(target) {
 		access.AccessKey = s.access.AccessKey
 		access.SecretKey = s.access.SecretKey
 	}
@@ -213,6 +253,8 @@ func (s BackupStorage) Remote() (monad.Maybe[BackupStorageAccess], error) {
 	}
 }
 
+func (s BackupStorage) ID() StorageID                  { return storageID(s.mode, s.target, s.access) }
+func (e BackupStorageChanged) StorageID() StorageID    { return storageID(e.Mode, e.Target, e.Access) }
 func (s BackupStorage) Mode() BackupStorageMode        { return s.mode }
 func (s BackupStorage) Target() monad.Maybe[TargetID]  { return s.target }
 func (s BackupStorage) Access() BackupStorageAccess    { return s.access }
@@ -223,13 +265,6 @@ func (s BackupStorage) Version() time.Time             { return s.version }
 
 func (s *BackupStorage) change(mode BackupStorageMode, target monad.Maybe[TargetID], access BackupStorageAccess, status BackupStorageStatus) {
 	evt := s.changed()
-	evt.Previous = s.target
-
-	// Moving the built-in storage: its archives are copied from the old target first
-	if s.mode == BackupStorageBuiltin && s.status == BackupStorageReady && mode == BackupStorageBuiltin && s.target != target {
-		evt.PreviousAccess.Set(s.access)
-	}
-
 	evt.Mode = mode
 	evt.Target = target
 	evt.Access = access
@@ -247,7 +282,6 @@ func (s *BackupStorage) changed() BackupStorageChanged {
 		Status:    s.status,
 		ErrorCode: s.errorCode,
 		Version:   time.Now().UTC(),
-		Previous:  s.target,
 	}
 }
 
@@ -263,6 +297,18 @@ func (s *BackupStorage) apply(e event.Event) {
 	}
 
 	event.Store(s, e)
+}
+
+// The migration that created backup_storages builds the same.
+func storageID(mode BackupStorageMode, target monad.Maybe[TargetID], access BackupStorageAccess) StorageID {
+	switch mode {
+	case BackupStorageBuiltin:
+		return StorageID("builtin:" + string(target.Get("")))
+	case BackupStorageExternal:
+		return StorageID("external:" + access.Endpoint + "/" + access.Bucket + "/" + strings.Trim(access.Prefix, "/"))
+	default:
+		return ""
+	}
 }
 
 // Endpoints are host:port; a pasted URL loses its scheme and path.

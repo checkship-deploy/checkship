@@ -3,14 +3,18 @@ package backupstore
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/checkship-deploy/checkship/internal/deployment/domain"
+	"github.com/checkship-deploy/checkship/pkg/apperr"
 	"github.com/checkship-deploy/checkship/pkg/id"
 	"github.com/minio/minio-go/v7"
 	"github.com/minio/minio-go/v7/pkg/credentials"
@@ -18,6 +22,11 @@ import (
 
 // Archives are uploaded in parts of this size, so memory stays flat whatever the archive size.
 const partSize = 64 << 20
+
+const (
+	transferRetries = 10
+	checkRetries    = 3 // Someone waits for the answer, and a wrong certificate stays wrong
+)
 
 // A bucket in an S3-compatible storage, through minio-go. minio-go sends no
 // checksum headers a server did not ask for, unlike aws-sdk-go-v2 since v1.73,
@@ -28,7 +37,7 @@ type s3Remote struct {
 	prefix string
 }
 
-func newS3(access domain.BackupStorageAccess) (*s3Remote, error) {
+func newS3(access domain.BackupStorageAccess, retries int) (*s3Remote, error) {
 	lookup := minio.BucketLookupDNS
 
 	if access.PathStyle {
@@ -40,6 +49,7 @@ func newS3(access domain.BackupStorageAccess) (*s3Remote, error) {
 		Secure:       access.UseSSL,
 		Region:       access.Region,
 		BucketLookup: lookup,
+		MaxRetries:   retries,
 		Transport: &http.Transport{
 			Proxy:                 http.ProxyFromEnvironment,
 			ResponseHeaderTimeout: 2 * time.Minute,
@@ -66,7 +76,22 @@ func (r *s3Remote) Put(ctx context.Context, key string, content io.Reader, size 
 		PartSize:    partSize,
 	})
 
-	return err
+	if err != nil {
+		return classify(err, domain.ErrStorageReadWrite)
+	}
+
+	// The other copy may be removed next: ask the storage what it really has.
+	info, err := r.client.StatObject(ctx, r.bucket, r.prefix+key, minio.StatObjectOptions{})
+
+	if err != nil {
+		return classify(err, domain.ErrStorageReadWrite)
+	}
+
+	if info.Size != size {
+		return apperr.Wrap(domain.ErrStorageIncomplete, fmt.Errorf("%s has %d bytes there instead of %d", key, info.Size, size))
+	}
+
+	return nil
 }
 
 func (r *s3Remote) Get(ctx context.Context, key string) (io.ReadCloser, int64, error) {
@@ -80,46 +105,66 @@ func (r *s3Remote) Get(ctx context.Context, key string) (io.ReadCloser, int64, e
 
 	if err != nil {
 		obj.Close()
-		return nil, 0, err
+		return nil, 0, classify(err, domain.ErrStorageReadWrite)
 	}
 
 	return obj, info.Size, nil
 }
 
 func (r *s3Remote) Remove(ctx context.Context, key string) error {
-	return r.client.RemoveObject(ctx, r.bucket, r.prefix+key, minio.RemoveObjectOptions{})
+	if err := r.client.RemoveObject(ctx, r.bucket, r.prefix+key, minio.RemoveObjectOptions{}); err != nil {
+		return classify(err, domain.ErrStorageReadWrite)
+	}
+
+	return nil
 }
 
-// Resolves the storage from the settings saved in the database, read on every
-// call so a change on the Storage page applies to the next backup.
-func Resolver(reader domain.BackupStorageReader) RemoteResolver {
-	return func(ctx context.Context) (Remote, bool, error) {
-		settings, err := reader.Get(ctx)
+type settingsRemotes struct{ reader domain.BackupStorageReader }
 
-		if err != nil {
-			return nil, true, err
-		}
+// Finds the storages in the database, read on every call so a change on the Storage page applies to
+// the next backup.
+func NewRemotes(reader domain.BackupStorageReader) Remotes { return settingsRemotes{reader} }
 
-		access, err := settings.Remote()
+func (r settingsRemotes) Current(ctx context.Context) (Current, error) {
+	settings, err := r.reader.Get(ctx)
 
-		if err != nil {
-			return nil, true, err
-		}
-
-		a, isSet := access.TryGet()
-
-		if !isSet {
-			return nil, true, nil
-		}
-
-		remote, err := newS3(a)
-
-		if err != nil {
-			return nil, true, err
-		}
-
-		return remote, settings.KeepLocal(), nil
+	if err != nil {
+		return Current{}, err
 	}
+
+	access, err := settings.Remote()
+
+	if err != nil {
+		return Current{}, err
+	}
+
+	a, isSet := access.TryGet()
+
+	if !isSet {
+		return Current{}, nil
+	}
+
+	remote, err := newS3(a, transferRetries)
+
+	if err != nil {
+		return Current{}, err
+	}
+
+	return Current{ID: settings.ID(), Remote: remote, KeepLocal: settings.KeepLocal()}, nil
+}
+
+func (r settingsRemotes) Get(ctx context.Context, id domain.StorageID) (Remote, error) {
+	access, err := r.reader.GetAccess(ctx, id)
+
+	if errors.Is(err, apperr.ErrNotFound) {
+		return nil, domain.ErrStorageUnreachable
+	}
+
+	if err != nil {
+		return nil, err
+	}
+
+	return newS3(access, transferRetries)
 }
 
 type checker struct{}
@@ -132,32 +177,61 @@ func (checker) Check(ctx context.Context, access domain.BackupStorageAccess) err
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 
-	remote, err := newS3(access)
+	remote, err := newS3(access, checkRetries)
 
 	if err != nil {
-		return err
+		return storageError(err)
 	}
 
-	exists, err := remote.client.BucketExists(ctx, access.Bucket)
+	if err = remote.openBucket(ctx, access.Region); err != nil {
+		return classify(err, domain.ErrStorageBucket)
+	}
+
+	if err = remote.roundTrip(ctx); err != nil {
+		return classify(err, domain.ErrStorageReadWrite)
+	}
+
+	return nil
+}
+
+func (r *s3Remote) openBucket(ctx context.Context, region string) error {
+	exists, err := r.client.BucketExists(ctx, r.bucket)
 
 	if err != nil {
-		return err
-	}
+		// The answer to a HEAD request has no body, so it can't tell a wrong key from a missing right.
+		// This one can.
+		if minio.ToErrorResponse(err).Code == accessDenied {
+			listCtx, cancel := context.WithCancel(ctx)
+			defer cancel()
 
-	if !exists {
-		if err = remote.client.MakeBucket(ctx, access.Bucket, minio.MakeBucketOptions{Region: access.Region}); err != nil {
-			return fmt.Errorf("creating bucket %s: %w", access.Bucket, err)
+			for object := range r.client.ListObjects(listCtx, r.bucket, minio.ListObjectsOptions{Prefix: r.prefix, MaxKeys: 1}) {
+				if slices.Contains(credentialsRefused, minio.ToErrorResponse(object.Err).Code) {
+					return object.Err
+				}
+
+				break
+			}
 		}
+
+		return err
 	}
 
+	if exists {
+		return nil
+	}
+
+	return r.client.MakeBucket(ctx, r.bucket, minio.MakeBucketOptions{Region: region})
+}
+
+func (r *s3Remote) roundTrip(ctx context.Context) error {
 	key := ".checkship-check-" + id.New[string]()
 	payload := []byte("checkship storage check")
 
-	if err = remote.Put(ctx, key, bytes.NewReader(payload), int64(len(payload))); err != nil {
+	if err := r.Put(ctx, key, bytes.NewReader(payload), int64(len(payload))); err != nil {
 		return err
 	}
 
-	rc, _, err := remote.Get(ctx, key)
+	rc, _, err := r.Get(ctx, key)
 
 	if err != nil {
 		return err
@@ -174,67 +248,32 @@ func (checker) Check(ctx context.Context, access domain.BackupStorageAccess) err
 		return errors.New("the object read back differs from the one written")
 	}
 
-	return remote.Remove(ctx, key)
+	return r.Remove(ctx, key)
 }
 
-type mover struct{}
+const accessDenied = "AccessDenied"
 
-// Copies archives between two storages, keeping their keys.
-func NewMover() mover { return mover{} }
+var credentialsRefused = []string{"InvalidAccessKeyId", "SignatureDoesNotMatch", "InvalidToken", "ExpiredToken", "Unauthorized"}
 
-// Copies every object under the source prefix, then checks each one arrived
-// with the same size. Returns how many were copied.
-func (mover) Move(ctx context.Context, from, to domain.BackupStorageAccess) (int, error) {
-	src, err := newS3(from)
+// The step that failed, as a code. S3 errors hold the address, the bucket and request IDs: that part
+// is kept as plain text, which the API leaves out.
+func classify(err error, step error) error {
+	var (
+		certificate *tls.CertificateVerificationError
+		network     net.Error
+		lookup      *net.OpError
+	)
 
-	if err != nil {
-		return 0, err
+	switch code := minio.ToErrorResponse(err).Code; {
+	case errors.As(err, &certificate):
+		step = domain.ErrStorageCertificate
+	case errors.As(err, &lookup), errors.As(err, &network), errors.Is(err, context.DeadlineExceeded), errors.Is(err, io.EOF):
+		step = domain.ErrStorageUnreachable
+	case slices.Contains(credentialsRefused, code):
+		step = domain.ErrStorageCredentials
+	case errors.Is(err, domain.ErrStorageIncomplete):
+		return err
 	}
 
-	dst, err := newS3(to)
-
-	if err != nil {
-		return 0, err
-	}
-
-	count := 0
-
-	for obj := range src.client.ListObjects(ctx, from.Bucket, minio.ListObjectsOptions{Prefix: src.prefix, Recursive: true}) {
-		if obj.Err != nil {
-			return count, obj.Err
-		}
-
-		key := strings.TrimPrefix(obj.Key, src.prefix)
-
-		if strings.HasPrefix(key, ".checkship-check-") {
-			continue
-		}
-
-		rc, size, err := src.Get(ctx, key)
-
-		if err != nil {
-			return count, err
-		}
-
-		err = dst.Put(ctx, key, rc, size)
-		rc.Close()
-
-		if err != nil {
-			return count, err
-		}
-
-		info, err := dst.client.StatObject(ctx, to.Bucket, dst.prefix+key, minio.StatObjectOptions{})
-
-		if err != nil {
-			return count, err
-		}
-
-		if info.Size != size {
-			return count, fmt.Errorf("%s arrived with %d bytes instead of %d", key, info.Size, size)
-		}
-
-		count++
-	}
-
-	return count, nil
+	return apperr.Wrap(step, errors.New(err.Error()))
 }

@@ -97,6 +97,7 @@ func Server(options ServerOptions, logger log.Logger) (ServerRoot, error) {
 		s.db,
 		s.bus,
 		s.scheduler,
+		s.schedulerStore,
 		s.logSignals,
 	); err != nil {
 		return nil, err
