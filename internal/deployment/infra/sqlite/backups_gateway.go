@@ -26,12 +26,16 @@ const backupSummarySelect = `
 		,backups.result
 		,backups.local_copy
 		,backups.stored_copy
+		,COALESCE(backups.storage_id, '')
 		,backups.store_error
 		,backups.error_code
 		,backups.requested_at
 		,users.id
 		,users.email
 		,backups.finished_at
+		,backups.step
+		,backups.not_running
+		,backups.started_at
 	FROM backups
 	INNER JOIN users ON users.id = backups.requested_by
 	LEFT JOIN apps ON apps.id = backups.app_id
@@ -67,12 +71,17 @@ func (s *gateway) GetBackupByID(ctx context.Context, query get_backups.ByIDQuery
 			,backup_restores.status
 			,backup_restores.volumes
 			,backup_restores.restored
+			,backup_restores.snapshot_first
 			,backup_restores.snapshot_id
 			,backup_restores.error_code
 			,backup_restores.requested_at
 			,users.id
 			,users.email
 			,backup_restores.finished_at
+			,backup_restores.step
+			,backup_restores.outcome
+			,backup_restores.not_running
+			,backup_restores.started_at
 		FROM backup_restores
 		INNER JOIN users ON users.id = backup_restores.requested_by
 		LEFT JOIN apps ON apps.id = backup_restores.app_id
@@ -90,6 +99,7 @@ func (s *gateway) GetBackupByID(ctx context.Context, query get_backups.ByIDQuery
 func backupMapper(scanner storage.Scanner) (b get_backups.Backup, err error) {
 	var (
 		volumes    domain.VolumeKeys
+		notRunning domain.VolumeKeys
 		targetName monad.Maybe[string]
 	)
 
@@ -108,13 +118,19 @@ func backupMapper(scanner storage.Scanner) (b get_backups.Backup, err error) {
 		&b.Result,
 		&b.Local,
 		&b.Stored,
+		&b.StorageID,
 		&b.StoreError,
 		&b.ErrorCode,
 		&b.RequestedAt,
 		&b.RequestedBy.ID,
 		&b.RequestedBy.Email,
 		&b.FinishedAt,
+		&b.Step,
+		&notRunning,
+		&b.StartedAt,
 	)
+
+	b.NotRunning = append([]string{}, notRunning...)
 
 	b.Target.Name = targetName
 	b.Volumes = volumes
@@ -127,7 +143,7 @@ func backupMapper(scanner storage.Scanner) (b get_backups.Backup, err error) {
 }
 
 func restoreMapper(scanner storage.Scanner) (r get_backups.Restore, err error) {
-	var volumes, restored domain.VolumeKeys
+	var volumes, restored, notRunning domain.VolumeKeys
 
 	err = scanner.Scan(
 		&r.ID,
@@ -138,16 +154,22 @@ func restoreMapper(scanner storage.Scanner) (r get_backups.Restore, err error) {
 		&r.Status,
 		&volumes,
 		&restored,
+		&r.SnapshotFirst,
 		&r.SnapshotID,
 		&r.ErrorCode,
 		&r.RequestedAt,
 		&r.RequestedBy.ID,
 		&r.RequestedBy.Email,
 		&r.FinishedAt,
+		&r.Step,
+		&r.Outcome,
+		&notRunning,
+		&r.StartedAt,
 	)
 
 	r.Volumes = append([]string{}, volumes...)
 	r.Restored = append([]string{}, restored...)
+	r.NotRunning = append([]string{}, notRunning...)
 
 	return r, err
 }

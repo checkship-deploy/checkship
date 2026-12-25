@@ -10,9 +10,11 @@ import (
 
 	authfixture "github.com/checkship-deploy/checkship/internal/auth/fixture"
 	"github.com/checkship-deploy/checkship/internal/deployment/app/backup_volumes"
+	"github.com/checkship-deploy/checkship/internal/deployment/app/get_backups"
 	"github.com/checkship-deploy/checkship/internal/deployment/domain"
 	"github.com/checkship-deploy/checkship/internal/deployment/fixture"
 	"github.com/checkship-deploy/checkship/internal/deployment/infra/backupstore"
+	deploymentsqlite "github.com/checkship-deploy/checkship/internal/deployment/infra/sqlite"
 	"github.com/checkship-deploy/checkship/pkg/assert"
 	"github.com/checkship-deploy/checkship/pkg/bus"
 	"github.com/checkship-deploy/checkship/pkg/log"
@@ -29,12 +31,23 @@ func (o options) CheckshipVersion() string  { return "test" }
 // Writes a real archive with one volume, or fails like a target would.
 type fakeProvider struct {
 	domain.Provider
-	err  error
-	opts domain.BackupVolumesOptions
+	err        error
+	opts       domain.BackupVolumesOptions
+	during     func(domain.BackupVolumesOptions)
+	notRunning []string
+	started    []string
+}
+
+func (p *fakeProvider) StartContainers(_ context.Context, _ domain.Target, ids []string) ([]string, error) {
+	p.started = append(p.started, ids...)
+	return nil, nil
 }
 
 func (p *fakeProvider) BackupVolumes(_ context.Context, _ domain.Target, _ domain.AppID, _ domain.Environment, opts domain.BackupVolumesOptions, w io.Writer) (domain.BackupVolumesResult, error) {
 	p.opts = opts
+	if p.during != nil {
+		p.during(opts)
+	}
 	if p.err != nil {
 		return domain.BackupVolumesResult{}, p.err
 	}
@@ -54,7 +67,7 @@ func (p *fakeProvider) BackupVolumes(_ context.Context, _ domain.Target, _ domai
 		return domain.BackupVolumesResult{}, err
 	}
 	summary, err := aw.Close()
-	return domain.BackupVolumesResult{Manifest: m, Summary: summary}, err
+	return domain.BackupVolumesResult{Manifest: m, Summary: summary, NotRunning: p.notRunning}, err
 }
 
 func Test_BackupVolumes(t *testing.T) {
@@ -124,5 +137,45 @@ func Test_BackupVolumes(t *testing.T) {
 		_, err = handler(ctx.Context, backup_volumes.Command{ID: "unknown"})
 		assert.Nil(t, err)
 		assert.HasLength(t, 0, provider.opts.Volumes)
+	})
+
+	t.Run("should start the containers of a run that was cut off, whatever happens next", func(t *testing.T) {
+		provider := &fakeProvider{during: func(opts domain.BackupVolumesOptions) {
+			assert.Nil(t, opts.OnStop([]string{"db", "web"}))
+			panic("killed")
+		}}
+		ctx, handler, backup, _ := arrange(t, provider)
+		run := func() {
+			defer func() { _ = recover() }()
+			_, _ = handler(ctx.Context, backup_volumes.Command{ID: string(backup.ID())})
+		}
+		run()
+		cut := must.Panic(ctx.BackupsStore.GetByID(ctx.Context, backup.ID()))
+		assert.Equal(t, domain.BackupStatusRunning, cut.Status())
+		assert.ArrayEqual(t, []string{"db", "web"}, cut.Stopped())
+
+		// The job comes back: the provider gets them, and starts them after the copy
+		provider.during = nil
+		provider.err = errors.New("no space left")
+		run()
+
+		assert.ArrayEqual(t, []string{"db", "web"}, provider.opts.Stopped)
+		assert.Equal(t, string(backup.ID()), provider.opts.Owner)
+		assert.ArrayEqual(t, []string{"db", "web"}, provider.started) // It failed before it could
+		failed := must.Panic(ctx.BackupsStore.GetByID(ctx.Context, backup.ID()))
+		assert.Equal(t, domain.BackupStatusFailed, failed.Status())
+		assert.HasLength(t, 0, failed.Stopped())
+	})
+
+	t.Run("should say in the backup which services didn't start again", func(t *testing.T) {
+		ctx, handler, backup, _ := arrange(t, &fakeProvider{notRunning: []string{"web"}})
+
+		_, err := handler(ctx.Context, backup_volumes.Command{ID: string(backup.ID())})
+		assert.Nil(t, err)
+
+		list := must.Panic(deploymentsqlite.NewGateway(ctx.DB).GetBackupByID(ctx.Context, get_backups.ByIDQuery{ID: string(backup.ID())}))
+		assert.ArrayEqual(t, []string{"web"}, list.NotRunning)
+		assert.True(t, list.StartedAt.HasValue())
+		assert.Equal(t, "succeeded", list.Status)
 	})
 }

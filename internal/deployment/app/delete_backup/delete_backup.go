@@ -19,6 +19,7 @@ func (Command) Name_() string { return "deployment.command.delete_backup" }
 func Handler(
 	reader domain.BackupsReader,
 	writer domain.BackupsWriter,
+	restores domain.RestoresReader,
 	files domain.BackupFiles,
 ) bus.RequestHandler[bus.UnitType, Command] {
 	return func(ctx context.Context, cmd Command) (bus.UnitType, error) {
@@ -26,6 +27,17 @@ func Handler(
 
 		if err != nil {
 			return bus.Unit, err
+		}
+
+		// Read by a restore, or its way back if it fails
+		inUse, err := restores.IsInUse(ctx, backup.ID())
+
+		if err != nil {
+			return bus.Unit, err
+		}
+
+		if inUse {
+			return bus.Unit, domain.ErrBackupInUse
 		}
 
 		if err = backup.Delete(); err != nil {

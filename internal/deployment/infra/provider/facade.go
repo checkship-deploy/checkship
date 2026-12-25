@@ -125,14 +125,24 @@ func (f *facade) BackupVolumes(ctx context.Context, target domain.Target, app do
 	return provider.BackupVolumes(ctx, target, app, env, options, w)
 }
 
-func (f *facade) RestoreVolumes(ctx context.Context, target domain.Target, app domain.AppID, env domain.Environment, options domain.RestoreVolumesOptions, r io.Reader) ([]string, error) {
+func (f *facade) RestoreVolumes(ctx context.Context, target domain.Target, app domain.AppID, env domain.Environment, options domain.RestoreVolumesOptions, r io.Reader) (domain.RestoreVolumesResult, error) {
+	provider, err := f.providerForTarget(target)
+
+	if err != nil {
+		return domain.RestoreVolumesResult{}, err
+	}
+
+	return provider.RestoreVolumes(ctx, target, app, env, options, r)
+}
+
+func (f *facade) StartContainers(ctx context.Context, target domain.Target, ids []string) ([]string, error) {
 	provider, err := f.providerForTarget(target)
 
 	if err != nil {
 		return nil, err
 	}
 
-	return provider.RestoreVolumes(ctx, target, app, env, options, r)
+	return provider.StartContainers(ctx, target, ids)
 }
 
 func (f *facade) SetupStorage(ctx context.Context, target domain.Target, spec domain.BuiltinStorageSpec) ([]domain.StorageEndpoint, error) {

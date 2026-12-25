@@ -9,6 +9,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/checkship-deploy/checkship/pkg/apperr"
 	"github.com/checkship-deploy/checkship/pkg/log"
 	"github.com/checkship-deploy/checkship/pkg/monad"
 	"github.com/checkship-deploy/checkship/pkg/storage"
@@ -19,6 +20,7 @@ const (
 	JobPolicyWaitForOthersResourceID                       // Wait for other jobs on the same resource id to finish before processing
 	JobPolicyCancellable                                   // The job can be cancellable by a user
 	JobPolicyMerge                                         // If another job for the same resource and the same message name exists and is pending, replace it's payload
+	JobPolicyNotOnceStarted                                // A cancellable job can't be cancelled while it runs, or after a restart that cut it off
 )
 
 type (
@@ -78,6 +80,7 @@ type (
 	// Adapter used to store scheduled jobs. Could be anything from a database to a file or
 	// an in-memory store.
 	ScheduledJobsStore interface {
+		JobsCanceller
 		Setup() error                                                                        // Setup the store
 		Create(context.Context, Schedulable, CreateOptions) error                            // Create a new scheduled job
 		Delete(context.Context, string) error                                                // Try to delete a job from the store
@@ -87,6 +90,22 @@ type (
 		Retry(context.Context, ScheduledJob, error) error                                    // Retry the given job with the given reason
 		Done(context.Context, ScheduledJob) error                                            // Mark the given job as done
 		AfterCommit(context.Context, func())                                                 // Run a function once what was written with the context is visible to runners
+	}
+
+	// Cancels jobs that did not start.
+	JobsCanceller interface {
+		// Cancels the job of the given resource. Fails with ErrJobStarted when it runs, and with
+		// apperr.ErrNotFound when there is none.
+		Cancel(ctx context.Context, messageName, resourceID string) error
+	}
+
+	// A job was cancelled before it ran. What it was for may have to be told: sent in the transaction
+	// that removes the job, so an error keeps it.
+	JobCancelled struct {
+		Notification
+
+		MessageName string
+		ResourceID  string
 	}
 
 	defaultScheduler struct {
@@ -112,7 +131,12 @@ type (
 	}
 )
 
-var ErrJobPanicked = errors.New("job panicked")
+var (
+	ErrJobPanicked = errors.New("job panicked")
+	ErrJobStarted  = apperr.New("job_already_started")
+)
+
+func (JobCancelled) Name_() string { return "bus.event.job_cancelled" }
 
 // Builds up a new scheduler used to queue messages for later dispatching using the
 // provided adapter. Runners are given to Start.

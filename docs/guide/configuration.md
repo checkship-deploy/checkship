@@ -21,7 +21,7 @@ Environment variables can also be defined in a `.env` or `.env.local` file in th
 | source.archive.max_size<br>SOURCE_ARCHIVE_MAX_SIZE      | Largest archive accepted when deploying from an uploaded file, with a unit: b, kb, mb, gb or tb (powers of 1024), such as `64mb`                                                                                                                    | 32mb                                  |
 | backups.helper_image<br>BACKUPS_HELPER_IMAGE | Image that mounts each volume during a [backup](/reference/backups#how) or a restore | busybox:1.37 |
 | backups.storage_image<br>BACKUPS_STORAGE_IMAGE | Image of the [built-in backup storage](/reference/backups#builtin) | versity/versitygw:v1.11.0 |
-| backups.max_upload_size<br>BACKUPS_MAX_UPLOAD_SIZE | Largest backup archive accepted by **Upload backup**, with a unit: b, kb, mb, gb or tb (powers of 1024) | 5gb |
+| backups.max_upload_size<br>BACKUPS_MAX_UPLOAD_SIZE | Largest backup archive accepted by **Upload**, with a unit: b, kb, mb, gb or tb (powers of 1024) | 5gb |
 | backups.before_cleanup<br>BACKUPS_BEFORE_CLEANUP | Back up volumes before checkship removes them: application deleted, environment moved to another target ([see](/reference/backups#safety-nets)) | true |
 | http.host<br>HTTP_HOST                                  | Host to listen to                                                                                                                                                                                                                                           | 0.0.0.0                               |
 | http.port<br>HTTP_PORT,PORT                             | Port to listen to                                                                                                                                                                                                                                           | 8080                                  |
@@ -29,8 +29,24 @@ Environment variables can also be defined in a `.env` or `.env.local` file in th
 | http.secret<br>HTTP_SECRET                              | Secret key to use when signing cookies                                                                                                                                                                                                                      | &lt;generated if empty&gt;            |
 | runners<br>RUNNERS_CONFIGURATION                        | Runners processing the [background jobs](/reference/jobs), [see below](#runners)                                                                                                                                                                            | [see below](#runners)                 |
 | -<br>ADMIN_EMAIL                                        | Email of the first user account to create (ignored if a user already exists)                                                                                                                                                                                |                                       |
-| -<br>ADMIN_PASSWORD                                     | Password of the first user account to create (ignored if a user already exists)                                                                                                                                                                             |                                       |
+| -<br>ADMIN_PASSWORD                                     | Password of the first user account to create (ignored if a user already exists). To change it later, see [Password](#password)                                                                                                                                                                             |                                       |
 | -<br>EXPOSED_ON                                         | Url at which the checkship container [will be exposed](/guide/installation#exposing-checkship) and default target url. In the form `<url scheme>://<container name>@<default target url>`                                                                           |                                       |
+
+## Password {#password}
+
+Change the email or the password of the account in **Settings**. Both need the current password. A new password has at least 15 characters, and signs every other device out.
+
+If you forgot the password, run this on the server, in the folder of your `compose.yml`:
+
+```sh
+docker compose exec web ./checkship -c /checkship/data/conf.yml reset-password
+```
+
+It asks for a new password and signs every device out. If you started checkship with `docker run`, use `docker exec -it <container name>` in place of `docker compose exec web`.
+
+A device is signed out after 14 days without use, and after 90 days in any case. **Settings › Devices** lists where the account is signed in.
+
+After five wrong passwords, the next try has to wait. Restarting checkship clears the wait.
 
 ## Runners {#runners}
 
@@ -74,6 +90,7 @@ Job names:
 - `deployment.command.restore_volumes`
 - `deployment.command.store_backup`
 - `deployment.command.configure_storage`
+- `deployment.command.move_backups`
 
 Every job must be handled by exactly one runner. **checkship** refuses to start if a job is listed twice, if a name is unknown, or if a job is handled by no runner. If every job is already listed and the last runner has no `jobs`, that runner is not started and a warning is logged.
 

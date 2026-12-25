@@ -20,12 +20,12 @@ A **tunnel** runs `cloudflared` next to the target's proxy. It opens outgoing co
 
 ### Before you start {#connect-before}
 
-- Add the domain to the application first: **Settings › Environments › Domains** (see [Custom domains](/guide/custom-domains#add)).
-- The domain's zone must be **active** on Cloudflare: its nameservers are Cloudflare's. checkship notices this (it looks up the domain's nameservers) and only then shows **Set it up with Cloudflare** in the Domains drawer.
+- Add the domain to the application first: **Settings › Domains** (see [Custom domains](/guide/custom-domains#add)).
+- The domain's zone must be **active** on Cloudflare: its nameservers are Cloudflare's. checkship notices this (it looks up the domain's nameservers) and then opens **With Cloudflare** on the Domains page. For any other domain, press **Do it with Cloudflare** there.
 
 ### 1. Create a token {#token}
 
-In the Domains drawer, under **Set it up with Cloudflare**, press **Open Cloudflare**. Cloudflare's **Create API token** page opens with everything already chosen:
+On the Domains page of the application, under **With Cloudflare**, press **Open Cloudflare**. Cloudflare's **Create API token** page opens with everything already chosen:
 
 | Permission | Why checkship needs it |
 | --- | --- |
@@ -47,7 +47,7 @@ Paste it into checkship only, never into a chat, a ticket or a file. If it leaks
 
 ### 2. Connect {#paste}
 
-Paste the token into the drawer and press **Connect**. checkship:
+Paste the token on the page and press **Connect**. checkship:
 - checks it with Cloudflare (a malformed token is refused before anything is sent);
 - lists the zones it can read and picks the account that holds your domains;
 - shows **Connected to `<account>`** with the domains it can manage.
@@ -56,20 +56,20 @@ The token is stored on your checkship server, only ever sent to Cloudflare's API
 
 ### 3. Choose the way, then set up {#setup}
 
-Choose **Through a Cloudflare Tunnel** (marked "recommended here" for an `http://` target) or **With a DNS record**, then press **Set up and redeploy**. The domains are saved, and checkship does the rest. The first time, setup can take a minute or two, because it downloads the tunnel connector. Each step ticks off as it is done:
+Choose **Tunnel** (marked "recommended here" for an `http://` target) or **DNS record**, then press **Set up and redeploy**. The domains are saved, and checkship does the rest. The first time, setup can take a minute or two, because it downloads the tunnel connector. Each step ticks off as it is done:
 
 1. **Tunnel ready:** a tunnel named `checkship-<target id>` in your account (tunnel mode).
 2. **Routes added:** one route per domain to the target's proxy, plus a final rule that answers 404 for anything else.
 3. **DNS records set:** a proxied `CNAME` per domain, pointing at `<tunnel id>.cfargotunnel.com` (tunnel mode) or at the service's default address (DNS mode).
 4. **Connector running:** a `cloudflared` container named `checkship-tunnel-<target id>` on the target, next to the proxy, restarted automatically. The tunnel's own token goes in through its environment, not its command line.
 
-Then **https://your.domain is live** appears with a green checkmark. Cloudflare may take a minute to answer everywhere. From then on the domain shows **Behind Cloudflare** in the drawer, which is expected: the check can't see past Cloudflare's proxy.
+Then **https://your.domain is live** appears with a green checkmark. Cloudflare may take a minute to answer everywhere. From then on the domain shows **Behind Cloudflare**, which is expected: the check can't see past Cloudflare's proxy.
 
 ### A record of yours is in the way {#conflict}
 
-checkship only ever touches records it created. They carry the comment `managed by checkship (target <id>)`, visible in Cloudflare's DNS list. If the name already has an `A`, `AAAA` or `CNAME` record of yours, checkship leaves it alone and the drawer shows **Point `<domain>` to the tunnel**, in steps:
+checkship only ever touches records it created. They carry the comment `managed by checkship (target <id>)`, visible in Cloudflare's DNS list. If the name already has an `A`, `AAAA` or `CNAME` record of yours, checkship leaves it alone and the page says so. **Do it by hand instead** shows the steps:
 
-1. **Open DNS records of `<zone>`**, which opens the domain's **DNS › Records** page on Cloudflare.
+1. **Open the DNS records of `<zone>`**, which opens the domain's **DNS › Records** page on Cloudflare.
 2. **Delete the record in the way**: click **Edit** on its row, then **Delete**. An `AAAA` record to `100::` is Cloudflare's placeholder for "no server". If it serves a redirect rule or a Worker, keep it and use another domain instead.
 3. **Add this record**: click **Add record** and fill it in as shown, with a Copy button for the target:
 
@@ -81,16 +81,16 @@ checkship only ever touches records it created. They carry the comment `managed 
    | Proxy status | **Proxied** (orange cloud on): a tunnel only answers through Cloudflare's proxy |
    | TTL | Auto |
 
-4. **Check the record**: checkship finds it, takes it over (adds its comment, if the token can edit DNS) and shows **`<domain>` points to the tunnel** with a green checkmark.
+4. **Check the record**: checkship finds it, takes it over (adds its comment, if the token can edit DNS) and says that the record is in place.
 
-Or press **Replace the record**, and checkship deletes yours and adds its own. **Keep it** hides the steps and leaves the domain as it is.
+Or press **Replace it**, and checkship deletes yours and adds its own. **Keep it** leaves the record alone and takes the domain off the list.
 
 ### When the token is missing a permission {#permissions}
 
-The drawer names the missing permission and quotes Cloudflare's answer (such as `10000: Authentication error`). You don't need a new token: on Cloudflare, **Edit** the token, add the permission and save. The token itself doesn't change. Then press **Set up and redeploy** again.
+The page names the missing permission and quotes Cloudflare's answer (such as `10000: Authentication error`). You don't need a new token: on Cloudflare, **Edit** the token, add the permission and save. The token itself doesn't change. Then press **Set up and redeploy** again.
 
-- **Without Cloudflare Tunnel · Edit:** connecting works, because listing tunnels only needs Read, but creating the tunnel is refused. The drawer switches to **With a DNS record** and tells you which permission to add for a tunnel.
-- **Without DNS · Edit:** the tunnel side is still set up, and the drawer shows the record to add by hand, as in [A record of yours is in the way](#conflict). A record you add that way works as soon as it is proxied.
+- **Without Cloudflare Tunnel · Edit:** connecting works, because listing tunnels only needs Read, but creating the tunnel is refused. The page switches to **DNS record** and tells you which permission to add for a tunnel.
+- **Without DNS · Edit:** the tunnel side is still set up, and the page shows the record to add by hand, as in [A record of yours is in the way](#conflict). A record you add that way works as soon as it is proxied.
 
 ### Afterwards {#after}
 
@@ -128,7 +128,7 @@ Without a token, you can set up either way yourself.
 
 For a server with a public address and an `https://` target:
 
-1. Add the domain in checkship; the drawer shows the record to create.
+1. Add the domain in checkship; the page shows the record to create.
 2. In Cloudflare, **DNS › Records › Add record**: a `CNAME` to the service's default address for a subdomain, or `A`/`AAAA` with the target's addresses for the bare domain (Cloudflare also flattens a CNAME there).
 3. Proxied or DNS only both work; see [SSL/TLS settings](#ssl).
 4. Save the domains in checkship. Let's Encrypt issues the certificate on the first visit.
@@ -139,8 +139,8 @@ For a server with a public address and an `https://` target:
 | --- | --- | --- |
 | "Cloudflare refused this token" | Expired, revoked, limited to other IP addresses, or not copied whole | Check it on Cloudflare's token page, or create a new one |
 | "The token is missing the Cloudflare Tunnel · Edit permission" (`10000: Authentication error`) | The token can read tunnels but not create them | Edit the token, add **Cloudflare Tunnel · Edit**, set up again |
-| "The token is missing the DNS · Edit permission" | The token can only read DNS | Add **DNS · Edit**, or add the record by hand as the drawer shows |
-| Setup seems slow the first time | The connector image is being downloaded | Wait a minute or two; the drawer says so |
+| "The token is missing the DNS · Edit permission" | The token can only read DNS | Add **DNS · Edit**, or add the record by hand as the page shows |
+| Setup seems slow the first time | The connector image is being downloaded | Wait a minute or two; the page says so |
 | `https://your.domain` doesn't resolve on one computer | Its DNS cache remembers a moment the name had no record | Wait, or flush the cache (`resolvectl flush-caches` on Linux) |
 | Cloudflare error **1033** | The tunnel has no running connector | Check `checkship-tunnel-<target>` is running on the target; **Set up and redeploy** starts it again |
 | Cloudflare error **502** or **404** through the tunnel | The route or the application isn't there | Check the deployment succeeded and the domain is on the right service |

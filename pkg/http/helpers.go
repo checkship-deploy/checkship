@@ -151,5 +151,5 @@ func HandleError(s Server, ctx *gin.Context, err error) {
 }
 
 func addCommonResponseHeaders(ctx *gin.Context) {
-	ctx.Header("Cache-Control", "public, max-age=0, must-revalidate")
+	ctx.Header("Cache-Control", "no-store") // Answers can hold secrets, such as the API key.
 }

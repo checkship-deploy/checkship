@@ -23,9 +23,11 @@ type (
 	}
 
 	Context struct {
-		Context    context.Context // If users has been seeded, will be authenticated as the first one
-		Dispatcher spy.Dispatcher
-		UsersStore auth.UsersStore
+		Context       context.Context // If users has been seeded, will be authenticated as the first one
+		Dispatcher    spy.Dispatcher
+		UsersStore    auth.UsersStore
+		SessionsStore auth.SessionsStore
+		Database      *sqlite.Database
 	}
 
 	SeedBuilder func(*seed)
@@ -59,6 +61,8 @@ func PrepareDatabase(t testing.TB, options ...SeedBuilder) *Context {
 	}
 
 	result.UsersStore = auth.NewUsersStore(db)
+	result.SessionsStore = auth.NewSessionsStore(db)
+	result.Database = db
 
 	// Seed the database
 	var s seed

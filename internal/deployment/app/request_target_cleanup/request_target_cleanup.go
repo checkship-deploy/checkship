@@ -43,6 +43,19 @@ func Handler(
 			if id, isSet := settings.Target().TryGet(); isSet && settings.Mode() == domain.BackupStorageBuiltin && id == target.ID() {
 				return bus.Unit, ErrTargetHostsBackupStorage
 			}
+
+			// Still being emptied
+			former, err := storage[0].GetFormer(ctx)
+
+			if err != nil {
+				return bus.Unit, err
+			}
+
+			for _, s := range former {
+				if s.Copies > 0 && s.Target.Get("") == target.ID() {
+					return bus.Unit, ErrTargetHostsBackupStorage
+				}
+			}
 		}
 
 		apps, err := appsReader.HasAppsOnTarget(ctx, target.ID())

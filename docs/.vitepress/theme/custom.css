@@ -1,4 +1,4 @@
-/* checkship brand: the same accent as the dashboard (cmd/serve/front/src/routes/layout.css). */
+/* checkship brand: the accent of the docs. */
 :root {
   --vp-c-brand-1: #2f5bea;
   --vp-c-brand-2: #2549c4;
@@ -67,7 +67,7 @@
 /* Template logos (guide/templates.md): each project's own file, at the size of a line of text in
    tables and larger in the gallery. A logo with a dark-mode file comes as two images with the
    classes below; a dark mark without one (Valkey) sits on a white plate in dark mode, as in the
-   dashboard. Copies of cmd/serve/front/static/template-logos, kept equal by the catalog tests. */
+   dashboard. Copies of cmd/serve/web/public/template-logos, kept equal by the catalog tests. */
 .vp-doc img.template-logo {
   display: inline-block;
   width: 24px;

@@ -24,6 +24,9 @@ var (
 	ErrBackupChecksum       = apperr.New("checksum_mismatch")
 	ErrBackupStoreFailed    = apperr.New("backup_store_failed")
 	ErrStorageUnreachable   = apperr.New("storage_unreachable")
+	ErrBackupCancelled      = apperr.New("cancelled")
+	ErrBackupStarted        = apperr.New("backup_already_started")
+	ErrBackupInUse          = apperr.New("backup_in_use")
 )
 
 const (
@@ -37,12 +40,16 @@ const (
 	BackupStatusRunning   BackupStatus = "running"
 	BackupStatusSucceeded BackupStatus = "succeeded"
 	BackupStatusFailed    BackupStatus = "failed"
+
+	BackupStepCopying BackupStep = "copying" // The volumes, to the data folder
+	BackupStepStoring BackupStep = "storing" // The archive, to the storage
 )
 
 type (
 	BackupID      string
 	BackupTrigger string
 	BackupStatus  string
+	BackupStep    string
 	VolumeKeys    []string // Compose names of volumes, stored as JSON
 
 	// Copy of an application environment's volumes, kept as one archive in the
@@ -62,7 +69,9 @@ type (
 		result         monad.Maybe[BackupResult]
 		local          bool                // A copy is in the data folder
 		stored         bool                // A copy is in the storage
+		storage        StorageID           // The storage that has the copy, or had it last
 		storeError     monad.Maybe[string] // Why the storage copy is missing
+		stopped        []string            // Containers stopped for the copy, to start again even if checkship was cut off
 		errorCode      monad.Maybe[string]
 		requested      shared.Action[auth.UserID]
 		finishedAt     monad.Maybe[time.Time]
@@ -76,9 +85,22 @@ type (
 		Skipped []volumearchive.SkippedMount `json:"skipped,omitempty"`
 	}
 
+	// Where the archive of a finished backup is.
+	BackupCopies struct {
+		Local   bool      // In the data folder
+		Stored  bool      // In a storage
+		Storage StorageID // Which one
+		Err     error     // Why it could not be sent to the storage in use
+	}
+
 	BackupsReader interface {
 		GetByID(context.Context, BackupID) (Backup, error)
 		GetByApp(context.Context, AppID) ([]Backup, error)
+		// Finished backups to move or send to the storage in use: their copy is in another one, or
+		// could not be sent.
+		GetMisplaced(ctx context.Context, current StorageID) ([]Backup, error)
+		// Finished backups with a copy in the given storage.
+		GetByStorage(context.Context, StorageID) ([]Backup, error)
 	}
 
 	BackupsWriter interface {
@@ -102,7 +124,25 @@ type (
 	BackupStarted struct {
 		bus.Notification
 
-		ID BackupID
+		ID        BackupID
+		App       AppID
+		StartedAt time.Time
+	}
+
+	BackupStepped struct {
+		bus.Notification
+
+		ID   BackupID
+		App  AppID
+		Step BackupStep
+	}
+
+	// Its containers are about to be stopped.
+	BackupContainersStopped struct {
+		bus.Notification
+
+		ID         BackupID
+		Containers []string
 	}
 
 	BackupSucceeded struct {
@@ -113,7 +153,9 @@ type (
 		Result     BackupResult
 		Local      bool
 		Stored     bool
+		Storage    StorageID
 		StoreError monad.Maybe[string]
+		NotRunning []string // Services that didn't start again after the copy
 		FinishedAt time.Time
 	}
 
@@ -123,6 +165,7 @@ type (
 		ID         BackupID
 		App        AppID
 		ErrorCode  string
+		NotRunning []string // Services that didn't start again
 		FinishedAt time.Time
 	}
 
@@ -146,6 +189,7 @@ type (
 		App        AppID
 		Local      bool
 		Stored     bool
+		Storage    StorageID
 		StoreError monad.Maybe[string]
 	}
 
@@ -159,8 +203,12 @@ type (
 	}
 )
 
-func (BackupRequested) Name_() string        { return "deployment.event.backup_requested" }
-func (BackupStarted) Name_() string          { return "deployment.event.backup_started" }
+func (BackupRequested) Name_() string { return "deployment.event.backup_requested" }
+func (BackupStarted) Name_() string   { return "deployment.event.backup_started" }
+func (BackupStepped) Name_() string   { return "deployment.event.backup_stepped" }
+func (BackupContainersStopped) Name_() string {
+	return "deployment.event.backup_containers_stopped"
+}
 func (BackupSucceeded) Name_() string        { return "deployment.event.backup_succeeded" }
 func (BackupFailed) Name_() string           { return "deployment.event.backup_failed" }
 func (BackupRetried) Name_() string          { return "deployment.event.backup_retried" }
@@ -275,7 +323,9 @@ func newBackup(app AppID, name AppName, env Environment, target TargetID, trigge
 func BackupFrom(scanner storage.Scanner) (b Backup, err error) {
 	var (
 		volumes     VolumeKeys
+		stopped     VolumeKeys
 		result      monad.Maybe[BackupResult]
+		storage     monad.Maybe[string]
 		requestedAt time.Time
 		requestedBy auth.UserID
 	)
@@ -293,14 +343,18 @@ func BackupFrom(scanner storage.Scanner) (b Backup, err error) {
 		&result,
 		&b.local,
 		&b.stored,
+		&storage,
 		&b.storeError,
 		&b.errorCode,
 		&requestedAt,
 		&requestedBy,
 		&b.finishedAt,
+		&stopped,
 	)
 
 	b.volumes = volumes
+	b.stopped = stopped
+	b.storage = StorageID(storage.Get(""))
 	b.result = result
 	b.requested = shared.ActionFrom(requestedBy, requestedAt)
 
@@ -313,39 +367,58 @@ func (b *Backup) Started() error {
 		return nil // A retried job starts again from running, nothing to record
 	}
 
-	b.apply(BackupStarted{ID: b.id})
+	b.apply(BackupStarted{ID: b.id, App: b.app, StartedAt: time.Now().UTC()})
 
 	return nil
 }
 
-// The archive is written. storeErr is set when the copy to the storage failed,
-// in which case the local copy is always kept.
-func (b *Backup) Succeeded(result BackupResult, local, stored bool, storeErr error) {
-	var storeError monad.Maybe[string]
+func (b *Backup) AtStep(step BackupStep) {
+	b.apply(BackupStepped{ID: b.id, App: b.app, Step: step})
+}
 
-	if storeErr != nil {
-		storeError.Set(errorCode(storeErr))
-		local = true
-	}
+// Records the containers about to be stopped, none once they run again. If checkship is cut off in
+// between, the job that comes back starts them.
+func (b *Backup) StopsContainers(ids []string) {
+	b.apply(BackupContainersStopped{ID: b.id, Containers: ids})
+}
+
+// The archive is written. store.Err is set when the copy to the storage failed,
+// in which case the local copy is always kept.
+func (b *Backup) Succeeded(result BackupResult, copies BackupCopies, notRunning ...string) {
+	storeError := copies.settle()
 
 	b.apply(BackupSucceeded{
 		ID:         b.id,
 		App:        b.app,
 		Result:     result,
-		Local:      local,
-		Stored:     stored,
+		Local:      copies.Local,
+		Stored:     copies.Stored,
+		Storage:    copies.Storage,
 		StoreError: storeError,
+		NotRunning: notRunning,
 		FinishedAt: time.Now().UTC(),
 	})
 }
 
-func (b *Backup) Failed(err error) {
+func (b *Backup) Failed(err error, notRunning ...string) {
 	b.apply(BackupFailed{
 		ID:         b.id,
 		App:        b.app,
 		ErrorCode:  errorCode(err),
+		NotRunning: notRunning,
 		FinishedAt: time.Now().UTC(),
 	})
+}
+
+// Gives up on a backup that still waits. Once it has started, its containers may be stopped.
+func (b *Backup) Cancel() error {
+	if b.status != BackupStatusPending {
+		return ErrBackupStarted
+	}
+
+	b.Failed(ErrBackupCancelled)
+
+	return nil
 }
 
 // Runs a failed backup again. inline: the caller runs it itself instead of a job.
@@ -366,35 +439,46 @@ func (b *Backup) Retry(inline bool) error {
 }
 
 // Records where the copies of a finished backup are.
-func (b *Backup) HasCopies(local, stored bool, storeErr error) error {
+func (b *Backup) HasCopies(copies BackupCopies) error {
 	if b.status != BackupStatusSucceeded {
 		return ErrBackupNotFinished
 	}
 
-	var storeError monad.Maybe[string]
+	storeError := copies.settle()
 
-	if storeErr != nil {
-		storeError.Set(errorCode(storeErr))
-		local = true // Never drop the last copy
-	}
-
-	if !local && !stored {
-		local = true
-	}
-
-	if local == b.local && stored == b.stored && storeError == b.storeError {
+	if copies.Local == b.local && copies.Stored == b.stored && copies.Storage == b.storage && storeError == b.storeError {
 		return nil
 	}
 
 	b.apply(BackupLocationsChanged{
 		ID:         b.id,
 		App:        b.app,
-		Local:      local,
-		Stored:     stored,
+		Local:      copies.Local,
+		Stored:     copies.Stored,
+		Storage:    copies.Storage,
 		StoreError: storeError,
 	})
 
 	return nil
+}
+
+// Turns the error into its code, and never lets the last copy go.
+func (c *BackupCopies) settle() (storeError monad.Maybe[string]) {
+	if c.Err != nil {
+		storeError.Set(errorCode(c.Err))
+	}
+
+	if !c.Stored {
+		c.Local = true
+		c.Storage = ""
+	}
+
+	return storeError
+}
+
+// Where the copies are now, to change and give back to HasCopies.
+func (b *Backup) Copies() BackupCopies {
+	return BackupCopies{Local: b.local, Stored: b.stored, Storage: b.storage}
 }
 
 // Checks the backup can be restored and returns what is needed to verify it.
@@ -406,6 +490,12 @@ func (b *Backup) Restorable() (BackupResult, error) {
 	}
 
 	return result, nil
+}
+
+// True for the copies made right before checkship removes the volumes. The containers stay stopped
+// after those, or what they write in between would be lost.
+func (b *Backup) PrecedesRemoval() bool {
+	return b.trigger == BackupTriggerBeforeDelete || b.trigger == BackupTriggerBeforeTargetChange
 }
 
 // Deleting a running backup would leave its job writing an archive nobody owns.
@@ -436,6 +526,8 @@ func (b *Backup) Volumes() []string                 { return b.volumes }
 func (b *Backup) Result() monad.Maybe[BackupResult] { return b.result }
 func (b *Backup) Local() bool                       { return b.local }
 func (b *Backup) Stored() bool                      { return b.stored }
+func (b *Backup) Storage() StorageID                { return b.storage }
+func (b *Backup) Stopped() []string                 { return b.stopped }
 func (b *Backup) StoreError() monad.Maybe[string]   { return b.storeError }
 func (b *Backup) ErrorCode() monad.Maybe[string]    { return b.errorCode }
 func (b *Backup) Requested() shared.Action[auth.UserID] {
@@ -457,11 +549,14 @@ func (b *Backup) apply(e event.Event) {
 		b.status = BackupStatusPending
 	case BackupStarted:
 		b.status = BackupStatusRunning
+	case BackupContainersStopped:
+		b.stopped = v.Containers
 	case BackupSucceeded:
 		b.status = BackupStatusSucceeded
 		b.result.Set(v.Result)
 		b.local = v.Local
 		b.stored = v.Stored
+		b.storage = v.Storage
 		b.storeError = v.StoreError
 		b.errorCode.Unset()
 		b.finishedAt.Set(v.FinishedAt)
@@ -476,6 +571,7 @@ func (b *Backup) apply(e event.Event) {
 	case BackupLocationsChanged:
 		b.local = v.Local
 		b.stored = v.Stored
+		b.storage = v.Storage
 		b.storeError = v.StoreError
 	}
 
@@ -484,6 +580,9 @@ func (b *Backup) apply(e event.Event) {
 
 // Code shown to people for an error: the application error code when there is
 // one, a generic one otherwise (details stay in the logs).
+// The code people see for an error.
+func ErrorCode(err error) string { return errorCode(err) }
+
 func errorCode(err error) string {
 	if appErr, ok := apperr.As[apperr.Error](err); ok {
 		return appErr.Code

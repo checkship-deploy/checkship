@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/checkship-deploy/checkship/internal/deployment/app/expose_checkship_container"
 	"github.com/checkship-deploy/checkship/internal/deployment/domain"
@@ -60,6 +61,8 @@ type (
 		client    *client // Client to use, mostly for testing
 		logger    log.Logger
 		sshConfig ssh.Configurator
+		// How long containers are watched after a restore, to say which ones don't stay up
+		startWatch time.Duration
 	}
 )
 
@@ -69,8 +72,9 @@ type (
 // Multiple goroutine can use the same provider at the same time.
 func New(logger log.Logger, configuration ...DockerOptions) Docker {
 	d := &docker{
-		logger:    logger,
-		sshConfig: ssh.NewFileConfigurator(sshConfigPath),
+		logger:     logger,
+		sshConfig:  ssh.NewFileConfigurator(sshConfigPath),
+		startWatch: defaultStartWatch,
 	}
 
 	for _, opt := range configuration {

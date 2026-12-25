@@ -25,7 +25,7 @@ A deployment that is **pending** or **running** can be cancelled with the **Canc
 - **Pending:** the deployment is cancelled at once and never runs. Its job leaves the [Jobs](/reference/jobs) page, and the deployments queued after it run as usual.
 - **Running:** the deployment stops wherever it is: fetching the source (Git clone, archive extraction), pulling or building images, or starting the containers. It ends within a few seconds, and its log ends with `[WARN] deployment cancelled, stopping`. The next deployment of the same environment only starts once it has really stopped, so two never overlap.
 
-A cancelled deployment shows as **Cancelled**, in grey. It is stored as failed with the error code `deployment_cancelled`, but it is not counted as a failure: the Overview figures, **Needs attention** and the **Failures** drawer leave it out. The **Failed** filter of the Deployments tab still lists it, with its Cancelled badge.
+A cancelled deployment shows as **Cancelled**, in grey. It is stored as failed with the error code `deployment_cancelled`, but it is not counted as a failure: the Overview figures, **Needs attention** and the **Failed deployments** page leave it out. The **Failed** filter of the Deployments tab still lists it, with its Cancelled badge.
 
 Images already pulled or built stay in Docker's cache, so the next deployment doesn't download them again.
 
@@ -37,7 +37,7 @@ Only a deployment of this checkship instance can be stopped while it runs. After
 
 ## Live logs {#live-logs}
 
-The log of a deployment shows **live** on its page while it runs: each line appears as checkship writes it, with a green **Live** marker next to the heading. The page resumes where it was after a network drop (**Reconnecting…**), and falls back to reloading the whole log every few seconds if the stream keeps failing, for example behind a proxy that buffers responses (see [Behind a reverse proxy](/guide/installation#reverse-proxy)).
+The log of a deployment shows **live** on its page while it runs: each line appears as checkship writes it. The page resumes where it was after a network drop (**Reconnecting…**), and falls back to reloading the whole log every few seconds if the stream keeps failing, for example behind a proxy that buffers responses (see [Behind a reverse proxy](/guide/installation#reverse-proxy)).
 
 - **Image downloads** move every second: a layer that is downloading or extracting writes a line when it reaches another tenth of its size, and at least once a second while it moves. On the page, the lines of each layer collapse into one line that updates in place, the way the Docker CLI shows them in a terminal. **Copy** copies the full log, every line included.
 - **Image builds** (BuildKit) can arrive in bursts of a few seconds. BuildKit's plain output only reprints a layer download after 5% or 5 seconds, and when several build steps run in parallel it holds back the output of the ones it isn't showing for up to 10 seconds. These delays are part of BuildKit, not checkship.

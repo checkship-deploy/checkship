@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/checkship-deploy/checkship/internal/auth/domain"
+	"github.com/checkship-deploy/checkship/pkg/apperr"
 	httputils "github.com/checkship-deploy/checkship/pkg/http"
 	"github.com/gin-contrib/sessions"
 	"github.com/gin-gonic/gin"
@@ -18,16 +19,54 @@ const (
 	apiAuthHeader       = "Authorization"
 	apiAuthPrefix       = "Bearer "
 	apiAuthPrefixLength = len(apiAuthPrefix)
+	maxSignInBody       = 16 << 10 // Anyone can send one: don't read more than it needs.
 )
 
-var errUnauthorized = errors.New("unauthorized")
+var (
+	errUnauthorized = errors.New("unauthorized")
+	errOtherSite    = errors.New("sent from another site")
+)
+
+func securityHeaders(ctx *gin.Context) {
+	ctx.Header("Content-Security-Policy", "frame-ancestors 'none'") // Or a page could put the dashboard under its own buttons.
+	ctx.Header("X-Content-Type-Options", "nosniff")
+	ctx.Header("Referrer-Policy", "same-origin")
+	ctx.Next()
+}
+
+// Only the dashboard's own pages can change something with the cookie. SameSite=Strict isn't
+// enough: a deployed app on app.example.com is the same site as checkship.example.com.
+// Browsers send this header over HTTPS and on localhost. Without it (curl, CI), the request goes on.
+func refuseOtherSites(ctx *gin.Context) {
+	switch ctx.GetHeader("Sec-Fetch-Site") {
+	case "same-site", "cross-site":
+		if ctx.Request.Method != http.MethodGet && ctx.Request.Method != http.MethodHead {
+			_ = ctx.AbortWithError(http.StatusForbidden, errOtherSite)
+			return
+		}
+	}
+
+	ctx.Next()
+}
+
+func limitBody(size int64) gin.HandlerFunc {
+	return func(ctx *gin.Context) {
+		ctx.Request.Body = http.MaxBytesReader(ctx.Writer, ctx.Request.Body, size)
+		ctx.Next()
+	}
+}
 
 func (s *server) authenticate(withApiAccess bool) gin.HandlerFunc {
 	return func(ctx *gin.Context) {
-		// First, try to find a user id in the encrypted session cookie
-		sess := sessions.Default(ctx)
-		uid, ok := sess.Get(userSessionKey).(string)
-		failed := !ok || uid == ""
+		// First, try to find the session of the cookie
+		session, err := s.cookieSession(ctx)
+
+		if err != nil && !errors.Is(err, apperr.ErrNotFound) {
+			httputils.HandleError(s, ctx, err)
+			return
+		}
+
+		failed := err != nil
 
 		// If it failed and api access is not allowed, return early
 		if failed && !withApiAccess {
@@ -35,9 +74,17 @@ func (s *server) authenticate(withApiAccess bool) gin.HandlerFunc {
 			return
 		}
 
-		// Else, if we do not fail, the user id has been found, go on
+		// Else, if we do not fail, the session has been found, go on
 		if !failed {
-			ctx.Request = ctx.Request.WithContext(domain.WithUserID(ctx.Request.Context(), domain.UserID(uid)))
+			c := ctx.Request.Context()
+
+			if now := time.Now().UTC(); session.IsSeenAgain(now) {
+				if err := s.sessionsStore.MarkSessionSeen(c, session.ID, now); err != nil {
+					s.logger.Warnw("could not update the last use of a session", "error", err)
+				}
+			}
+
+			ctx.Request = ctx.Request.WithContext(domain.WithSessionID(domain.WithUserID(c, session.UserID), session.ID))
 			ctx.Next()
 			return
 		}
@@ -62,6 +109,17 @@ func (s *server) authenticate(withApiAccess bool) gin.HandlerFunc {
 
 		ctx.Next()
 	}
+}
+
+// Not found without a cookie, or when its session has ended.
+func (s *server) cookieSession(ctx *gin.Context) (domain.Session, error) {
+	token, _ := sessions.Default(ctx).Get(userSessionKey).(string)
+
+	if token == "" {
+		return domain.Session{}, apperr.ErrNotFound
+	}
+
+	return s.sessionsStore.GetSessionByToken(ctx.Request.Context(), domain.SessionToken(token))
 }
 
 func (s *server) requestLogger(ctx *gin.Context) {

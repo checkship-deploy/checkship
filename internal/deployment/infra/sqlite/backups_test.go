@@ -39,7 +39,7 @@ func Test_BackupsStore(t *testing.T) {
 			SHA256:  "abc",
 			Volumes: []volumearchive.VolumeStats{{Key: "dbdata", Size: 400, Files: 2}},
 			Skipped: []volumearchive.SkippedMount{{Service: "worker", Kind: "bind", Source: "./cache", Target: "/cache"}},
-		}, true, false, apperr.Wrap(domain.ErrStorageUnreachable, nil))
+		}, domain.BackupCopies{Local: true, Err: apperr.Wrap(domain.ErrStorageUnreachable, nil)})
 		assert.Nil(t, store.Write(ctx.Context, &got))
 
 		got, err = store.GetByID(ctx.Context, b.ID())
@@ -52,10 +52,11 @@ func Test_BackupsStore(t *testing.T) {
 		assert.Equal(t, int64(412), result.Size)
 		assert.HasLength(t, 1, result.Skipped)
 
-		assert.Nil(t, got.HasCopies(true, true, nil))
+		assert.Nil(t, got.HasCopies(domain.BackupCopies{Local: true, Stored: true, Storage: "external:s3.example.com/b/"}))
 		assert.Nil(t, store.Write(ctx.Context, &got))
 		got, _ = store.GetByID(ctx.Context, b.ID())
 		assert.True(t, got.Stored())
+		assert.Equal(t, domain.StorageID("external:s3.example.com/b/"), got.Storage())
 		assert.False(t, got.StoreError().HasValue())
 
 		list, err := store.GetByApp(ctx.Context, app.ID())

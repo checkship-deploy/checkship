@@ -10,6 +10,14 @@ When switching from a major version to another one (ex. `v1.x.x` to `v2.x.x`), c
 You should always **make a backup** before updating **checkship** to make sure you don't lose anything if something goes wrong.
 :::
 
+::: info
+The first update to a version with **Settings › Devices** signs every device out once. Sign in again with the same email and password.
+:::
+
+::: info
+Versions that move backups to another storage have a new job, `deployment.command.move_backups`. It needs nothing from you, unless every runner in your configuration lists its `jobs`: add it to one of them, or **checkship** doesn't start. See [runners](/guide/configuration#runners).
+:::
+
 ## With Compose
 
 Go where the initial `compose.yml` file has been created and run:

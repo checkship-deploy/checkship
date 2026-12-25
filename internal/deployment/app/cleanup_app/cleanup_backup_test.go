@@ -9,12 +9,14 @@ import (
 	"time"
 
 	authfixture "github.com/checkship-deploy/checkship/internal/auth/fixture"
+	"github.com/checkship-deploy/checkship/internal/deployment/app"
 	"github.com/checkship-deploy/checkship/internal/deployment/app/backup_volumes"
 	"github.com/checkship-deploy/checkship/internal/deployment/app/cleanup_app"
 	"github.com/checkship-deploy/checkship/internal/deployment/domain"
 	"github.com/checkship-deploy/checkship/internal/deployment/fixture"
 	"github.com/checkship-deploy/checkship/internal/deployment/infra/backupstore"
 	"github.com/checkship-deploy/checkship/pkg/assert"
+	"github.com/checkship-deploy/checkship/pkg/bus"
 	"github.com/checkship-deploy/checkship/pkg/log"
 	"github.com/checkship-deploy/checkship/pkg/must"
 	"github.com/checkship-deploy/checkship/pkg/volumearchive"
@@ -174,5 +176,48 @@ func Test_CleanupAppBackup(t *testing.T) {
 		assert.True(t, provider.cleaned)
 		assert.Equal(t, 0, provider.backups)
 		assert.HasLength(t, 0, backups(t, e))
+	})
+}
+
+type groupScheduler struct{ options []bus.CreateOptions }
+
+func (s *groupScheduler) Queue(_ context.Context, _ bus.Schedulable, options ...bus.JobOptions) error {
+	var o bus.CreateOptions
+	for _, set := range options {
+		set(&o)
+	}
+	s.options = append(s.options, o)
+	return nil
+}
+
+func Test_CleanupAppGroup(t *testing.T) {
+	application := fixture.App(fixture.WithAppName("blog"), fixture.WithEnvironmentConfig(domain.NewEnvironmentConfig("a"), domain.NewEnvironmentConfig("a")))
+	group := func(env domain.Environment) string {
+		return app.EnvironmentGroup(domain.ProjectName("blog", env, application.ID()))
+	}
+
+	check := func(t *testing.T, s *groupScheduler, envs ...domain.Environment) {
+		assert.HasLength(t, len(envs), s.options)
+		for i, env := range envs {
+			assert.Equal(t, group(env), s.options[i].Group.MustGet())
+			assert.Equal(t, bus.JobPolicyCancellable|bus.JobPolicyNotOnceStarted, s.options[i].Policy)
+		}
+	}
+
+	// A restore in the same group is over before its volumes are removed, or doesn't start
+	t.Run("should wait for the backups and restores of the environment when the app is deleted", func(t *testing.T) {
+		application.RequestCleanup("uid")
+		s := &groupScheduler{}
+		assert.Nil(t, cleanup_app.OnAppCleanupRequestedHandler(s)(context.Background(), assert.EventIs[domain.AppCleanupRequested](t, &application, 1)))
+		check(t, s, domain.Production, domain.Staging)
+	})
+
+	t.Run("should wait for them when the environment moves", func(t *testing.T) {
+		moved := fixture.App(fixture.WithAppName("blog"), fixture.WithEnvironmentConfig(domain.NewEnvironmentConfig("a"), domain.NewEnvironmentConfig("a")))
+		assert.Nil(t, moved.HasStagingConfig(domain.NewEnvironmentConfigRequirement(domain.NewEnvironmentConfig("b"), true, true)))
+		s := &groupScheduler{}
+		assert.Nil(t, cleanup_app.OnAppEnvChangedHandler(s)(context.Background(), assert.EventIs[domain.AppEnvChanged](t, &moved, 1)))
+		assert.HasLength(t, 1, s.options)
+		assert.Equal(t, app.EnvironmentGroup(domain.ProjectName("blog", domain.Staging, moved.ID())), s.options[0].Group.MustGet())
 	})
 }

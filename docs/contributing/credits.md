@@ -15,9 +15,9 @@
 
 **Dashboard**
 
-- [Svelte](https://svelte.dev) and [SvelteKit](https://svelte.dev/docs/kit)
-- [shadcn-svelte](https://www.shadcn-svelte.com) and [Bits UI](https://bits-ui.com) for the components, [Tailwind CSS](https://tailwindcss.com) for the styles
-- [Hugeicons](https://hugeicons.com) for the icons, [Inter](https://rsms.me/inter/) for the type, and [Shiki](https://shiki.style) to highlight code
+- [Next.js](https://nextjs.org) and [React](https://react.dev) for the pages
+- [Radix UI](https://www.radix-ui.com) for the menus and tooltips, [TanStack Query](https://tanstack.com/query) to load data, [Tailwind CSS](https://tailwindcss.com) for the styles
+- [Phosphor Icons](https://phosphoricons.com) for the icons, [Geist](https://vercel.com/font) and [Atkinson Hyperlegible Next](https://www.brailleinstitute.org/freefont/) for the type
 
 **On your targets**
 

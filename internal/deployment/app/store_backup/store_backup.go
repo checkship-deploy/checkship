@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/checkship-deploy/checkship/internal/deployment/app/move_backups"
 	"github.com/checkship-deploy/checkship/internal/deployment/domain"
 	"github.com/checkship-deploy/checkship/pkg/apperr"
 	"github.com/checkship-deploy/checkship/pkg/bus"
@@ -11,14 +12,14 @@ import (
 )
 
 type (
-	// Ask for a backup kept in the data folder only to be copied to the storage again.
+	// Ask for a backup that is not in the storage to be copied there again.
 	Request struct {
 		bus.Command[bus.UnitType]
 
 		ID string `json:"-"`
 	}
 
-	// Copies the local archive of a backup to the storage.
+	// Copies the archive of a backup to the storage.
 	Command struct {
 		bus.Command[bus.UnitType]
 
@@ -38,7 +39,7 @@ func RequestHandler(reader domain.BackupsReader, scheduler bus.Scheduler) bus.Re
 			return bus.Unit, err
 		}
 
-		if !backup.Local() || backup.Status() != domain.BackupStatusSucceeded {
+		if backup.Status() != domain.BackupStatusSucceeded {
 			return bus.Unit, domain.ErrBackupNotFinished
 		}
 
@@ -46,12 +47,29 @@ func RequestHandler(reader domain.BackupsReader, scheduler bus.Scheduler) bus.Re
 	}
 }
 
-func Handler(
-	reader domain.BackupsReader,
-	writer domain.BackupsWriter,
-	files domain.BackupFiles,
-	logger log.Logger,
-) bus.RequestHandler[bus.UnitType, Command] {
+// An uploaded archive is only here at first: it goes to the storage like any other. The others were
+// already sent, or say why they couldn't be.
+func OnBackupSucceededHandler(storage domain.BackupStorageReader, scheduler bus.Scheduler) bus.SignalHandler[domain.BackupSucceeded] {
+	return func(ctx context.Context, evt domain.BackupSucceeded) error {
+		if evt.Stored || evt.StoreError.HasValue() {
+			return nil
+		}
+
+		settings, err := storage.Get(ctx)
+
+		if err != nil {
+			return err
+		}
+
+		if settings.Mode() == domain.BackupStorageLocal {
+			return nil
+		}
+
+		return scheduler.Queue(ctx, Command{ID: string(evt.ID)}, bus.WithPolicy(bus.JobPolicyMerge|bus.JobPolicyCancellable))
+	}
+}
+
+func Handler(reader domain.BackupsReader, mover *move_backups.Mover, logger log.Logger) bus.RequestHandler[bus.UnitType, Command] {
 	return func(ctx context.Context, cmd Command) (bus.UnitType, error) {
 		backup, err := reader.GetByID(ctx, domain.BackupID(cmd.ID))
 
@@ -63,29 +81,15 @@ func Handler(
 			return bus.Unit, err
 		}
 
-		if !backup.Local() || backup.Status() != domain.BackupStatusSucceeded {
+		if backup.Status() != domain.BackupStatusSucceeded {
 			return bus.Unit, nil
 		}
 
-		store, storeErr := files.Store(ctx, backup)
-		local := true
-
-		if store.Stored && !store.KeepLocal {
-			if err = files.RemoveLocal(ctx, backup); err == nil {
-				local = false
-			} else {
-				logger.Warnw("could not remove the local copy of a stored backup", "backup", backup.ID(), "error", err)
-			}
+		// The backup says why, and can be sent again from the dashboard
+		if err = mover.Move(ctx, backup); err != nil {
+			logger.Warnw("backup not copied to the storage", "backup", backup.ID(), "error", err)
 		}
 
-		if storeErr != nil {
-			logger.Warnw("backup still kept in the data folder only", "backup", backup.ID(), "error", storeErr)
-		}
-
-		if err = backup.HasCopies(local, store.Stored || backup.Stored(), storeErr); err != nil {
-			return bus.Unit, err
-		}
-
-		return bus.Unit, writer.Write(ctx, &backup)
+		return bus.Unit, nil
 	}
 }

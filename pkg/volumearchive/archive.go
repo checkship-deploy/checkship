@@ -351,13 +351,27 @@ func (r *Reader) Volumes(include func(key string) bool, fn func(key string, root
 		return err
 	}
 
-	var currentKey string
+	var (
+		currentKey string
+		seen       = make(map[string]bool, len(r.manifest.Volumes))
+	)
 
 	for {
 		hdr, err := r.tr.Next()
 
 		if errors.Is(err, io.EOF) {
-			return finish(nil)
+			if err = finish(nil); err != nil {
+				return err
+			}
+
+			// A volume that was promised and is not there must not look like one that was read
+			for _, v := range r.manifest.Volumes {
+				if !seen[v.Key] && (include == nil || include(v.Key)) {
+					return ErrUnknownVolume
+				}
+			}
+
+			return nil
 		}
 
 		if err != nil {
@@ -379,6 +393,11 @@ func (r *Reader) Volumes(include func(key string) bool, fn func(key string, root
 				return err
 			}
 
+			if seen[key] {
+				return ErrVolumeWritten // Its second part would replace the first
+			}
+
+			seen[key] = true
 			currentKey = key
 
 			if include == nil || include(key) {

@@ -1,5 +1,5 @@
-serve-front: # Launch the frontend dev server
-	cd cmd/serve/front && npm i && npm run dev
+serve-web: # Launch the Next.js dev server, the API comes from serve-back
+	cd cmd/serve/web && npm i && npm run dev
 
 serve-docs: # Launch the docs dev server
 	npm i && npm run docs:dev
@@ -8,10 +8,10 @@ serve-back: # Launch the backend API and creates an admin user if needed
 	ADMIN_EMAIL=admin@example.com ADMIN_PASSWORD=admin LOG_LEVEL=debug go run main.go serve
 
 test-front: # Launch the frontend tests
-	cd cmd/serve/front && npm i && npm test && cd ../../..
+	cd cmd/serve/web && npm i && npm test
 
-test-e2e: # Launch the end-to-end tests (builds the dashboard, runs the Go server, drives Chromium)
-	cd cmd/serve/front && npm i && npx playwright install chromium && npm run test:e2e && cd ../../..
+test-e2e: build-front # Launch the end-to-end tests (runs the Go server, drives Chromium)
+	cd cmd/serve/web && npx playwright install chromium && npm run test:e2e
 
 test-back: # Launch the backend tests
 	go vet ./...
@@ -26,7 +26,7 @@ outdated: # Print direct dependencies and their latest version
 	go list -v -u -m -f '{{if not .Indirect}}{{.}}{{end}}' all
 
 build-front: # Build the frontend
-	cd cmd/serve/front && npm i && npm run build && cd ../../..
+	cd cmd/serve/web && npm i && npm run build
 
 build-back: # Build the backend
 	go build -tags release -ldflags="-s -w" -o checkship

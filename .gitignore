@@ -6,4 +6,10 @@ node_modules
 docs/.vitepress/dist
 docs/.vitepress/cache
 .claude/settings.local.json
+.agents
 examples/postgres-pgadmin/.secrets.env
+*.bak
+coverage.txt
+.env
+.env.*
+!.env.example

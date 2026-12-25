@@ -1,13 +1,16 @@
 package serve
 
 import (
+	"errors"
 	nethttp "net/http"
 
+	"github.com/checkship-deploy/checkship/internal/deployment/app/cancel_backup"
 	"github.com/checkship-deploy/checkship/internal/deployment/app/delete_backup"
 	"github.com/checkship-deploy/checkship/internal/deployment/app/get_app_volumes"
 	"github.com/checkship-deploy/checkship/internal/deployment/app/get_backup_archive"
 	"github.com/checkship-deploy/checkship/internal/deployment/app/get_backup_storage"
 	"github.com/checkship-deploy/checkship/internal/deployment/app/get_backups"
+	"github.com/checkship-deploy/checkship/internal/deployment/app/move_backups"
 	"github.com/checkship-deploy/checkship/internal/deployment/app/request_backup"
 	"github.com/checkship-deploy/checkship/internal/deployment/app/request_restore"
 	"github.com/checkship-deploy/checkship/internal/deployment/app/retry_backup"
@@ -22,6 +25,9 @@ import (
 
 // Multipart overhead allowed on top of the archive itself (boundaries, other fields).
 const uploadOverhead = 1 << 20
+
+// Kept in memory while it is read, the rest goes to a temporary file.
+const uploadMemory = 32 << 20
 
 func (s *server) appVolumesHandler() gin.HandlerFunc {
 	return http.Send(s, func(c *gin.Context) error {
@@ -91,14 +97,73 @@ func (s *server) requestBackupHandler() gin.HandlerFunc {
 
 func (s *server) uploadBackupHandler() gin.HandlerFunc {
 	return func(c *gin.Context) {
+		limit := s.options.BackupsMaxUploadSize() + uploadOverhead
+
+		// Say so before reading gigabytes for nothing, when the client says how large it is
+		if c.Request.ContentLength > limit {
+			refuseLargeUpload(s, c)
+			return
+		}
+
 		// Refuse oversized bodies before they are written to a temporary file
-		c.Request.Body = nethttp.MaxBytesReader(c.Writer, c.Request.Body, s.options.BackupsMaxUploadSize()+uploadOverhead)
+		c.Request.Body = nethttp.MaxBytesReader(c.Writer, c.Request.Body, limit)
+
+		// Files over 32 MB are written to the temporary folder, and Go leaves them there
+		defer func() {
+			if c.Request.MultipartForm != nil {
+				_ = c.Request.MultipartForm.RemoveAll()
+			}
+		}()
+
+		var tooLarge *nethttp.MaxBytesError
+
+		if err := c.Request.ParseMultipartForm(uploadMemory); errors.As(err, &tooLarge) {
+			refuseLargeUpload(s, c)
+			return
+		}
 
 		http.Bind(s, func(c *gin.Context, cmd upload_backup.Command) error {
 			cmd.AppID = c.Param("id")
 			return sendBackupCreated(s, c, cmd)
 		})(c)
 	}
+}
+
+func refuseLargeUpload(s *server, c *gin.Context) {
+	http.Send(s, func(*gin.Context) error { return upload_backup.ErrArchiveTooLarge })(c)
+}
+
+func (s *server) cancelBackupHandler() gin.HandlerFunc {
+	return http.Send(s, func(c *gin.Context) error {
+		if _, err := bus.Send(s.bus, c.Request.Context(), cancel_backup.Command{ID: c.Param("id")}); err != nil {
+			return err
+		}
+
+		return http.NoContent(c)
+	})
+}
+
+func (s *server) cancelRestoreHandler() gin.HandlerFunc {
+	return http.Send(s, func(c *gin.Context) error {
+		if _, err := bus.Send(s.bus, c.Request.Context(), cancel_backup.RestoreCommand{
+			BackupID: c.Param("id"),
+			ID:       c.Param("restore"),
+		}); err != nil {
+			return err
+		}
+
+		return http.NoContent(c)
+	})
+}
+
+func (s *server) moveBackupsHandler() gin.HandlerFunc {
+	return http.Send(s, func(c *gin.Context) error {
+		if _, err := bus.Send(s.bus, c.Request.Context(), move_backups.Request{}); err != nil {
+			return err
+		}
+
+		return http.NoContent(c)
+	})
 }
 
 func (s *server) deleteBackupHandler() gin.HandlerFunc {

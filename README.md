@@ -40,7 +40,7 @@ Then open http://localhost:8080 and sign in with the credentials above. The [qui
 
 ```sh
 make serve-back    # API on :8080 with an admin@example.com / admin account
-make serve-front   # dashboard dev server, proxies /api/v1 to the API
+make serve-web     # dashboard dev server, gets its data from the API
 make test          # frontend and backend tests
 make build         # builds the dashboard, then the ./checkship binary
 npm run build:icons  # regenerates assets/brand/icon.png and icon.ico from the brand mark

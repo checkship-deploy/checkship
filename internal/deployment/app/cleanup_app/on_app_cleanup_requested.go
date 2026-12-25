@@ -30,7 +30,7 @@ func OnAppCleanupRequestedHandler(scheduler bus.Scheduler, options ...Options) b
 				Backup:      backup,
 				Trigger:     string(domain.BackupTriggerBeforeDelete),
 				RequestedBy: string(evt.Requested.By()),
-			}, bus.WithPolicy(bus.JobPolicyCancellable)); err != nil {
+			}, jobOptions(evt.Name, env.name, evt.ID)...); err != nil {
 				return err
 			}
 		}

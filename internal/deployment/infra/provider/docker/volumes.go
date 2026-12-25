@@ -3,7 +3,6 @@ package docker
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"regexp"
 	"slices"
@@ -12,9 +11,9 @@ import (
 
 	"github.com/checkship-deploy/checkship/internal/deployment/domain"
 	"github.com/checkship-deploy/checkship/pkg/apperr"
-	"github.com/checkship-deploy/checkship/pkg/id"
 	"github.com/checkship-deploy/checkship/pkg/volumearchive"
 	"github.com/docker/compose/v2/pkg/api"
+	"github.com/docker/docker/api/types"
 	"github.com/docker/docker/api/types/container"
 	"github.com/docker/docker/api/types/filters"
 	"github.com/docker/docker/api/types/image"
@@ -24,10 +23,7 @@ import (
 )
 
 const (
-	HelperLabel        = "app.checkship.helper" // Marks the short-lived containers used to copy volumes
 	DefaultHelperImage = "busybox:1.37"
-	helperMountPath    = "/v"
-	helperRootName     = "v" // Name Docker gives to the root entry when copying helperMountPath
 	cleanupTimeout     = 2 * time.Minute
 )
 
@@ -66,6 +62,10 @@ func (d *docker) BackupVolumes(
 
 	defer client.Close()
 
+	if err = client.removeLeftovers(ctx, options.Owner); err != nil {
+		return result, err
+	}
+
 	criteria := appFilters(app, target, env)
 	volumes, skipped, err := client.appVolumes(ctx, criteria)
 
@@ -91,17 +91,23 @@ func (d *docker) BackupVolumes(
 		manifest.Volumes[i] = volumearchive.ManifestVolume{Key: v.Key, DockerName: v.DockerName, Driver: v.Driver}
 	}
 
-	helperImage := helperImageOrDefault(options.HelperImage)
+	helper := helperSpec{image: helperImageOrDefault(options.HelperImage), target: target.ID(), owner: options.Owner}
 
-	if err = client.ensureImage(ctx, helperImage); err != nil {
+	if err = client.ensureImage(ctx, helper.image); err != nil {
 		return result, err
 	}
 
 	if options.StopContainers {
-		stopped, err := client.stopRunning(ctx, criteria)
+		stopped, err := client.stopContainers(ctx, criteria, selected, options.Interruptible)
 
+		// Whatever happened, the application runs again. An archive that is complete stays a good backup
+		// even if one of its containers doesn't start.
 		defer func() {
-			finalErr = errors.Join(finalErr, client.startAll(stopped))
+			if finalErr == nil && options.LeaveStopped {
+				return
+			}
+
+			result.NotRunning = d.startAgain(client, stopped, options.OnStop)
 		}()
 
 		if err != nil {
@@ -116,7 +122,7 @@ func (d *docker) BackupVolumes(
 	}
 
 	for _, v := range selected {
-		if err = client.copyVolumeOut(ctx, target, helperImage, v, archive); err != nil {
+		if err = client.copyVolumeOut(ctx, helper, v, archive); err != nil {
 			return result, err
 		}
 	}
@@ -127,7 +133,10 @@ func (d *docker) BackupVolumes(
 		return result, err
 	}
 
-	return domain.BackupVolumesResult{Manifest: manifest, Summary: summary}, nil
+	result.Manifest = manifest
+	result.Summary = summary
+
+	return result, nil
 }
 
 func (d *docker) RestoreVolumes(
@@ -137,11 +146,11 @@ func (d *docker) RestoreVolumes(
 	env domain.Environment,
 	options domain.RestoreVolumesOptions,
 	r io.Reader,
-) (restored []string, finalErr error) {
+) (result domain.RestoreVolumesResult, finalErr error) {
 	archive, err := volumearchive.Open(r)
 
 	if err != nil {
-		return nil, err
+		return result, err
 	}
 
 	defer archive.Close()
@@ -150,23 +159,27 @@ func (d *docker) RestoreVolumes(
 
 	for _, key := range options.Volumes {
 		if !manifest.HasVolume(key) {
-			return nil, domain.ErrVolumeNotFound
+			return result, domain.ErrVolumeNotFound
 		}
 	}
 
 	client, err := d.connect(ctx, nil, target)
 
 	if err != nil {
-		return nil, err
+		return result, err
 	}
 
 	defer client.Close()
+
+	if err = client.removeLeftovers(ctx, options.Owner); err != nil {
+		return result, err
+	}
 
 	criteria := appFilters(app, target, env)
 	existing, _, err := client.appVolumes(ctx, criteria)
 
 	if err != nil {
-		return nil, err
+		return result, err
 	}
 
 	byKey := make(map[string]domain.VolumeInfo, len(existing))
@@ -186,48 +199,120 @@ func (d *docker) RestoreVolumes(
 		return declared
 	}
 
-	if !slices.ContainsFunc(manifest.Volumes, func(v volumearchive.ManifestVolume) bool { return include(v.Key) }) {
-		return nil, domain.ErrNoVolumes
+	var keys []string
+
+	for _, v := range manifest.Volumes {
+		if include(v.Key) {
+			keys = append(keys, v.Key)
+		}
 	}
 
-	helperImage := helperImageOrDefault(options.HelperImage)
-
-	if err = client.ensureImage(ctx, helperImage); err != nil {
-		return nil, err
+	if len(keys) == 0 {
+		return result, domain.ErrNoVolumes
 	}
 
-	stopped, err := client.stopRunning(ctx, criteria)
+	if err = client.refuseShared(ctx, target, app, env, keys); err != nil {
+		return result, err
+	}
+
+	helper := helperSpec{image: helperImageOrDefault(options.HelperImage), target: target.ID(), owner: options.Owner}
+
+	if err = client.ensureImage(ctx, helper.image); err != nil {
+		return result, err
+	}
+
+	// Everything that can fail comes before the first container is stopped: the volumes to create, and
+	// the room they all need.
+	var created []string
 
 	defer func() {
-		finalErr = errors.Join(finalErr, client.startAll(stopped))
+		if finalErr != nil {
+			client.removeVolumes(created)
+		}
 	}()
 
-	if err != nil {
-		return nil, err
-	}
+	volumes := make([]domain.VolumeInfo, len(keys))
 
-	err = archive.Volumes(include, func(key string, root *volumearchive.RootInfo, content io.Reader) error {
+	for i, key := range keys {
 		v, found := byKey[key]
 
 		if !found {
-			created, err := client.createAppVolume(ctx, target, app, env, options.ProjectName, key)
+			if v, err = client.createAppVolume(ctx, target, app, env, options.ProjectName, key); err != nil {
+				return result, err
+			}
 
-			if err != nil {
+			created = append(created, v.DockerName)
+			byKey[key] = v
+		}
+
+		volumes[i] = v
+	}
+
+	if err = client.checkRoom(ctx, helper, volumes, options.Sizes); err != nil {
+		if errors.Is(err, domain.ErrTargetDiskFull) {
+			return result, err
+		}
+
+		d.logger.Warnw("could not check the room left on the target before a restore", "target", target.ID(), "error", err)
+	}
+
+	step := func(step domain.RestoreStep) error {
+		if options.OnStep == nil {
+			return nil
+		}
+
+		return options.OnStep(step)
+	}
+
+	if err = step(domain.RestoreStepStopping); err != nil {
+		return result, err
+	}
+
+	stopped, err := client.stopContainers(ctx, criteria, volumes, options.Interruptible)
+
+	if err == nil {
+		err = step(domain.RestoreStepReplacing)
+	}
+
+	if err == nil {
+		err = archive.Volumes(include, func(key string, root *volumearchive.RootInfo, content io.Reader) error {
+			v := byKey[key]
+
+			if !slices.Contains(created, v.DockerName) {
+				result.Touched = append(result.Touched, key)
+			}
+
+			if err := client.copyVolumeIn(ctx, helper, v, root, content); err != nil {
 				return err
 			}
 
-			v = created
+			result.Restored = append(result.Restored, key)
+			return nil
+		})
+	}
+
+	if err != nil {
+		// An application must not start on half of its data. The caller puts the safety backup back.
+		if len(result.Touched) == 0 && !options.Dirty {
+			result.NotRunning = d.startAgain(client, stopped, options.OnStop)
 		}
 
-		if err := client.copyVolumeIn(ctx, target, helperImage, v, root, content); err != nil {
-			return err
+		return result, err
+	}
+
+	if err = step(domain.RestoreStepStarting); err != nil {
+		d.logger.Warnw("could not record the step of a restore", "error", err)
+	}
+
+	result.NotRunning = d.startAgain(client, stopped, options.OnStop)
+
+	for _, service := range client.watch(ctx, stopped, d.startWatch) {
+		if !slices.Contains(result.NotRunning, service) {
+			result.NotRunning = append(result.NotRunning, service)
 		}
+	}
 
-		restored = append(restored, key)
-		return nil
-	})
-
-	return restored, err
+	return result, nil
 }
 
 // Named volumes managed by checkship for the given filters, and the other mounts
@@ -374,146 +459,6 @@ func (c *client) ensureImage(ctx context.Context, ref string) error {
 	return nil
 }
 
-// Stops the running containers matching the filters and returns their IDs.
-func (c *client) stopRunning(ctx context.Context, criteria filters.Args) ([]string, error) {
-	running := criteria.Clone()
-	running.Add("status", "running")
-
-	containers, err := c.api.ContainerList(ctx, container.ListOptions{Filters: running})
-
-	if err != nil {
-		return nil, err
-	}
-
-	stopped := make([]string, 0, len(containers))
-
-	for _, cont := range containers {
-		if err = c.api.ContainerStop(ctx, cont.ID, container.StopOptions{}); err != nil {
-			return stopped, err
-		}
-
-		stopped = append(stopped, cont.ID)
-	}
-
-	return stopped, nil
-}
-
-// Starts the given containers again. Runs even when the job context is done, so
-// an interrupted copy does not leave the application down.
-func (c *client) startAll(ids []string) error {
-	if len(ids) == 0 {
-		return nil
-	}
-
-	ctx, cancel := context.WithTimeout(context.Background(), cleanupTimeout)
-	defer cancel()
-
-	var errs []error
-
-	for _, id := range ids {
-		if err := c.api.ContainerStart(ctx, id, container.StartOptions{}); err != nil {
-			errs = append(errs, fmt.Errorf("starting container %s again: %w", id, err))
-		}
-	}
-
-	return errors.Join(errs...)
-}
-
-// Creates a container that mounts a volume at helperMountPath. It is only
-// started when cmd is given.
-func (c *client) createHelper(ctx context.Context, target domain.Target, helperImage, volumeName string, readOnly bool, cmd []string) (string, error) {
-	resp, err := c.api.ContainerCreate(ctx,
-		&container.Config{
-			Image:  helperImage,
-			Cmd:    cmd,
-			Labels: map[string]string{HelperLabel: "true", TargetLabel: string(target.ID())},
-		},
-		&container.HostConfig{
-			Mounts:      []mount.Mount{{Type: mount.TypeVolume, Source: volumeName, Target: helperMountPath, ReadOnly: readOnly}},
-			NetworkMode: "none",
-		},
-		nil, nil, "checkship-helper-"+id.New[string](),
-	)
-
-	if err != nil {
-		return "", err
-	}
-
-	return resp.ID, nil
-}
-
-func (c *client) removeHelper(id string) error {
-	ctx, cancel := context.WithTimeout(context.Background(), cleanupTimeout)
-	defer cancel()
-
-	return c.api.ContainerRemove(ctx, id, container.RemoveOptions{Force: true})
-}
-
-func (c *client) copyVolumeOut(ctx context.Context, target domain.Target, helperImage string, v domain.VolumeInfo, archive *volumearchive.Writer) (err error) {
-	helper, err := c.createHelper(ctx, target, helperImage, v.DockerName, true, nil)
-
-	if err != nil {
-		return err
-	}
-
-	defer func() { err = errors.Join(err, c.removeHelper(helper)) }()
-
-	content, _, err := c.api.CopyFromContainer(ctx, helper, helperMountPath)
-
-	if err != nil {
-		return apperr.Wrap(domain.ErrVolumeCopyFailed, err)
-	}
-
-	defer content.Close()
-
-	if _, err = archive.AddVolume(v.Key, content, helperRootName); err != nil {
-		return apperr.Wrap(domain.ErrVolumeCopyFailed, err)
-	}
-
-	return nil
-}
-
-func (c *client) copyVolumeIn(ctx context.Context, target domain.Target, helperImage string, v domain.VolumeInfo, root *volumearchive.RootInfo, content io.Reader) (err error) {
-	// Empty the volume first so files removed since the backup do not come back,
-	// and give its root the owner and mode it had.
-	script := "find " + helperMountPath + " -mindepth 1 -delete"
-
-	if root != nil {
-		script += fmt.Sprintf(" && chown %d:%d %s && chmod %o %s", root.UID, root.GID, helperMountPath, root.Mode&0o7777, helperMountPath)
-	}
-
-	helper, err := c.createHelper(ctx, target, helperImage, v.DockerName, false, []string{"sh", "-c", script})
-
-	if err != nil {
-		return err
-	}
-
-	defer func() { err = errors.Join(err, c.removeHelper(helper)) }()
-
-	waitCh, errCh := c.api.ContainerWait(ctx, helper, container.WaitConditionNextExit)
-
-	if err = c.api.ContainerStart(ctx, helper, container.StartOptions{}); err != nil {
-		return apperr.Wrap(domain.ErrVolumeCopyFailed, err)
-	}
-
-	select {
-	case <-ctx.Done():
-		return ctx.Err()
-	case err = <-errCh:
-		return apperr.Wrap(domain.ErrVolumeCopyFailed, err)
-	case res := <-waitCh:
-		if res.StatusCode != 0 {
-			return apperr.Wrap(domain.ErrVolumeCopyFailed, fmt.Errorf("emptying volume %s exited with %d", v.DockerName, res.StatusCode))
-		}
-	}
-
-	if err = c.api.CopyToContainer(ctx, helper, helperMountPath, content, container.CopyToContainerOptions{CopyUIDGID: true}); err != nil {
-		return apperr.Wrap(domain.ErrVolumeCopyFailed, err)
-	}
-
-	return nil
-}
-
 // Creates a volume the way compose would, so the next deployment adopts it
 // instead of refusing it.
 func (c *client) createAppVolume(ctx context.Context, target domain.Target, app domain.AppID, env domain.Environment, projectName, key string) (domain.VolumeInfo, error) {
@@ -522,6 +467,15 @@ func (c *client) createAppVolume(ctx context.Context, target domain.Target, app 
 	}
 
 	name := projectName + "_" + key
+
+	// Docker gives an existing volume back when asked to create it. This one is not in the volumes of the
+	// environment, so it belongs to something else.
+	if _, err := c.api.VolumeInspect(ctx, name); err == nil {
+		return domain.VolumeInfo{}, domain.ErrVolumeShared
+	} else if !errdefs.IsNotFound(err) {
+		return domain.VolumeInfo{}, err
+	}
+
 	created, err := c.api.VolumeCreate(ctx, volume.CreateOptions{
 		Name:   name,
 		Driver: "local",
@@ -540,4 +494,44 @@ func (c *client) createAppVolume(ctx context.Context, target domain.Target, app 
 	}
 
 	return domain.VolumeInfo{Key: key, DockerName: created.Name, Driver: created.Driver}, nil
+}
+
+// Removes the volumes a failed restore created, nothing uses them yet.
+func (c *client) removeVolumes(names []string) {
+	ctx, cancel := context.WithTimeout(context.Background(), cleanupTimeout)
+	defer cancel()
+
+	for _, name := range names {
+		_ = c.api.VolumeRemove(ctx, name, false)
+	}
+}
+
+// A volume with its own name in the compose file (`name:`) is the same one in both environments, and
+// belongs to the first that was deployed. Restoring the other would replace the data of the first.
+func (c *client) refuseShared(ctx context.Context, target domain.Target, app domain.AppID, env domain.Environment, keys []string) error {
+	list, err := c.api.VolumeList(ctx, volume.ListOptions{Filters: filters.NewArgs(filters.Arg("label", AppLabel+"="+string(app)))})
+
+	if err != nil {
+		return err
+	}
+
+	containers, err := c.api.ContainerList(ctx, container.ListOptions{All: true, Filters: appFilters(app, target, env)})
+
+	if err != nil {
+		return err
+	}
+
+	for _, v := range list.Volumes {
+		if v.Labels[EnvironmentLabel] == string(env) || !slices.Contains(keys, v.Labels[api.VolumeLabel]) {
+			continue
+		}
+
+		for _, cont := range containers {
+			if slices.ContainsFunc(cont.Mounts, func(m types.MountPoint) bool { return m.Type == mount.TypeVolume && m.Name == v.Name }) {
+				return domain.ErrVolumeShared
+			}
+		}
+	}
+
+	return nil
 }

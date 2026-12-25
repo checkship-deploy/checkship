@@ -40,10 +40,10 @@ For the staging environment, a `-staging` suffix is added to the application nam
 
 An environment can also be served at your own domains, such as `shop.acme.com`, next to the default address checkship gives it (`shop.apps.acme.com`). The default address keeps working: it's a fallback while DNS or the certificate isn't ready.
 
-Domains are set **per environment and per service**, in **Settings › Environments › Domains**. A service's domains go to its first `http` port, the one that gets the default address. The first domain of the main service is the **primary**: the Visit button, the environment's link and the services list use it first.
+Domains are set **per environment and per service**, in **Settings › Domains** of the environment. A service's domains go to its first `http` port, the one that gets the default address. The first domain of the main service is the **primary**: the Visit button, the environment's link and the services list use it first.
 
 1. **Add the domain** under the service that should answer it. Type the name only (`api.acme.com`): no `https://`, port or path. Internationalized names (`bücher.example`) are stored in their ASCII form (`xn--bcher-kva.example`) and shown in both forms.
-2. **Point its DNS at the target**, at your DNS provider. The drawer lists the record to create:
+2. **Point its DNS at the target**, at your DNS provider. The Domains page lists the record to create:
    - a **CNAME** to the service's default address for a subdomain (`shop.acme.com CNAME shop.apps.acme.com`);
    - **A / AAAA** records with the target's addresses for a bare domain (`acme.com`), which can't have a CNAME.
 3. **Save.** The environment is redeployed with the domain. On an `https` target, Let's Encrypt issues its certificate on the first visit.
@@ -54,23 +54,23 @@ Let's Encrypt allows only **5 failed validations per domain per hour**, with no 
 
 ### Statuses
 
-The drawer checks each saved domain (**Check again** refreshes it):
+The page checks each saved domain (**Check again** refreshes it):
 
 | Status | What it means |
 | --- | --- |
 | Points here | DNS sends visitors to this target: an address in common with the default address, or a CNAME to it |
-| Points elsewhere | DNS sends them to other addresses (shown). Fix the record |
+| Points to another server | DNS sends them to other addresses (shown). Fix the record |
 | No DNS record | The name doesn't exist yet |
 | Behind Cloudflare | Every address is Cloudflare's: the record is proxied, so the check can't see past it (see below) |
-| CAA blocks Let's Encrypt | A CAA record on the domain (or a parent) only allows other certificate authorities. Add `CAA 0 issue "letsencrypt.org"` |
-| Default certificate | HTTPS isn't issued yet: the proxy answers with its own certificate. Visit the domain once, then check again |
-| Certificate OK | A valid certificate, with its issuer and expiry date |
+| CAA blocks the certificate | A CAA record on the domain (or a parent) only allows other certificate authorities. Add `CAA 0 issue "letsencrypt.org"` |
+| Certificate not ready | HTTPS isn't issued yet: the proxy answers with its own certificate. Visit the domain once, then check again |
+| Works, with HTTPS | A valid certificate, with its issuer and expiry date |
 
 The check only resolves DNS (A, AAAA, CNAME and CAA records) and, for a domain pointing at the target, opens a TLS handshake to port 443 of the **target's own address** to read its certificate. It never connects anywhere else and sends no HTTP request.
 
 ### Behind Cloudflare
 
-When a domain's nameservers are Cloudflare's, the drawer offers **Set it up with Cloudflare** ([Connect Cloudflare](/guide/cloudflare#connect)). Proxied records (orange cloud) work: certificates are requested with the HTTP-01 challenge, which Cloudflare forwards. Set **SSL/TLS** to **Full (strict)** once the certificate is issued (Full until then). A DNS-only record (grey cloud) works too.
+When a domain's nameservers are Cloudflare's, the page opens **With Cloudflare** ([Connect Cloudflare](/guide/cloudflare#connect)). Proxied records (orange cloud) work: certificates are requested with the HTTP-01 challenge, which Cloudflare forwards. Set **SSL/TLS** to **Full (strict)** once the certificate is issued (Full until then). A DNS-only record (grey cloud) works too.
 
 ### Rules
 
@@ -83,11 +83,11 @@ When a domain's nameservers are Cloudflare's, the drawer offers **Set it up with
 
 ### Removing a domain
 
-Remove it from the drawer and save: the environment is redeployed without it, and the name is free for another application. **Delete its DNS record** at your provider too. A record left pointing at a server that no longer serves the name ("dangling DNS") could later be claimed by whatever answers there. The same goes for every domain of an application you delete.
+Remove it on the page and save: the environment is redeployed without it, and the name is free for another application. **Delete its DNS record** at your provider too. A record left pointing at a server that no longer serves the name ("dangling DNS") could later be claimed by whatever answers there. The same goes for every domain of an application you delete.
 
 ## Logs {#logs}
 
-The **Logs** tab of an application shows what its containers write, live. Choose the environment, then follow every service at once or only one. On the overview, **App logs** opens it on an environment that is live, and **Deployment log** still shows what a deployment printed while it ran.
+The **Logs** tab of an application shows what its containers write, live. Choose the environment, then follow every service at once or only one. On the Overview, **Logs** opens it on an environment that is live, and **Deployment log** still shows what a deployment printed while it ran.
 
 - Lines come from Docker on the target. **checkship** reads them while the tab is open and stores nothing.
 - The tab loads the last 200 lines of each container (100 to 5,000 with the lines menu), in time order, then follows new ones.
@@ -119,7 +119,7 @@ Deleting an application will (if at least one deployment has been successful on 
 - Networks
 - Volumes
 
-Unless you turn off **Back up volumes first** in the deletion dialog, each environment's volumes are [backed up](/reference/backups#before-delete) before they are removed, and nothing is deleted if a backup fails. The backups stay under **Backups** after the application is gone.
+Unless you turn off **Back up volumes first** when you delete it, each environment's volumes are [backed up](/reference/backups#before-delete) before they are removed, and nothing is deleted if a backup fails. The backups stay under **Backups** after the application is gone.
 
 Changing the target of an environment cleans up the old target the same way, after [moving its volume data](/reference/backups#move) to the new one if you keep that option on.
 

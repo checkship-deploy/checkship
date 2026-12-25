@@ -14,7 +14,7 @@ By default, **jobs in error** state are retried every **15 seconds**. This is be
 
 ## Backups
 
-Backups, restores and uploads to the backup storage run on their own [runner](/guide/configuration#runners), and wait for any deployment of the same application environment. They differ from other jobs in one way: **a failed backup or restore is not retried on its own**. Its outcome is recorded on the backup, and you run it again from the [Backups](/reference/backups) page once the cause is fixed, since every attempt stops the application's containers.
+Backups, restores and uploads to the backup storage run on their own [runner](/guide/configuration#runners), and wait for any deployment of the same application environment. They differ from other jobs in one way: **a failed backup or restore is not retried on its own**. Its outcome is recorded on the backup, and you run it again from the [Backups](/reference/backups) page once the cause is fixed, since every attempt stops the application's containers. The one thing that starts over by itself is a backup or restore that was cut off because **checkship** stopped.
 
 A backup taken before a cleanup is the exception: it runs inside the cleanup job, which is retried until the backup succeeds, so nothing is deleted without a copy.
 
@@ -25,5 +25,9 @@ Since a target on which you have, in the past, successfully deployed something c
 From the **checkship** perspective, it has effectively deployed something and when, for example, deleting an application, **checkship** will queue a cleanup job which cannot succeed because a target is not reachable anymore.
 
 For that **particular case**, you can press the **cancel button** on a job to allow the deletion to proceed without cleaning up resources.
+
+A backup or a restore can be cancelled while it waits, here or on its page, and is then recorded as cancelled. Once it runs, it can't: the containers it stopped would stay stopped.
+
+Moving backups to another storage (`deployment.command.move_backups`) is one job for all of them. It is tried again until nothing is left in the storage used before.
 
 Deployment jobs have no cancel button here: cancel the **deployment** instead, from its page or the Deployments tab (see [Cancel a deployment](/reference/deployments#cancel)). That stops it even while it runs, and records it as cancelled, where deleting its job would leave it pending forever.

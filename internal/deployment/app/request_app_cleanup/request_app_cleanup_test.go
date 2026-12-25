@@ -65,6 +65,7 @@ func Test_RequestAppCleanup(t *testing.T) {
 		requested := assert.Is[domain.AppCleanupRequested](t, dispatcher.Signals()[0])
 		assert.DeepEqual(t, domain.AppCleanupRequested{
 			ID:               app.ID(),
+			Name:             app.Name(),
 			ProductionConfig: requested.ProductionConfig,
 			StagingConfig:    requested.StagingConfig,
 			Requested:        shared.ActionFrom(user.ID(), assert.NotZero(t, requested.Requested.At())),

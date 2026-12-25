@@ -14,9 +14,17 @@ func (s *server) updateProfileHandler() gin.HandlerFunc {
 	return http.Bind(s, func(ctx *gin.Context, cmd update_user.Command) error {
 		c := ctx.Request.Context()
 		cmd.ID = string(domain.CurrentUser(c).MustGet())
+		cmd.SessionID = string(domain.CurrentSession(c))
+		result, err := bus.Send(s.bus, c, cmd)
 
-		if _, err := bus.Send(s.bus, c, cmd); err != nil {
-			return err
+		if err != nil {
+			return passwordError(ctx, err)
+		}
+
+		if token, isSet := result.Token.TryGet(); isSet {
+			if err := setSessionCookie(ctx, token); err != nil {
+				return err
+			}
 		}
 
 		user, err := bus.Send(s.bus, c, get_profile.Query{

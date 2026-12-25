@@ -1,6 +1,6 @@
 # Templates
 
-Templates deploy a ready-made application in one step. Open the [Applications page](http://localhost:8080/apps), click **New application** and pick **From a template**. Picking a template opens a short review: check its name, target and settings, then click **Deploy**. The name starts as the template's own (`gitea`), or the next free one (`gitea-2`) if an application on that target already uses it.
+Templates deploy a ready-made application in one step. Open the [Applications page](http://localhost:8080/apps), click **New application** and pick **From a template**. Picking a template opens its page: check its name, target and settings, then click **Deploy**. The name starts as the template's own (`gitea`), or the next free one (`gitea-2`) if an application on that target already uses it.
 
 **checkship** then:
 
@@ -8,13 +8,13 @@ Templates deploy a ready-made application in one step. Open the [Applications pa
 2. queues its first production [deployment](/reference/deployments), using the template's compose file as the source;
 3. opens that deployment so you can follow it.
 
-The application is like any other from then on: redeploy it, promote it, change its variables or delete it. **From scratch** in the same menu opens the usual form.
+The application is like any other from then on: redeploy it, promote it, change its variables or delete it. **Your own** in the same menu opens the usual form.
 
 ## What a template asks for
 
 A template's settings come in four kinds:
 
-- **Settings you must fill**: **Deploy** stays off until they are set. The template is marked **Needs setup** in the gallery.
+- **Settings you must fill**: **Deploy** stays off until they are set. The template is marked **Needs setup** in the list.
 - **Filled in for you**:
   - a random secret, generated in your browser, which you can copy or regenerate (copy gives the secret alone, even when the variable carries it inside a longer value, such as Mailpit's `admin:<password>`);
   - a value taken from the application's URL, such as the address the app should advertise.
@@ -65,7 +65,7 @@ Twenty templates in two kinds, each one light: a single container, with its data
 | <img class="template-logo" src="/template-logos/gotify.svg" alt="">**Gotify**                                                                                                              | Push notifications from scripts and apps            | **An admin username and password** (at least 8 characters, or generate one) | Sign in with that admin. Gotify only reads it on its first start; change it later in Gotify.                              |
 
 ::: warning Vaultwarden needs HTTPS
-Its web vault only works in a secure context: an `https` address, or a `*.localhost` one such as `http://vaultwarden.docker.localhost`. On a plain `http` target with another domain, the drawer warns you; use a target with an `https` URL.
+Its web vault only works in a secure context: an `https` address, or a `*.localhost` one such as `http://vaultwarden.docker.localhost`. On a plain `http` target with another domain, the page warns you; use a target with an `https` URL.
 :::
 
 ### Services for your own apps
@@ -94,11 +94,11 @@ Notes:
 
 - **Valkey** is the Linux Foundation's BSD-licensed fork of Redis: Redis clients and libraries work with it unchanged. Use the `default` user in the URL: `redis://:<password>@` sends an empty user name, which Valkey refuses.
 - **PostgreSQL** and **MariaDB** wait until they accept connections before their deployment succeeds. PostgreSQL's data sits in `/var/lib/postgresql`, where PostgreSQL 18 and later keep one folder per major version. MariaDB's root password is for administration: give your app the `app` user.
-- **pgAdmin** asks for your email before it deploys, since you sign in with it; the drawer checks it is an address, as pgAdmin refuses to start otherwise. Add your PostgreSQL app as a server with its address, such as `postgres.db`, port `5432`, user `app`.
+- **pgAdmin** asks for your email before it deploys, since you sign in with it; the page checks it is an address, as pgAdmin refuses to start otherwise. Add your PostgreSQL app as a server with its address, such as `postgres.db`, port `5432`, user `app`.
 - **RabbitMQ** keeps a fixed host name, `rabbitmq`, because it stores its data in a folder named after it: a redeploy finds its queues again.
 - **NATS** needs the token on every connection; JetStream is on, with its streams in the volume.
 - **Keycloak** runs in development mode, with its own database in the volume: fine to build and test sign-in, not for real users. Every token names the app's URL as its issuer (`KC_HOSTNAME`, taken from the URL), even when your backend asks Keycloak at `keycloak.<app>:8080`: there it gets the keys and the other back-channel addresses at that name, so it validates the tokens your frontend received.
-- **OpenObserve** and **Directus** ask for your email before they deploy, since you sign in with it; the drawer checks it is an address. Both read their admin only on their first start.
+- **OpenObserve** and **Directus** ask for your email before they deploy, since you sign in with it; the page checks it is an address. Both read their admin only on their first start.
 - **Directus** keeps its data in SQLite, in a volume, with uploads in another: right to build against, not for a large production site.
 - **Centrifugo** asks where your frontend runs (its allowed origins): browsers from anywhere else are refused. It keeps channels in memory, so it has no volume; your backend signs connection tokens with the token signing key.
 - **Mosquitto** writes its configuration and password file on every start, from the variable: change the password in the variables, then redeploy. Anonymous clients are refused. Its URL speaks MQTT over WebSockets, for browsers, so opening it in a tab shows nothing.
@@ -107,33 +107,33 @@ Notes:
 - **Meilisearch** runs in development mode, which keeps its search preview at the app's URL; the master key still guards every route. Give your frontend a search-only key made with the master key, never the master key itself.
 - **A database's port is public.** PostgreSQL, MariaDB, Valkey, RabbitMQ's AMQP, NATS and Mailpit's SMTP use `tcp` ports, which the target also publishes, on the port shown on the deployment (`tcp://<host>:<port>`), so you can reach them from your own machine. That is why each one gets a password or a token.
 
-Images are pinned to the versions the templates were checked with. Each template's drawer links to the project's website and documentation.
+Images are pinned to the versions the templates were checked with. Each template's page links to the project's website and documentation.
 
 ## Edit the compose file
 
 Every application has a **Compose file** tab, between Deployments and Logs. It shows the compose file each environment runs, from its latest deployment:
 
-- edit it there, then click **Save and deploy to Production** (or Staging): **checkship** queues a new deployment of the edited file and opens it. The previous deployment stays in Deployments, to redeploy;
+- edit it there, then click **Save and deploy to production** (or staging): **checkship** queues a new deployment of the edited file and opens it. The previous deployment stays in Deployments, to redeploy;
 - **Changed** marks an edit, and **Reset** goes back to what runs; **Copy** and **Download** take the file as it is in the editor;
 - each environment keeps its own draft while you switch between them; an environment not deployed yet starts from the other one's file;
 - the tab checks what would stop the file before it is sent: an empty file, tabs used for indentation (YAML only allows spaces), no top-level `services:`. Anything deeper shows in the deployment's log.
 
 An environment deployed from Git or from an archive has its compose file there: the tab says so, and you can write a compose file to deploy instead.
 
-A template's own compose file is in its deploy drawer, under **Compose file**: open it to change the image tag, a port or a volume before deploying, or **Use the template's file** to undo. The template's settings stay variables, which override the file's `environment`, and an app whose file still runs the template's image keeps its logo.
+A template's own compose file is on its page, under **Compose file**: open it to change the image tag, a port or a volume before deploying, or **Use the template's file again** to undo. The template's settings stay variables, which override the file's `environment`, and an app whose file still runs the template's image keeps its logo.
 
 ## Sign-in and connection
 
 Many apps ask for something the first time you open them: Mailpit's inbox password, Keycloak's admin, RustFS's keys, Vaultwarden's admin token. **checkship** keeps all of it in one place for every app deployed from a template:
 
-- the deploy drawer shows **How you sign in** before you deploy;
-- once deployed, open the app and click **Sign-in and connection** in its header, or pick **Sign-in and connection** in its row menu on the Applications page (it opens the app's page at `?access`).
+- the template's page shows **How you sign in** before you deploy;
+- once deployed, open the app: **Sign-in and connection** is on its Overview. Its row menu on the Applications page leads there too (`?access`).
 
-The drawer reads the values from the app's own variables, so it shows what the app actually runs with, for production or staging:
+It reads the values from the app's own variables, so it shows what the app actually runs with, for production or staging:
 
 - **Open it**: the app's address, then what its page asks for (user name, password, token, admin page). Secrets are masked; the eye button shows one, the copy button copies it whole.
-- **Sign in with**, for a service without a web page: its password or token.
-- **Connect from your apps**: the address other apps use, the connection string (only its secret masked), and the address **from outside the target**, for a tool on your own machine.
+- **From your applications**: the address other apps use, and the connection string (only its secret masked).
+- **From outside the target**: the address for a tool on your own machine.
 - A note for apps that read their sign-in only on their first start (Gotify, PostgreSQL, MariaDB, pgAdmin, RabbitMQ, Keycloak, OpenObserve, Directus): change the account in the app afterwards, as a new variable does nothing then.
 - **Edit the variables** opens the app's settings.
 
@@ -141,18 +141,18 @@ Apps that create their account in the app (Uptime Kuma, Memos, Gitea) say so: th
 
 ## A service without a web page
 
-A database or a broker (PostgreSQL, MariaDB, Valkey, NATS, Mosquitto) has no web address, only a `tcp` port. Its environment card on the app's page shows where it is instead of "No URL":
+A database or a broker (PostgreSQL, MariaDB, Valkey, NATS, Mosquitto) has no web address, only a `tcp` port. The app's Overview shows where it is instead:
 
-- **From outside**: `tcp://<target host>:<port>`, the port the target published, for a database tool on your machine;
-- **From your apps**: `<service>.<app>:<port>`, the address on the target's network.
+- **From outside the target**: `tcp://<target host>:<port>`, the port the target published, for a database tool on your machine;
+- **From your applications**: `<service>.<app>:<port>`, the address on the target's network.
 
-Each has a copy button. The **Visit** button stays off for such an app, and its tooltip says so.
+Each has a copy button. Such an app has no **Visit** button.
 
 ## Connect from your apps
 
 Every exposed service joins the target's network, where it answers at `<service>.<app>` (`<service>.<app>-staging` in staging). An application named `db` from the PostgreSQL template is `postgres.db:5432` for your other applications on that target. See [reaching a service from another application](/reference/providers/docker#reaching-a-service-from-another-application).
 
-For a service template, the drawer shows a **Connect from your apps** section before you deploy: the address and a connection string with the generated secret, both with a copy button (the secret is masked on screen, never in what you copy). Paste the string into your backend's variables, for example `DATABASE_URL`.
+For a service template, its page shows **From your other applications** before you deploy: the address and a connection string with the generated secret, both with a copy button (the secret is masked on screen, never in what you copy). Paste the string into your backend's variables, for example `DATABASE_URL`.
 
 - Your application must **expose a port** to be on the target's network: a web service does; a worker without ports doesn't.
 - Use the **container port** shown (`5432`, `6379`…), not the one the target published.
@@ -160,15 +160,15 @@ For a service template, the drawer shows a **Connect from your apps** section be
 
 ## In your applications list
 
-An application that runs a template's image shows that project's logo in the Applications list and beside its name on its page; its badge still says how its last deployment went, and the logo gives way to a spinner while it deploys or is deleted. **checkship** recognises it from its latest deployment's compose file when that file runs a single image whose repository is a template's, so an application you deployed from scratch with `postgres:17` alone shows PostgreSQL's logo too. One that runs several images, builds its own, or comes from Git shows the usual state icon.
+An application that runs a template's image shows that project's logo in the Applications list and beside its name on its page. **checkship** recognises it from its latest deployment's compose file when that file runs a single image whose repository is a template's, so an application you deployed from scratch with `postgres:17` alone shows PostgreSQL's logo too. One that runs several images, builds its own, or comes from Git shows the usual icon.
 
 A service without a web page, such as PostgreSQL, MariaDB, Valkey or NATS, says **No web page** in the list rather than showing an address that would open nothing, and its page has no Visit link to a `tcp://` address.
 
 ## Logos
 
-Each template shows its project's own logo, never recoloured. The logos are trademarks of their projects and only identify each app. Their sources and licenses are listed in [`static/template-logos/NOTICE.md`](https://github.com/checkship-deploy/checkship/blob/main/cmd/serve/front/static/template-logos/NOTICE.md).
+Each template shows its project's own logo, never recoloured. The logos are trademarks of their projects and only identify each app. Their sources and licenses are listed in [`public/template-logos/NOTICE.md`](https://github.com/checkship-deploy/checkship/blob/main/cmd/serve/web/public/template-logos/NOTICE.md).
 
-- Gotify's logo is licensed under CC BY 4.0, and the drawer credits it.
+- Gotify's logo is licensed under CC BY 4.0, and its page credits it.
 - PostgreSQL's elephant is a trademark of the PostgreSQL Community Association, used unmodified to refer to PostgreSQL, as its trademark policy allows.
 - MariaDB's logotype is licensed under CC BY-SA 4.0 and attributed to the MariaDB Foundation. NATS's and Keycloak's come from the CNCF's artwork, under the Linux Foundation's trademark guidelines.
 - Where a mark disappears on one theme, the project's own other file is used: Vaultwarden's white icon and MariaDB's white logotype in dark mode, Memos' and Mailpit's colours as each file declares them. Directus's white file shows in dark mode. Valkey and Centrifugo publish no light variant of their dark marks, so dark mode draws them on a white plate.
@@ -176,7 +176,7 @@ Each template shows its project's own logo, never recoloured. The logos are trad
 
 ## Adding a template
 
-Templates live in [`cmd/serve/front/src/lib/templates/catalog.ts`](https://github.com/checkship-deploy/checkship/blob/main/cmd/serve/front/src/lib/templates/catalog.ts). A template's compose file is deployed as a raw source, so it must:
+Templates live in [`cmd/serve/web/src/lib/templates/catalog.ts`](https://github.com/checkship-deploy/checkship/blob/main/cmd/serve/web/src/lib/templates/catalog.ts). A template's compose file is deployed as a raw source, so it must:
 
 - use `image:` only, because a raw source has no build context;
 - publish every port with a host part: a web port as `"<port>:<port>"`, so the service gets the application's URL, and a database's as `"<port>:<port>/tcp"`;

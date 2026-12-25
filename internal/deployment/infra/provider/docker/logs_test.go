@@ -151,7 +151,8 @@ func Test_Services(t *testing.T) {
 		fake.add("c1", "/web-1", "web", false)
 		fake.add("c2", "/migrate-1", "migrate", false)
 		fake.inspect["c1"] = inspected("running", 2, "healthy", 0, "2026-11-14T20:00:00Z")
-		fake.inspect["c2"] = inspected("exited", 0, "", 3, "2026-11-14T19:00:00Z")
+		// Docker keeps the last health of a container that stopped.
+		fake.inspect["c2"] = inspected("exited", 0, "unhealthy", 3, "2026-11-14T19:00:00Z")
 		cli := &logsCli{api: fake}
 		provider := docker.New(logger, docker.WithTestConfig(cli, cli, filepath.Join(t.TempDir(), "config")))
 
@@ -180,7 +181,7 @@ func frame(stream byte, payload string) []byte {
 }
 
 func inspected(status string, restarts int, health string, exitCode int, startedAt string) dockertypes.ContainerJSON {
-	state := &dockertypes.ContainerState{Status: status, ExitCode: exitCode, StartedAt: startedAt}
+	state := &dockertypes.ContainerState{Status: status, Running: status == "running", ExitCode: exitCode, StartedAt: startedAt}
 
 	if health != "" {
 		state.Health = &dockertypes.Health{Status: health}

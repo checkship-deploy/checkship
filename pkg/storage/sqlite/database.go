@@ -122,6 +122,33 @@ func (db *Database) WithTransaction(ctx context.Context) (context.Context, *sql.
 	return ctx, tx, true
 }
 
+// Runs fn in a transaction, the one of the context if it has one. Everything fn writes is
+// stored, or nothing when it returns an error.
+func (db *Database) InTransaction(ctx context.Context, fn func(context.Context) error) (finalErr error) {
+	ctx, tx, created := db.WithTransaction(ctx)
+
+	defer func() {
+		if !created {
+			return
+		}
+
+		if finalErr != nil {
+			if err := tx.Rollback(); err != nil {
+				finalErr = err
+			}
+		} else if finalErr = tx.Commit(); finalErr == nil {
+			runAfterCommitHooks(ctx)
+		}
+	}()
+
+	return fn(ctx)
+}
+
+// Sends signals to their handlers, which take part in the transaction of the context.
+func (db *Database) Notify(ctx context.Context, signals ...bus.Signal) error {
+	return db.bus.Notify(ctx, signals...)
+}
+
 type afterCommitHooks struct {
 	fns []func()
 }
@@ -206,48 +233,29 @@ func WriteAndDispatch[T event.Source](
 	ctx context.Context,
 	entities []T,
 	switcher func(context.Context, event.Event) error,
-) (finalErr error) {
-	var (
-		tx      *sql.Tx
-		created bool
-	)
+) error {
+	return db.InTransaction(ctx, func(ctx context.Context) error {
+		for _, ent := range entities {
+			events := event.Unwrap(ent)
+			notifs := make([]bus.Signal, len(events)) // It's a shame Go could not accept an array of events as a slice of signals since Event are effectively Signal
 
-	ctx, tx, created = db.WithTransaction(ctx)
+			for i, evt := range events {
+				if err := switcher(ctx, evt); err != nil {
+					return err
+				}
 
-	defer func() {
-		if !created {
-			return
-		}
-
-		if finalErr != nil {
-			if err := tx.Rollback(); err != nil {
-				finalErr = err
-			}
-		} else if finalErr = tx.Commit(); finalErr == nil {
-			runAfterCommitHooks(ctx)
-		}
-	}()
-
-	for _, ent := range entities {
-		events := event.Unwrap(ent)
-		notifs := make([]bus.Signal, len(events)) // It's a shame Go could not accept an array of events as a slice of signals since Event are effectively Signal
-
-		for i, evt := range events {
-			if finalErr = switcher(ctx, evt); finalErr != nil {
-				return
+				notifs[i] = evt
 			}
 
-			notifs[i] = evt
+			if err := db.bus.Notify(ctx, notifs...); err != nil {
+				return err
+			}
+
+			// TODO: clear entities events (see #71)
 		}
 
-		if finalErr = db.bus.Notify(ctx, notifs...); finalErr != nil {
-			return
-		}
-
-		// TODO: clear entities events (see #71)
-	}
-
-	return nil
+		return nil
+	})
 }
 
 // Builds a new migrations module with the given module name (used as a migrations history table name prefix)

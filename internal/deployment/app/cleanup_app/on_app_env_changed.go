@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/checkship-deploy/checkship/internal/deployment/app"
 	"github.com/checkship-deploy/checkship/internal/deployment/domain"
 	"github.com/checkship-deploy/checkship/pkg/bus"
 )
@@ -32,6 +33,16 @@ func OnAppEnvChangedHandler(scheduler bus.Scheduler, options ...Options) bus.Sig
 			Trigger:     string(domain.BackupTriggerBeforeTargetChange),
 			MoveVolumes: evt.MoveVolumes,
 			RequestedBy: string(evt.ChangedBy.Get("")),
-		}, bus.WithPolicy(bus.JobPolicyCancellable))
+		}, jobOptions(evt.Name, evt.Environment, evt.ID)...)
+	}
+}
+
+// In the group of the deployments, backups and restores of the environment: its volumes are never removed
+// while one of them runs. Once started, containers may be stopped and volumes half removed, so it can't
+// be cancelled then.
+func jobOptions(name domain.AppName, env domain.Environment, id domain.AppID) []bus.JobOptions {
+	return []bus.JobOptions{
+		bus.WithGroup(app.EnvironmentGroup(domain.ProjectName(name, env, id))),
+		bus.WithPolicy(bus.JobPolicyCancellable | bus.JobPolicyNotOnceStarted),
 	}
 }

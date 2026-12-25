@@ -1,1051 +1,1812 @@
-# checkship design
+# checkship Design System & UI Architecture
 
-This is the owner's design direction for the checkship dashboard (`cmd/serve/front`). It covers three things:
+**Document:** `DESIGN.md`
+**Product type:** Open source, self-hosted deployment platform for compose files
+**Frontend:** Next.js, React, TypeScript, Tailwind CSS, exported as static files into the Go binary
+**UI primitives:** Radix UI
+**Data tables:** TanStack Table, when a table needs more than sorting and filtering
+**Icons:** Phosphor Icons. Logo and drawings are original
+**Animations:** CSS on inline SVG for loaders and empty states
+**Design philosophy:** Flat, cardless, content-first, line-framed SaaS interface.
 
-1. **The design system.** Palette, type, shape, layout and patterns.
-2. **The app as it is today.** Every page, every component and how the code is written.
-3. **The UI migration.** The UI library chosen (shadcn-svelte on Bits UI), the dependency versions and the order of the steps.
+**Design Read:** a signed-in tool for people who run their own servers, in a flat, cardless, line-framed style.
+**Dials:** ENERGY 1 (people watch deployments here for hours) / RHYTHM 2 (sign-in, empty, and list screens differ in shape) / MOTION 2 (movement only where it explains something).
 
-The palette below is fixed and carries over unchanged. When this file and the CSS disagree, this file states the intent and the CSS is the thing to fix.
+**Where this applies.** checkship shares this system with Watchtower, its sibling. The dashboard is `cmd/serve/web` (Next.js). File paths below are inside `cmd/serve/web`.
 
-Versions were checked against the npm registry on 2026-11-14. Re-run `npm view <package> version` before each migration step, because several of these packages ship weekly.
-
----
-
-## 1. Principles
-
-- **Flat and solid.** Solid colours only: no gradients, glows, glass or drop-shadow stacks. _Why: a deployment dashboard is read for its state (ready, failed, running), and flat colour keeps attention on that state rather than on chrome._
-- **Cardless: one container** (owner's call, 2026-11-17, after Inaudio's write-up; artifact "checkship cardless pass"). The workspace (`surface` on the `canvas` desk) is the one card. Everything on a page sits directly on it: no tile, card, band, note box or grey wrapper around sections, facts, settings, notes or empty states, in pages, dialogs and drawers alike.
-  - **Sections in a track** (owner, 2026-11-21; canvas "checkship environments pipeline", option C, chosen after research: NN/g on common region, Linear's 2026 refresh, Vercel Geist materials, Material 3 cards). This replaces "no box around sections": a section's **content** sits in one rounded outline, the `track` utility (`routes/layout.css`: 14px radius, a 1px inset ring in `line-strong`, the page's own `surface` inside, never a fill), with its heading above it. It applies everywhere a page has sections, even a single one: the figures strips (`stats-strip.svelte` and the insight rows of Targets, Jobs, Backups and Storage), every dashboard tile (`dashboard/tile.svelte`: charts, splits, calendar, Needs attention, Infrastructure, Activity, Applications), every form section (`settings-section.svelte`, so all settings pages), and the detail sections of applications, deployments and targets (Environments, Services, Recent deployments, Source, Volumes, Backups, Connection, Exposure, Cloudflare, Applications on a target). Padding: `p-4 sm:p-5` for content, `p-2 sm:p-3` for a list. Not framed: **list items** (rows never get a track of their own), pages that are themselves a list (Applications, Targets, Registries, the Jobs queue, Backups, an app's Deployments), consoles already in their `sunken` well (logs, a job's payload), form fields, and state alerts (their tint already says what they are). **Drawers** follow the same rule inside (owner, 2026-11-21): Domains (How it works, each service, the status legend, the records, the Cloudflare steps), the deployment preview's facts, a job's steps, facts and rules, a backup's volumes and restores, and the restore plan; dialogs don't. On the Overview, staging, Promote and production share one track, Promote centred on the gap and on the lanes' height.
-  - **A fill means something, so it is never decoration** (§3 Roles): `sunken` is a well you type into, click or read from; the state tints report a state; `accent-soft` is the active item; a shadow means it floats above the page.
-  - **Grouping comes from three quieter tools:** text style (the page title, then small `SectionHeading` labels, §5), space (sections 36 to 40px apart) and alignment (setting rows put every control in one column on the right; lists bleed 8px so their tiles line up with the page edge). Lines are not one of them (below).
-  - Rows have no resting fill: a wash appears on hover or focus, as a response.
-  - _Why: a box inside the workspace is a card in a card; edges pull the eye before words, and a fill used for looks could no longer mean "input" or "state". Fewer fills also keep light and dark small enough to tune by hand._
-  - Replaces "a card only where an entity is a unit you act on" (2026-11-14): environments and target facts are no longer cards either.
-- **Full height.** The shell fills the window. No floating centred panels with empty canvas around them. The sign-in screen is two full-height columns too (§5, Auth layout).
-- **State is colour, colour is state.** `success`, `warning`, `danger` and `record` only ever mean a state, never decoration. The accent marks the one primary action, the selection and focus.
-- **No dividers.** No separator lines, hairlines, rules or borders between groups, rows, panes or sections. Grouping comes from spacing, the size and weight of headings, and alignment (§1 Cardless); fills only carry meaning.
-  - shadcn's `Separator` is never used, and `--border` and `--sidebar-border` are transparent.
-  - The only outlines left are input fields, selects, unselected radios and switches (the `faint` border), and the keyboard focus ring. (The table frame went with the tables, 2026-11-17: every list is a list, §5 Lists.)
-  - Floating panels (menus, selects, dialogs, the mobile sheet) lift off the page with their own tone and a soft shadow, never a line.
-  - _Why: the owner asked for no divider lines anywhere._
-- **Words over numbers that mean nothing.** If a value has nothing to compare against, say so ("Not configured", "No deployment yet"), never `0` or `-`.
-
-## 2. Dials
-
-| Dial   | Value | What it means here                                                                           |
-| ------ | ----- | -------------------------------------------------------------------------------------------- |
-| ENERGY | 1     | Neutral surfaces, one accent, colour reserved for state and the primary action.              |
-| RHYTHM | 2     | A steady 6px spacing scale with predictable page structure (title, actions, sections).       |
-| MOTION | 1     | State transitions, the navigation progress bar and the running spinner. Nothing else moves. |
+- The design before it, for the Svelte dashboard: `git show 8304691:DESIGN.md`.
+- Sections 8 to 10 and the pages in section 22 still describe Watchtower's own pages. Use them as patterns. Each one is replaced when the checkship page like it moves.
 
 ---
 
-## 3. Palette
+# 1. Design Philosophy
 
-These are the owner's exact values and they do not change. Every colour is a CSS custom property on `:root`. In the migrated app they are mapped into Tailwind through `@theme inline` (section 12). Components use tokens, never raw hex.
+## 1.1 Overall Design Direction
 
-```css
-:root {
-  --canvas: #eef0f3;
-  --surface: #ffffff;
-  --sunken: #f5f6f8;
-  --line: #dde1e7;
-  --line-strong: #c6ccd5;
-  --ink: #14161a;
-  --muted: #5b6270;
-  --faint: #8a919c;
-  --accent: #2f5bea;
-  --accent-hover: #2549c4;
-  --accent-soft: #e6ecfd;
-  --on-accent: #ffffff;
-  --record: #d93a2b;
-  --record-soft: #fbe7e5;
-  --success: #1f8a4c;
-  --success-soft: #e3f3ea;
-  --warning: #a86a12;
-  --warning-soft: #fbf0dc;
-  --danger: #c4322b;
-  --danger-soft: #fbe6e5;
-}
+checkship must have a modern, professional, minimal, and content-first interface. The entire application should feel like one continuous workspace rather than a collection of separate cards, floating panels, decorative containers, and disconnected sections.
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --canvas: #0b0b0d;
-    --surface: #131316;
-    --sunken: #0f1012;
-    --line: #222327;
-    --line-strong: #32343a;
-    --ink: #f1f1f3;
-    --muted: #a8adb7;
-    --faint: #7e838f;
-    --accent: #7f95ff;
-    --accent-hover: #98a9ff;
-    --accent-soft: #1f2540;
-    --on-accent: #0d1020;
-    --record: #ff6f64;
-    --record-soft: #3a1d1b;
-    --success: #4fce87;
-    --success-soft: #143022;
-    --warning: #e7b45a;
-    --warning-soft: #32260f;
-    --danger: #ff6f64;
-    --danger-soft: #3a1d1b;
-  }
-}
-```
+The visual language should follow a flat design philosophy with a shallow visual hierarchy, minimal component nesting, consistent spacing, carefully selected typography, solid background colors, and subtle separators.
 
-In the migrated app, the dark block is applied by the `.dark` class that `mode-watcher` sets on `<html>`, so a person can pick Light, Dark or System. System follows `prefers-color-scheme` exactly as above. Only the selector changes; the values stay the same.
+The application must prioritize the actual work users perform: creating applications, deploying them, following their logs, and keeping targets, registries and backups in order.
 
-### Brand colour
+The interface must never compete with the logs, files or information being presented.
 
-`--brand` is `#2f5bea` in light and `#7f95ff` in dark. It is used by the logo only and never follows the accent tone. Today it lives in `src/assets/styles.css` as `--co-brand`, and it equals the default blue accent by design.
+Every visual element should have a functional purpose. Avoid decorative components that do not communicate useful information, improve navigation, or support an interaction.
 
-### Accent tones
+## 1.2 Flat, Cardless, Content-First Design
 
-Blue is the default and the only tone checkship ships today. The other tones are kept for a future Settings › Interface › Accent option. Each overrides four tokens through `:root[data-accent-tone='...']`.
+The application must follow a flat, cardless page layout.
 
-| Tone   | Mode  | `--accent` | `--accent-hover` | `--accent-soft` | `--on-accent` |
-| ------ | ----- | ---------- | ---------------- | --------------- | ------------- |
-| violet | light | #6148d8    | #5038b8          | #ece8ff         | #ffffff       |
-| green  | light | #1f8a4c    | #267b47          | #e3f3ea         | #ffffff       |
-| amber  | light | #ba7400    | #9f6600          | #f7edda         | #241603       |
-| rose   | light | #c14574    | #a73b64          | #f9e7ee         | #ffffff       |
-| violet | dark  | #a28fff    | #b7a8ff          | #30254b         | #0f0820       |
-| green  | dark  | #4fce87    | #6fdaa0          | #153025         | #081d12       |
-| amber  | dark  | #e7b45a    | #efc680          | #38280f         | #241603       |
-| rose   | dark  | #ff83ad    | #ff9fc0          | #3c1d2b         | #260d17       |
+This is one of the most important design requirements.
 
-Light amber is the only tone with dark text on the accent fill. _Why: white on #ba7400 is too weak, and #241603 reads clearly on it._
+A cardless interface does not mean removing all structural wrappers from the React component tree. It means avoiding unnecessary visual containers around individual components.
 
-### Roles
+For example, a dashboard should not be constructed using:
 
-- **Surfaces.** `canvas` is the app background, shared by the sidebar and the title bar so they read as one frame. `surface` is the workspace, the one container (§1 Cardless). `sunken` is only for a well you type into, click or read from: inputs, selects, the code editor, segmented-control tracks, drop zones, choice cards (target kind, registry, storage), the logs console, error text. Never a section, note or setting row.
-- **What each fill means** (§1 Cardless): `sunken` = interact or read here; `success-soft` / `warning-soft` / `danger-soft` = a state, always with words and an icon (badges, state alerts, warning and danger Notices, trend chips); `accent-soft` = the active one (current nav item, open row, a row that just arrived); a shadow = floats above the page (menus, dialogs, drawers, toasts, the "new" pills). Anything else has no fill.
-- **Raised, overlay and hover** are not new colours; they reuse palette values now that lines are gone (§1):
-  - `raised` = the `line` value: secondary buttons, segmented-control tracks, count chips.
-  - `overlay` = `surface` in light, `line` in dark: menus, selects and dialogs.
-  - `hover` = `canvas` in light, `line-strong` in dark: the hover fill on rows, menu items and ghost buttons on `surface`.
-  - `hover-frame` = `line` in light, `line-strong` in dark: the hover fill on anything that sits on `canvas` (sidebar, title bar, mobile menu). `hover` would be invisible there in light mode, since it equals `canvas`.
-- **Text.** `ink` is primary text. `muted` is descriptions, metadata, timestamps and secondary labels.
-- **`faint`** is for SVG line art, disabled glyphs, decorative strokes and **the border of form controls** (inputs, textareas, selects, checkboxes, switch tracks: the `input` token), where it gives the 3:1 a control needs (3.18:1 light, 4.88:1 dark). **It is never used for text.**
-- **`accent`** marks the primary action, the selection and focus. There is one primary action per view: New application, Deploy, Save, Sign in.
-- **Selected items.** A selected nav item or row is an `accent-soft` fill with `accent` text and icon, never a coloured strip on its edge.
-- **State colours.** `success`, `warning`, `danger` and `record` are for state only. Section 11.4 maps every checkship state to one of them.
+- A card containing every statistic.
+- Another card containing the recent repositories.
+- Another card containing pull requests.
+- Another card containing activity.
+- Additional cards around individual list items.
+- Nested cards inside those cards.
 
-## 4. Contrast
+Instead, use a continuous page surface where the sections are organized through headings, spacing, typography, alignment, and subtle horizontal separators.
 
-Values are WCAG 2.x contrast ratios. AA is 4.5:1 for normal text, and 3:1 for large text (18px and up) and for non-text UI.
+The preferred visual hierarchy is:
 
-### Light
+`Application Shell → Page → Section → Component`
 
-| Pairing                                   | Ratio                 | Result                  |
-| ----------------------------------------- | --------------------- | ----------------------- |
-| ink on surface / sunken / canvas          | 18.11 / 16.75 / 15.86 | AA                      |
-| muted on surface / sunken / canvas        | 6.13 / 5.67 / 5.37    | AA                      |
-| faint on surface / sunken / canvas        | 3.18 / 2.94 / 2.78    | Not text (see rules)    |
-| accent on surface / canvas                | 5.52 / 4.83           | AA                      |
-| on-accent on accent / accent-hover        | 5.52 / 7.42           | AA                      |
-| accent on accent-soft                     | 4.67                  | AA                      |
-| success on surface                        | 4.38                  | Accepted exception      |
-| warning on surface                        | 4.43                  | Accepted exception      |
-| success on success-soft                   | 3.81                  | Below AA                |
-| warning on warning-soft                   | 3.93                  | Below AA                |
-| danger on surface / danger-soft           | 5.47 / 4.57           | AA                      |
-| record on surface                         | 4.57                  | AA                      |
-| violet: white on #6148d8 / #5038b8        | 6.13 / 8.08           | AA                      |
-| green: white on #1f8a4c / #267b47         | 4.38 / 5.24           | Accepted exception / AA |
-| amber: #241603 on #ba7400 / #9f6600       | 4.69 / 3.67           | AA / Below AA           |
-| amber #ba7400 as text on surface / canvas | 3.76 / 3.29           | Below AA                |
-| rose: white on #c14574 / #a73b64          | 4.80 / 6.08           | AA                      |
+Avoid unnecessary visual nesting such as:
 
-### Dark
+`Application Shell → Page Container → Card → Inner Card → Content Wrapper → Component`
 
-| Pairing                               | Ratio              | Result                       |
-| ------------------------------------- | ------------------ | ---------------------------- |
-| ink on surface / canvas               | 16.44 / 17.43      | AA                           |
-| muted on surface / canvas             | 8.24 / 8.73        | AA                           |
-| faint on surface / canvas             | 4.88 / 5.18        | AA (still not used for text) |
-| accent on surface                     | 6.75               | AA                           |
-| on-accent on accent / accent-hover    | 6.87 / 8.50        | AA                           |
-| success / warning / danger on surface | 9.28 / 9.78 / 6.81 | AA                           |
-| violet on-accent on accent / hover    | 7.35 / 9.35        | AA                           |
-| green on-accent on accent / hover     | 8.80 / 10.22       | AA                           |
-| amber on-accent on accent / hover     | 9.30 / 10.96       | AA                           |
-| rose on-accent on accent / hover      | 7.90 / 9.52        | AA                           |
+Use semantic HTML and React components freely. The restriction applies to unnecessary visual decoration, not the internal implementation structure.
 
-### More contrast
+### Core visual principles
 
-A future Settings › Interface › Contrast: More option changes three tokens and nothing else:
+1. One continuous application background.
+2. One primary page surface.
+3. No unnecessary card backgrounds.
+4. No floating content containers.
+5. No excessive borders.
+6. No unnecessary rounded rectangles.
+7. No decorative shadows.
+8. No gradient backgrounds.
+9. No glassmorphism.
+10. No glowing accents.
+11. No decorative blur.
+12. No excessive visual nesting.
 
-- **Light:** `--line` #b8bfca, `--line-strong` #7c8594 (3.72:1 on surface), `--muted` #464c58 (8.62:1).
-- **Dark:** `--line` #3a3d44, `--line-strong` #6a6e78 (3.63:1), `--muted` #c6cad2 (11.29:1).
+The application should feel like a clean professional desktop workspace.
 
-### Rules that follow from the numbers
+## 1.3 Visual Hierarchy
 
-- **Accepted exception.** The owner accepted success, warning and the green accent at 4.38 to 4.43:1 on white. Wherever they carry text, they are paired with an icon or set at weight 600, so meaning never rests on a thin coloured word. This applies to every status badge in checkship.
-- **Control borders use `faint`, not `line-strong`.** `line-strong` is about 1.4:1 on surface, too weak to find a field; `faint` passes WCAG 1.4.11 (3:1) in both modes.
-- **`faint` is never used for text** in either mode (3.18:1 on white). That includes placeholders, timestamps, menu headings, chart axis labels and disabled labels; use `muted`. The one exception is the time column of a logs console (§11.6, §11.7), which is decorative next to the line it dates. Today's `::placeholder` uses `--co-text-3` in italics, which the migration replaces with `muted`, not italic.
-- **Open items, not covered by the exception.** Success and warning on their soft fills (3.81 and 3.93), the light amber hover fill (3.67) and light amber as text (3.76 on surface) are below 4.5:1. Until the owner decides:
-  - set soft-fill badges in `ink` with a coloured icon;
-  - do not use the amber accent as a text or link colour in light mode.
+Visual hierarchy must be established through:
+
+- Typography.
+- Font weight.
+- Font size.
+- Spacing.
+- Alignment.
+- Background contrast.
+- Subtle separators.
+- Consistent positioning.
+- Functional color indicators.
+
+Do not use shadows, glowing outlines, large rounded cards, or decorative background effects to establish hierarchy.
+
+A section title should be recognizable because of its typography and positioning, not because it sits inside a large decorative container.
+
+A pull request should be distinguishable through its title, metadata, status, and row spacing rather than an individual card.
+
+A finding should be distinguishable through severity, description, file reference, and status rather than a colorful panel.
+
+## 1.4 Design Principles
+
+The entire application must follow these principles:
+
+| Principle      | Description                                             |
+| -------------- | ------------------------------------------------------- |
+| Flatness       | Solid colors and no decorative depth                    |
+| Simplicity     | Only necessary visual elements                          |
+| Consistency    | Shared design rules across all pages                    |
+| Clarity        | Important information is immediately recognizable       |
+| Density        | Display useful information without excessive whitespace |
+| Readability    | Typography and contrast remain comfortable              |
+| Accessibility  | Keyboard navigation and visible focus states            |
+| Functionality  | Every component must have a meaningful purpose          |
+| Predictability | Interactions should behave consistently                 |
+| Responsiveness | Layouts adapt to different screen sizes                 |
 
 ---
 
-## 5. Layout
+# 2. Absolute Visual Restrictions
 
-Hierarchy is **Page → Section → Component**. A page has one title (its breadcrumb's last segment) and at most one primary action.
+These restrictions apply globally to every page, component, dropdown, sidebar, table, editor, and interaction.
 
-### Shell (built)
+## 2.1 No Gradients
 
-`src/lib/components/shell/`: `app-shell.svelte` (frame and breakpoints), `app-nav.svelte` (sidebar), `nav-link.svelte`, `theme-switch.svelte`, `account-menu.svelte`.
+Never use gradients anywhere in the application.
 
-```
-┌────────────────────────────────────────────────────────────────┐
-│ ▣  ◯✓ checkship                                       🌐 ( A ) │ ← title bar, 56px, canvas
-├──────────────┬─────────────────────────────────────────────────┤
-│ Workspace    │  Applications                 [+ New application]│ ← page header, 40px below the panel top
-│ ▦ Applications│  4 applications · 1 failed                      │ ← status line
-│ ▤ Targets  ⚠ │  ┌─────────────────────────────────────────────┐ │
-│ ▢ Registries │  │ rows on the surface, 2px apart, no lines     │ │
-│ ☑ Jobs     2 │  └─────────────────────────────────────────────┘ │
-│ Recent       │                                                   │
-│ ✓ welcome    │            workspace: surface, 6px corner         │
-│              │            top left, centred column               │
-│ ▤ Documentation ↗                                                │
-│ Theme [▭ ☀ ☾]│                                                   │
-│ checkship 2.4.2 · Source · Credits                               │
-└──────────────┴─────────────────────────────────────────────────┘
-```
+Do not use:
 
-- **Title bar.** 56px on `canvas` (owner's call 2026-11-17; it was 44px). Left: the sidebar toggle (1024px and up) or the menu button (below), then the logo at 22px, centred on the toggle's line. Right: the language menu (`#lib/components/shell/language-menu.svelte`: every language in its own name, the current one ticked; choosing one reloads the page, as Profile › Interface does), then the account avatar, a round `accent` circle with the email's initial, 36px (40px on phones), at least 8px clear of the workspace below. The avatar opens the account menu: email, Profile, API key for CI, Sign out.
-- **First paint.** `app.html` applies the stored theme (`.dark`) and the matching `canvas` ground before any script loads, so the window never flashes white before the app's CSS arrives.
-- **Sidebar.** On `canvas`, no edge line.
-  - **Workspace** (from 24px under the title bar): Applications, Targets, Registries, Jobs; 40px items, 4px apart, Hugeicons at 20px. Targets shows a danger icon when a target is failing; Jobs shows the number of queued jobs.
-  - **Recent:** the last five applications opened (stored in the browser, `#lib/preferences.svelte.ts`), each with its production state icon.
-  - **Bottom:** Documentation (opens a new tab), the theme switch (System, Light, Dark), then the version with Source and Credits.
-  - The current page is an `accent-soft` fill with `accent` text and weight 600.
-- **Breakpoints.**
-  - 1024px and up: sidebar 240px, collapsible to 56px from the title bar (remembered). The width animates over 150ms (none under reduced motion).
-  - 768 to 1023px: sidebar 56px, icons with tooltips; the menu button opens the full sidebar as a sheet.
-  - Under 768px: no sidebar; the menu button (44px) opens a 300px sheet with the logo at 28px.
-- **Workspace.** The `surface` panel is flush to the right and bottom edges, with one 6px corner at the top left (top corners on phones). A 2px `accent` bar runs along the top of the window while SvelteKit navigates. It scrolls on its own (the body never does) and keeps its scrollbar gutter (`scrollbar-gutter: stable`), so a page that grows past the fold never shifts sideways. Scrollbars are thin, a `line-strong` thumb on a transparent track; a strip that scrolls sideways on phones (the application tabs) draws no scrollbar (`no-scrollbar`).
-- **Page header** (`#lib/components/page-header.svelte`). As tall as its buttons (36px), 40px below the top of the panel: the title is the page's one `h1` (20/28), optionally after a breadcrumb; actions on the right, one primary, every labelled button with an 18px icon. A status line in `muted` follows, then 30px before the body.
-- **Content width.** Every page fills the whole workspace (the floating `surface` panel next to the sidebar): no max width and no centring, at any screen size, with the same gap on every side (top, right, bottom, left): 20px on phones, 24px from 768px, 40px from 1024px. The page header is as tall as its buttons (36px), so the buttons sit exactly 40px below the top of the panel. Forms use two columns (`#lib/components/settings-section.svelte`, §11.6): the section title and one sentence on the left (260px), the fields on the right. Owner's call (2026-11-14): centred pages felt squeezed in the middle of wide screens, so the Profile › Content width setting was removed.
-- **Lists** (owner's calls, 2026-11-17, after comparing every table with Inaudio's History list; artifact "checkship tables or lists"). Every list in the app is a list of rows, never a table: no header row, no columns, no frame. How a list is read decides how it is grouped:
-  - **Read by time → a list grouped by day** (`#lib/components/timeline/`, `#lib/timeline.ts`): the Deployments tab, Recent deployments, Activity, the Failures drawer and Backups (all apps and one app). No header row, no columns. One heading per day ("Today · 4", "Yesterday", the weekday within a week, then "12 November", the year only when it differs; words from `Intl`, so every language gets them), in `muted`, sentence case, sticky on a solid fill (no blur). Under it one row per item, 2px apart, no lines.
-  - **Read by state → a list grouped by state:** Jobs (Running, Failed and retrying, Waiting, Pending), since a queue drains in minutes and what matters is what is stuck.
-  - **Read by name → one plain list** (`timeline-list.svelte`): Applications, Targets, Registries, the dashboard's Applications tile, Services, Volumes, a target's applications and the "still in use" dialog. Each row says in words what the columns used to say: the state as the tile and a badge, the rest on the details line ("blog.example.com · edge-01 · Staging Failed · #21 · 2 hours ago"). A row that opens nothing (a volume) has no hover; a service row opens its URL in a new tab.
-  - **Was:** tables for those (owner's call 2026-11-15, design canvas "checkship tables"). On 2026-11-17 the time and state lists came first and the owner then asked for the rest to be lists too, so `ui/table`, `table-columns.svelte.ts`, the Columns menu and the `column.*` strings are gone. The only `<table>` left is the charts' screen-reader copy.
-  - **A list row** (`timeline-row.svelte`): the state's icon and colour, 20px, bare in a 32px column (no well behind it since 2026-11-20, owner's call), the title (the row's one link or button, stretched over the row) with chips after it (a badge, an environment, the dashboard's success bar); a `tile` snippet replaces the icon with a picture (a registry's logo), then one details line in `muted` `text-xs`, time first, `tabular-nums` ("14:32 · main · a41c9e2 · took 48s"); error codes in mono `danger`. The ⋯ menu (and any quick action) is always visible, never hover-only. Hover: the `hover` fill; an open menu keeps `raised`; the open item (its drawer) and a just-arrived row are `accent-soft`. 6px corners. The link's accessible name says everything the row shows ("Deployment 5, Production, Failed, …"), and each group is a `section` with an `h3` and a `ul`.
-  - **Never scrolls sideways:** the details line ends in "…" when it runs out of room; the row's accessible name always has all of it.
-  - **Paging in lists:** "Show more (N)" with the count shown ("20 of 23 deployments"), never numbered pages, so a day is never cut in half (the one exception is the dashboard's Applications tile: a fixed-height tile of 6, with previous and next). Pages stay server-side (one polled query per page shown, joined, each item kept once); Activity and Failures keep their keyset cursor ("Load more").
-  - **Row menu** (`#lib/components/table/row-menu*.svelte`): a ghost 32px ⋯ button with an accessible name ("Actions for blog"); the menu opens under it, aligned to the right edge. Every item has an icon. Groups are split by a 6px gap, never a separator; the destructive item comes last, in `danger`. Row buttons (Reconfigure, Cancel) live in the menu. Clicking the row opens the item; the menu only opens from ⋯.
-  - **Above a list:** a search field and `FilterMenu` buttons ("State: Any", single choice, an icon on every option).
-  - **Every dropdown has icons:** row menus, filter menus and the items of every `Select`.
-- **Setting rows** (`#lib/components/setting-row.svelte`). No fill and no line (§1): the label (pointing at the control) and one line of help flex on the left; the control (switch, select, segmented control, a red button) never shrinks and stays on the right; at least 54px tall. Down a form the controls line up in one column on the right edge, which is the structure. Inaudio separates these rows with hairlines; checkship keeps space only (owner, 2026-11-17, §1 no dividers). Two-column form sections always use `#lib/components/settings-section.svelte`.
-- **Section headings** (`#lib/components/section-heading.svelte`). A section inside a page or drawer is labelled, not boxed: 12.5px semibold `muted`, sentence case, a little letter-spacing, the same style as the sidebar's "Workspace" label and the list day headings, with an optional aside on the right (a count, a link, actions). Inaudio's are uppercase in `faint`; checkship keeps sentence case and never uses `faint` for text (§4). Form sections keep their two-column title and sentence (§11.6).
-- **Steps** (`#lib/components/steps.svelte`). Anything that happens in steps (a deployment, a job, a backup): a dot per step on one line, `accent` done, `danger` failed, an outline still to come, and a spinning `accent` arc on the step in progress (pulsing under reduced motion; its label in `accent`, "in progress" for screen readers). The line fills with `accent` up to the furthest step reached. Each step has its time and a note (waited, ran, next try). `align="center"` centers each dot over its label in a band of at most 720px (the deployment page); drawers keep `start`. A list for screen readers.
-- **Section index** (`#lib/components/section-index.svelte`). A long form gets an "On this page" list from xl, sticky, the section in view highlighted in `accent-soft` (NN/g); hidden below xl, where the tabs stay the one navigation.
-- **Notices** (`#lib/components/notice.svelte`). A note is an icon and words. Neutral notes have no fill. Only a real state gets a tint: `warning` (something is left out or waiting, such as a skipped mount) and `danger` (something failed). shadcn `Alert` keeps its tinted variants for states only.
-- **Form fields.** A label and its control stack vertically. Help text sits under the control in `muted`; a validation error replaces it in `danger`, with an icon (`#lib/components/field-message.svelte`).
+- Linear gradients.
+- Radial gradients.
+- Conic gradients.
+- Gradient text.
+- Gradient buttons.
+- Gradient backgrounds.
+- Gradient borders.
+- Gradient overlays.
+- Gradient illustrations.
 
-### Auth layout (sign-in)
+All backgrounds must use solid colors.
 
-`src/routes/(auth)/+layout.svelte`. Two full-height columns from 1024px (`lg:grid-cols-2`, `min-h-svh`):
+## 2.2 No Glows
 
-- **Left: the art panel** on `canvas`. A dithered illustration (`DitherImage`, source `static/auth/art.svg`: the check-of-containers mark with orbit rings) and the tagline, Heading 3 in `ink`, 48px from the left and bottom edges.
-- **Right: the content** on `surface`, centred both ways. The sign-in form is one 360px column: logo 56px, title and description, fields, one full-width primary button.
-- **No line between the columns.** The change from `canvas` to `surface` is the only boundary.
-- **Below 1024px** the panel is hidden and the form is centred alone with 24px gutters. **Below 768px** inputs and the button are 44px tall with 16px text (touch targets; iOS does not zoom a 16px field).
-- **The art is the one illustration besides the logo.** It is still flat: the dither turns the source's soft light into two solid tokens, ground pixels `canvas` and lit pixels `accent`, read from CSS so it follows light and dark. Ordered Bayer 8×8, 2px cells, threshold 0.45. It is decorative (`aria-hidden`) and bundled, so nothing loads from a third party.
+Never use glowing visual effects.
 
-### Spacing
+Do not use:
 
-The design rhythm is **6px**: 6, 12, 18, 24, 30 and 36px. _Why: it lines up with the 6px radius, so edges and gaps share one rhythm._
+- Glowing buttons.
+- Glowing borders.
+- Neon outlines.
+- Colored shadows.
+- Glowing active navigation indicators.
+- Glowing status indicators.
+- Glowing icons.
+- Glowing text.
+- Ambient light effects.
 
-Tailwind's base unit stays 4px (`--spacing: 0.25rem`) because the shadcn-svelte components are sized on it. Layout code picks the classes that land on the 6px grid:
+Use normal color contrast and solid backgrounds to communicate active states.
 
-| Step | px  | Tailwind class          |
-| ---- | --- | ----------------------- |
-| 1    | 6   | `gap-1.5` / `p-1.5`     |
-| 2    | 12  | `gap-3` / `p-3`         |
-| 3    | 18  | `gap-4.5` / `p-4.5`     |
-| 4    | 24  | `gap-6` / `p-6`         |
-| 5    | 30  | `gap-7.5` / `p-7.5`     |
-| 6    | 36  | `gap-9` / `p-9`         |
+## 2.3 No Glassmorphism
 
-Component internals (button height, input padding) keep the shadcn defaults.
+Do not use glassmorphism or translucent decorative surfaces.
 
-## 6. Shape
+Avoid:
 
-- **Every corner is 6px**: buttons, inputs, selects, cards, menus, popovers, dialogs, tooltips, toasts and the workspace surface.
-- **Inner parts are 4px**: anything nested inside a 6px element, such as a menu item highlight, a tag inside a field or a code chip.
-- **Exceptions are controls whose shape carries meaning.** These are the radio dot, the switch track and thumb, the avatar and the status dot, which are all round.
-- **No other pills.** Badges are 4px-cornered, not `rounded-full`. Change this in `badge.svelte` after adding it. _Why: one radius makes the interface feel built from one material, and 6px is soft without looking rounded._
+- Frosted glass.
+- Backdrop blur.
+- Transparent floating panels.
+- Glass navigation bars.
+- Blurred backgrounds behind menus.
+- Decorative transparency layers.
+- Acrylic-style surfaces.
 
-## 7. Type
+Menus must have solid, opaque backgrounds.
 
-- **Inter**, bundled with `@fontsource-variable/inter` so the dashboard works offline and loads nothing from a third party. Today only `@fontsource/inter/latin-600.css` is loaded, for the logo wordmark, and the body uses the system stack. The migration makes Inter the body font.
-- **16px base**, with everything in rem.
-- **Scale**, carried over from today's `--ty-*` tokens:
+## 2.4 No Decorative Shadows
 
-  | Role      | Size / line height | Weight | Tailwind                          |
-  | --------- | ------------------ | ------ | --------------------------------- |
-  | Heading 1 | 30 / 36            | 600    | `text-3xl font-semibold`          |
-  | Heading 2 | 20 / 28            | 600    | `text-xl font-semibold`           |
-  | Heading 3 | 18 / 28            | 600    | `text-lg font-semibold`           |
-  | Body      | 16 / 24            | 400    | `text-base`                       |
-  | Small     | 14 / 20            | 400    | `text-sm` (controls, table cells) |
-  | Label     | 13 / 20            | 400    | `text-label` (descriptions, help) |
-  | Caption   | 12 / 16            | 400    | `text-xs`                         |
-  | Mono      | 12 / 16            | 400    | `font-mono text-xs`               |
+The interface must not depend on shadows for depth.
 
-  These are the only sizes. `text-label` is defined in `@theme` in `routes/layout.css`. Never write an arbitrary size such as `text-[12.5px]`; pick the nearest step. Big dashboard figures use Heading 1 (`text-3xl`), and small ones Heading 2 (`text-xl`).
+Avoid:
 
-- **Headings** are semibold (600) with tight tracking (`tracking-tight`).
-- **Descriptions** under headings and form fields are `muted`, at regular weight.
-- **Mono** is the system mono stack (`ui-monospace, SFMono-Regular, Menlo, …`). It is used for logs, compose files, environment variables, URLs, API keys, image names, job payloads and commit hashes.
-- **Numbers** that update in place, such as deployment numbers, durations and counts, use `tabular-nums`.
+- Box shadows.
+- Drop shadows.
+- Sidebar shadows.
+- Glowing shadows.
+- Layered elevation effects.
 
-## 8. Icons
+Use solid background separation, spacing, and thin borders where necessary.
 
-- **Hugeicons, stroke rounded, 1.5 stroke** (the owner's choice over Lucide, Tabler and Phosphor, 2026-11-14), from `@hugeicons/core-free-icons` (MIT). shadcn-svelte's `components.json` is set to `"iconLibrary": "hugeicons"`.
-- **One component draws them:** `#lib/components/icon.svelte` renders the icon data as plain SVG, so icons paint with the page (the package's own Svelte component draws after mount). Import per icon so the build tree-shakes:
+## 2.5 No Excessive Rounded Containers
 
-  ```svelte
-  import Icon from '#lib/components/icon.svelte';
-  import Add01Icon from '@hugeicons/core-free-icons/Add01Icon';
-  <Icon icon={Add01Icon} class="size-4" />
-  ```
+Do not put every component inside a rounded rectangle.
 
-- **Sizes:** 18px in buttons, 20px in the sidebar and title bar, 14px in badges.
-- **Every labelled button leads with an icon** that names its action (New: `Add01`, Save: `Tick02`, Promote: `Rocket01`, Redeploy and Reconfigure: `Refresh`, Copy: `Copy01`, Delete: `Delete02`). The icon is decorative: the label carries the meaning.
-- **Colour.** Icons inherit `currentColor`.
-- **Accessibility.** A decorative icon is `aria-hidden` (the default). An icon-only button has an `aria-label` and a `Tooltip`: use `#lib/components/icon-button.svelte`, whose `label` is both. Its `tone` is `frame` on canvas and `surface` elsewhere; `touch` makes it 44px on phones. A trigger owned by another Bits UI part (a menu, a sheet close) uses `iconButtonClass()` and its own `Tooltip`.
-- **Nav icons:** Applications `DashboardSquare01`, Targets `ServerStack01`, Registries `Package`, Jobs `TaskDone01`, Documentation `Book02`, theme `Computer` / `Sun03` / `Moon02`, sidebar toggle `SidebarLeft`, menu `Menu01`.
-- **Status icons:** `CheckmarkCircle02` succeeded or ready, `CancelCircle` failed, `Loading03` (spinning) running or configuring, `Clock01` pending, `Delete02` deletion requested, `Alert02` warnings.
-- **Old icons** (`src/assets/icons/*.svelte`) stay until the last old page that uses them is rebuilt.
+Rounded corners should be reserved for controls that benefit from them, such as:
 
-## 9. Motion
+- Buttons.
+- Inputs.
+- Select controls.
+- Dropdown menus.
+- Small popovers.
+- Avatars.
+- Status badges.
 
-- **Allowed:**
-  - transitions on state change (150ms), including the sidebar collapsing;
-  - the navigation progress bar;
-  - the spinner while work is pending;
-  - Bits UI's open and close animations for menus, popovers, dialogs and the sheet (from `tw-animate-css`).
-- **Nothing loops** except a spinner while work is pending. The logo never animates, and the sign-in art is drawn once per size or theme change, never animated.
-- **Reduced motion.** When the OS asks for it, every transition and animation drops to near-instant:
+The primary application layout should remain visually flat.
 
-  ```css
-  @media (prefers-reduced-motion: reduce) {
-    *, ::before, ::after { animation-duration: 1ms !important; transition-duration: 1ms !important; }
-  }
-  ```
+The radius is **6px everywhere it is used**: buttons, inputs, menus, popovers, avatars, focus rings. No other value exists in the Tailwind theme, and a lint rule rejects `rounded-*` classes other than `rounded-md`.
 
-_Why: motion should confirm that something happened. Looping motion competes with the content and costs battery._
+## 2.6 No Modals
 
-## 10. Logo
-
-- **The mark is the check of containers, stroke only** (owner's choice, 2026-11-21; canvas "checkship logo redesign", round 6). Three containers sit on the three points of a check, so they draw it together: Docker's idea (containers) and Podman's (a pod of three working as one), with checkship's check, and no whale or seals (Docker's trademark guidelines forbid imitating the whale). The last container is larger: the deploy going out. There is no tile, fill, gradient or shadow. It is drawn at stroke 2 in a 24 × 24 viewBox with round caps and joins.
-- **Construction.** Squares `M2.5 7.5h4.5v4.5h-4.5z`, `M9 15.5h4.5v4.5H9z` and `M15 4.5h6v6h-6z` (centres 4.75,9.75 · 11.25,17.75 · 18,7.5). The closest gap is 3.5 units, 1.5 open with the stroke, so the three stay apart at 16px.
-- **Why not a ship.** The container world is crowded with sea marks (Docker's whale, Kubernetes' wheel, Helm, Harbor); research on distinctive brand assets says a mark has to be unique in its category, so the logo leaves the sea theme. Docker's 2026 blue (`#6172FF`) is close to our dark-mode blue; worth watching.
-- **Stroke colour** is the brand colour: `#2f5bea` in light and `#7f95ff` in dark. It never follows the accent tone.
-- **Wordmark.** "checkship" in Inter 600, lower case, in `ink`, with -0.02em tracking.
-- **Spacing.** The mark sits left of the wordmark with a gap of 0.4× the mark size.
-- **Sizes:**
-
-  | Place                         | Size  |
-  | ----------------------------- | ----- |
-  | Title bar (top bar on mobile) | 22px  |
-  | Sidebar header                | 28px  |
-  | Sign-in screen                | 56px  |
-  | Settings › About              | 72px  |
-
-- **Favicon.** The favicon (`static/favicon.svg`) is the mark alone and adapts to light and dark.
-- **App icon.** The same mark at stroke 2.25 on a 512px transparent canvas. `scripts/build-icons.mjs` renders it to `assets/brand/icon.png` and `icon.ico`; regenerate them with `npm run build:icons` at the repo root.
-- **Sources.** The source SVGs are `assets/brand/logo-mark.svg` and `logo.svg`. In the dashboard the logo is `src/assets/logo.svelte` (props `size`, `markOnly`, `class`).
+Never use dialogs, alert dialogs, or overlay drawers. A confirmation expands inline, in the row or section it affects. A longer form is a page or an inline section.
 
 ---
 
-## 11. The app today: pages, components, patterns
+# 3. Color System
 
-### 11.1 Pages
+The color system must use a carefully controlled collection of neutral colors.
 
-The dashboard is a SvelteKit SPA. `ssr = false`, `prerender = false` and `trailingSlash = 'always'` are set in `src/routes/+layout.ts`. It is built by `adapter-static` with `fallback.html` and embedded in the Go binary.
+checkship should support both dark and light themes.
 
-The `(main)` group's `+layout.ts` checks the session (`GET /api/v1/profile`) and the health check (`GET /api/v1/healthcheck`) before any page renders. If the session check fails, it redirects to `/signin?redirectTo=…`.
+The dark theme should be the primary design reference, while the light theme must receive equal attention and must not simply be an inverted version of dark mode.
 
-| # | URL | File (under `src/routes`) | What the page is | Loads / polls | Actions (API) |
-|---|-----|---------------------------|------------------|---------------|---------------|
-| 1 | `/signin/` | `(auth)/+layout.svelte` + `(auth)/signin/+page.svelte` | Sign in (**migrated**): art panel + centred form, see §5 Auth layout. `invalid_email_or_password` shows once as an alert; other codes under their field | – | `POST /sessions` |
-| 2 | `/` | `(main)/+page.svelte` | **Overview** (Applications moved to `/apps/`, §11.10): the dashboard, or a first-run checklist | `GET /apps`, dashboard endpoints; polls | New application menu (§11.7) |
-| 3 | `/apps/new/` | `(main)/apps/new/+page.svelte` + `app-form.svelte` | **New application › From scratch.** Name, the URLs it will get, version control (URL, token), production and staging targets and env vars | `GET /targets?active_only=true` | `POST /apps` |
-| 3a | `/apps/templates/` | `(main)/apps/templates/+page.svelte` + `template-drawer.svelte` | **New application › From a template** (added 2026-11-25, §11.7 Templates). A list row per template (logo tile, name, Ready to deploy / Needs setup, category and one line), search and a Category filter. A row opens the review drawer: name, target, the URL it will get (or that it has no web page), the settings to fill, the ones filled in for you, optional switches, how other apps connect to it (service templates), what to do after deploy | `GET /targets?active_only=true`, `GET /apps` (to say a name is taken) | `POST /apps`, then `POST /apps/{id}/deployments` (raw, the template's compose file); opens the deployment |
-| 4 | `/apps/[id]/` | `(main)/apps/[id]/+page.svelte` | **Application.** Production and staging `EnvironmentCard`s with the latest deployments, or a blank slate. Shows a cleanup notice if deletion was requested. An app running a template's image shows its logo before its name (§11.7) | `GET /apps/{id}` (404 → section `+error`); polls every 5s | Edit, New deployment |
-| 4c | `/apps/[id]/compose/` | `(main)/apps/[id]/compose/+page.svelte` | **Compose file** (§11.7): the file each environment runs, editable, with Save and deploy | `GET /apps/{id}` (latest deployments and their sources) | `POST /apps/{id}/deployments` (raw); opens the deployment |
-| 5 | `/apps/[id]/edit/` | `(main)/apps/[id]/edit/+page.svelte` + `app-form.svelte` | **Application settings.** The same form, plus Delete | – | `PATCH /apps/{id}`, `DELETE /apps/{id}` (asks to confirm) |
-| 6 | `/apps/[id]/deployments/new/` | `(main)/apps/[id]/deployments/new/+page.svelte` | **New deployment.** Environment, then payload kind: Raw compose file, Archive (.tar.gz) or Git (branch / commit). The equivalent cURL command can be shown in a `Console` | – | `POST /apps/{id}/deployments` |
-| 7b | `/apps/[id]/logs/` | `(main)/apps/[id]/logs/+page.svelte` | **Logs.** The containers' logs, live, with the status strip (§11.7 Logs tab) | `GET /apps/{id}/logs` (server-sent events, reconnects with `Last-Event-ID`) and `GET /apps/{id}/services` | Copy, Copy as one line, Download .log |
-| 7 | `/apps/[id]/deployments/[number]/` | `(main)/apps/[id]/deployments/[number]/+page.svelte` | **Deployment #n.** `DeploymentCard` (state, source, branch or commit, services and their URLs, timings) and the logs `Console`. Marks the deployment stale when a newer one exists | `GET …/deployments/{n}` and `…/logs`; polls every 2.5s until finished and the target is not configuring | Promote, Redeploy (both ask to confirm) |
-| 8 | `/targets/` | `(main)/targets/+page.svelte` | **Targets.** Grid of `TargetCard` (state, URL, provider) | `GET /targets`; polls every 5s | link to New target |
-| 9 | `/targets/new/` | `(main)/targets/new/+page.svelte` + `target-form.svelte` | **New target.** Name, "expose services automatically" with its URL, the Docker provider (local or remote: host, user, port, SSH key) | – | `POST /targets` |
-| 10 | `/targets/[id]/edit/` | `(main)/targets/[id]/edit/+page.svelte` + `target-form.svelte` | **Target settings.** State panel (configuring, ready or failed with the error), the form, Reconfigure and Delete | – | `PATCH /targets/{id}`, `POST /targets/{id}/reconfigure`, `DELETE /targets/{id}` |
-| 11 | `/registries/` | `(main)/registries/+page.svelte` | **Registries.** Grid of `RegistryCard` | `GET /registries`; polls every 5s | link to New registry |
-| 12 | `/registries/new/` | `(main)/registries/new/+page.svelte` + `registry-form.svelte` | **New registry.** Name, URL, credentials | – | `POST /registries` |
-| 13 | `/registries/[id]/edit/` | `(main)/registries/[id]/edit/+page.svelte` + `registry-form.svelte` | **Registry settings.** Form and Delete | – | `PATCH /registries/{id}`, `DELETE /registries/{id}` |
-| 14 | `/jobs/` | `(main)/jobs/+page.svelte` + `cancel-button.svelte` | **Jobs.** Paginated `DataTable`: resource, status, dates; expands to group, payload, policy, error | `GET /jobs?page=n`; polls every 5s | `DELETE /jobs/{id}` (cancel) |
-| 15 | `/profile/` | `(main)/profile/+page.svelte` | **Profile.** Email and password, interface language, integration (API key, regenerate) | `GET /profile` | `PATCH /profile`, `PUT /profile/key` |
-| – | any | `+error.svelte`; section `+error.svelte` in `apps/`, `targets/`, `registries/` and `deployments/[number]/` | Not found and unexpected error | – | back links |
+Use solid background colors and neutral surfaces.
 
-All API paths are under `/api/v1`. Shell pieces live in `(main)/`:
+Every value is measured against `background`. Values live in `src/app/globals.css`, once per token.
 
-- `topbar.svelte`: logo, nav and the account box;
-- `account.svelte`: email, Profile and Sign out;
-- `bottom-bar.svelte`: version, Source, Docs and Credits;
-- `progress-bar.svelte`.
+## 3.1 Interface Tokens
 
-**Planned pages.** Settings › About is where the 72px logo goes, together with the version, the GPL-3.0 notice and the credits; Profile will move under Settings. Nothing about these pages is built yet.
+| Token        | Dark                | Light               | Purpose                                                  |
+| ------------ | ------------------- | ------------------- | -------------------------------------------------------- |
+| `background` | `#0a0a0a`           | `#ffffff`           | Page, header                                             |
+| `sidebar`    | `#0f0f0f`           | `#fafafa`           | Sidebar only, a very subtle distinction                  |
+| `subtle`     | `#171717`           | `#f5f5f5`           | Hover, selected row, active navigation, menu surface     |
+| `selected`   | `#333333`           | `#dcdcdc`           | The chosen option, hover on filled controls              |
+| `foreground` | `#ededed` (16.9:1)  | `#171717` (17.9:1)  | Main text, main button fill                              |
+| `muted`      | `#a1a1a1` (7.7:1)   | `#5c5c5c` (6.7:1)   | Descriptions, metadata                                   |
+| `line`       | `#262626`           | `#e5e5e5`           | Guide lines and row separators, decorative               |
+| `control`    | `#717171` (4.1:1)   | `#858585` (3.7:1)   | Border of a focused input, focus outlines, + marks. Not text |
+| `chart-primary` | same as `brand`  | same as `brand`     | The data a chart is about. Only inside charts and share bars |
+| `chart-compare` | same as `control` | same as `control`  | What it is compared with, and earlier days in a trend        |
 
-### 11.2 Components and their shadcn-svelte replacements
+Prefer `1px` separators. Do not surround every section with a border. Do not add another background for an individual section.
 
-Everything is in `src/components/` (alias `$components`). Each component maps to what replaces it after the migration (section 12):
+High contrast replaces these and the semantic colors with stronger values. See Settings in section 22.
 
-| Today | Purpose | Replace with |
-|-------|---------|--------------|
-| `button-base.svelte`, `button.svelte` | Button or link-button; variants primary, outlined and danger; `loading` spinner; label from a translation key | `Button` (variants `default`, `outline`, `destructive`, `ghost`, `link`) + `Spinner` |
-| `link.svelte` | Styled anchor | `Button variant="link"` or a plain `<a>` with `text-accent` |
-| `text-input.svelte`, `text-area.svelte`, `input-adorner.svelte`, `input-help.svelte` | Labelled input or textarea with help text and remote error | `Field` + `Label` + `Input` / `Textarea` (+ `InputGroup` for adornments) |
-| `dropdown.svelte` | Native `<select>` | `Select` (Bits UI) |
-| `checkbox.svelte` | Labelled checkbox that reveals a section | `Checkbox` or `Switch` + `Label` |
-| `input-file.svelte` | File input for .tar.gz | `Input type="file"` inside `Field` |
-| `form.svelte`, `form-section.svelte`, `form-errors.svelte` | `<form>` + fieldset disabled while submitting; titled section; error list | Keep `form.svelte` (it wraps `submitter`), re-styled; `FieldSet` / `FieldLegend` for sections; `Alert variant="destructive"` for errors |
-| `form-env-vars.svelte` | Per-service env var editors | `Field` + `Textarea` (mono) inside `Collapsible` per service |
-| `card.svelte`, `cards-grid.svelte` | Entity card with optional footer; responsive grid | **No cards:** lists (§5, Lists). Done for every list |
-| `app-card`, `target-card`, `registry-card`, `environment-card`, `deployment-card` | Domain cards | Same names, rebuilt on `Card` |
-| `deployment-pill`, `entrypoint-pill` | Pill links (deployment number + state; service URL) | `Badge` (4px corner) with a status icon |
-| `status-indicator.svelte` | Coloured dot for success, failed, running, pending | Status dot + `Badge`; rules in 11.4 |
-| `panel.svelte` | Info, warning, danger or success callout; can be collapsible or inline | `Alert` (default, destructive + soft variants); `Collapsible` when collapsible |
-| `cleanup-notice.svelte` | "Deletion requested" notice | `Alert` (danger-soft) or `Badge` |
-| `console.svelte` | Monospace log or command viewer with copy | `ScrollArea` + `<pre>` on `sunken`, copy `Button` |
-| `data-table.svelte` | Responsive table; rows expand with a CSS checkbox; cells become label/value pairs on mobile | `Table` + `Collapsible` rows |
-| `pagination.svelte` | Previous and next pager | `Pagination` |
-| `deployments-list.svelte` | List of deployments | `Item` list or `Table` |
-| `breadcrumb.svelte`, `page-title.svelte` | Page header with actions; `<title>` | `Breadcrumb` in the 48px header; keep `page-title` (`<svelte:head>`) |
-| `blank-slate.svelte` | Empty message | `Empty` (11.5) |
-| `display.svelte` | Label/value pair | `Item` or a `dl` |
-| `prose.svelte` | Rich text styling | Tailwind typography utilities, or keep |
-| `stack.svelte` | Flex helper with gap tokens | Tailwind `flex` / `grid` + `gap-*` (removed) |
-| `loader.svelte` | Spinner | `Spinner` |
-| `service-info.svelte` | A service's image and URLs | `Item` |
-| `topbar`, `account`, `bottom-bar` (routes) | Shell | `Sidebar`, `DropdownMenu`, `Avatar`, `Sheet` (mobile) |
-| `progress-bar` (route) | Navigation bar | Keep; restyle as a 2px `accent` bar |
+## 3.2 Brand Tokens
 
-### 11.3 Shared logic (`src/lib/`)
+| Token   | Dark              | Light             | Purpose                                             |
+| ------- | ----------------- | ----------------- | --------------------------------------------------- |
+| `brand` | `#5b9bff` (7.1:1) | `#2563eb` (5.2:1) | Lines and marks in drawings, and the data in charts |
+| `pad`   | `#10203d`         | `#e4edff`         | Inside the outline of something that is missing     |
 
-- **`fetcher/`.** `FetchService` with a cache (`cache.ts`) and an invalidation set (`set.ts`).
-  - `get` fetches once.
-  - `query` returns Svelte stores `{ data, loading, error }` and can poll with `refreshInterval`.
-  - `post`, `patch`, `put` and `delete` invalidate their URL and any extra `invalidate` URLs.
-  - `reset()` clears everything at sign-in.
-- **`resources/*.ts`.** One file per API resource: `apps`, `deployments`, `targets`, `registries`, `jobs`, `sessions`, `users`, `healthcheck`. Each holds the types (mirroring the Go DTOs, with snake_case fields), an interface, a `Remote…Service` class taking the fetcher and options, and a default instance.
-- **`form.ts`.** `submitter(fn, { confirmation })` gives `{ submit, loading, errors }` stores and maps `BadRequestError` validation fields to `errors[field]` (`__global` otherwise). `buildFormData` builds multipart bodies, and `messageFromAttributes` builds the client-side hint.
-- **`error.ts`.** `HttpError.from(response)` maps statuses: 400 → `BadRequestError` (`validation_failed` → fields), 401 → `UnauthorizedError`, 500 → `UnexpectedError`.
-- **`localization/`.** Typed keys in `en.ts` and `fr.ts`; there are 187 entries.
-  - `l.translate(key, args?)` is checked against the key type, and translation functions take arguments.
-  - Changing the locale reloads the page; translations are deliberately not reactive.
-  - There are also `l.date`, `l.datetime` and `l.duration`.
-- **`auth.ts`.** Login and logout with redirects (`redirectTo`), plus `checkSession`.
-- **`path.ts`.** Every route as a constant or function (`routes.deployment(id, n)`). Pages never hand-write URLs.
-- **`config.ts`.** `POLLING_INTERVAL_MS = 5000` and `RUNNING_DEPLOYMENT_POLLING_INTERVAL_MS = 2500`.
-- **Small helpers.** `curl.ts` builds the cURL command for a deployment, and `select.ts` is a typed discriminated-union switch. `aria.ts` holds `controls`, an action for `aria-expanded` and `aria-controls`; `actions.ts` holds `useAction` for passing an action into a component.
-- **Tests** sit next to their source as `*.test.ts` (vitest). They cover `curl`, `select`, `localization`, and the fetcher's `cache`, `data` and `set`.
+**One blue** is the brand color. It is the container that is moving: in the logo, in the drawings, and in what a chart counts. It is never a button, a link, a selection or a state.
 
-### 11.4 States and their colours
+The logo and the drawings have three tones of it, for light from above: `lantern-top`, `lantern-left` and `lantern-right`. The top is too pale to stand alone on white (2.6:1), so it always sits on a darker side.
 
-| Domain | State | Token | Icon | Words |
-|--------|-------|-------|------|-------|
-| Deployment | pending | `muted` | `clock` | Pending |
-| Deployment | running | `warning` | `loader-circle` (spins) | Running |
-| Deployment | succeeded | `success` | `circle-check` | Succeeded |
-| Deployment | failed | `danger` | `circle-x` | Failed + the error code |
-| Deployment | cancelled | `muted` (on `raised`) | `circle-slash` | Cancelled. Stored as failed with `deployment_cancelled`, but never shown or counted as a failure: grey in the deploy strip, left out of failure figures, Needs attention and the Failures drawer |
-| Target | configuring | `warning` | `loader-circle` | Configuring |
-| Target | ready | `success` | `circle-check` | Ready |
-| Target | failed | `danger` | `circle-x` | Failed + the error (e.g. the Docker daemon is unreachable) |
-| Job | pending / running / failed | `muted` / `warning` / `danger` | as above | + retry count |
-| App, target or registry | cleanup requested | `danger` | `trash-2` | Deletion requested on … |
-| Environment | production / staging | `ink` badge | – | the name; never coloured |
-| Custom domain | points here / certificate OK | `success` | dot | Points here · Certificate OK · expires … |
-| Custom domain | points elsewhere / default certificate | `warning` | dot | Points elsewhere · <IPs> / Default certificate (not issued yet) |
-| Custom domain | no DNS record / CAA blocks Let's Encrypt | `danger` | dot | No DNS record / CAA blocks Let's Encrypt (+ the record to add) |
-| Custom domain | behind Cloudflare / not checked yet | `muted` on `raised` | dot | Behind Cloudflare / Not checked yet |
+Other drawing colors (`tower-*` for the crane, `slab-*` for containers, `barrier-*`, `failed-*`, `ground`) are defined next to these and used only inside SVG.
 
-- **Badge styling.** A status badge is the soft fill (`success-soft` and so on) with **`ink` text** and the **coloured icon** (section 4 rules). The dot alone is never the only signal.
-- **Removed colour.** Today's emerald `--co-primary-*` is retired; the primary action is `accent` blue.
+## 3.3 Semantic Colors
 
-### 11.5 Patterns
+Semantic colors should communicate actual application states.
 
-- **Empty states** (owner's call, 2026-11-17; artifact "checkship empty states", approved with the picks E1 to E4). `#lib/components/empty-state.svelte` everywhere a list, section or page can be empty, including no-results and error pages:
-  - **Parts, centred:** a drawing, a title, one sentence (what will appear here, or what to change), then at most one primary action and an optional documentation link (`#lib/docs.ts`). Written straight on the page: no box, fill or frame (§1 Cardless).
-  - **Sizes follow the space:** `page` (280px drawing, the empty state is the page's main content), `section` (200px, a tab or a filtered list), `compact` (140px, a dashboard section, a drawer, a part of a page). On a phone the drawing shrinks to the column.
-  - **Titles point forward for first use** ("Create your first application", "Add your first target", "Make your first backup"); no-results and problem titles stay plain ("No deployment matches", "The stream stopped"). No-results states offer Clear filters.
-  - **Never while loading:** skeletons until the answer is in, then the empty state.
-  - **Drawings** (`#lib/components/illustration.svelte`, 14: apps, targets, registries, rocket, backups, volumes, queue, allClear, search, chart, terminal, logsWarn, notFound, error). One family, drawn in the tokens so light and dark need no second file: objects `surface` with a 2px outline, details `sunken` and `raised`, one accent on the thing to do, `success` for good news, `warning` / `danger` for problems, a soft `sunken` floor shadow that is part of the drawing. In dark, outlines mix `line-strong` with 35% `muted` (derived, no new colour). Decorative: `aria-hidden`; the words carry the meaning. The accent badge floats 4px and the terminal cursor blinks, both off under reduced motion.
-  - **Where:** Applications, Targets, Registries, Backups and Jobs pages (`page`); filtered lists and an app's Backups tab (`section`); the Deployments tab (`page`, or `section` when filtered); Logs (`page`); Overview sections, Recent deployments, Services, a target's applications, volumes and the backup drawers (`compact`); the Failures drawer and Needs attention (`allClear`); error pages (`notFound`, `error`); the first-run checklist leads with the rocket.
-- **Spinners in buttons.** Every button that starts async work has a loading state. On the shadcn `Button` it is the `loading` prop (`<Button loading={$submitting}>`):
-  - the spinner is mounted only while pending;
-  - the label stays, so the width does not change;
-  - the button stays focusable (`aria-busy`, never `disabled`) and ignores clicks, which also blocks a second submit;
-  - the spinner is `aria-hidden`.
+Do not use them as decorative accents.
 
-  The old `button-base` (`loading` prop) keeps its label next to the spinner too.
-- **Forms.** Validation errors from the API (`validation_failed` → field codes) show under each field. Anything else shows in an `Alert` at the top of the form. While submitting, the fieldset is disabled and the submit button shows its spinner. Required fields are marked in the label, not by colour alone.
-- **Confirmations.**
-  - **Promote and Redeploy** use an `AlertDialog` that names the deployment number and environment; this replaces `window.confirm`.
-  - **Deleting** an application, target or registry confirms in an `AlertDialog` that names the thing and what happens: its resources are cleaned up on the target. Deleting a target also asks for its name to be typed.
-  - **Cancelling a job** confirms in an `AlertDialog`.
-  - **Cancelling a deployment** (added 2026-11-20, artifact "checkship cancel and live logs", approved) confirms in an `AlertDialog` titled "Cancel deployment #N?" with a red "Cancel deployment" and "Keep it". A pending deployment: it won't run and the ones queued after it run as usual. A running one: it stops wherever it is, pulled images stay cached, and a `warning-soft` note says production may be left half updated, naming the deployment to redeploy to go back.
-- **Toasts** (`svelte-sonner` via the shadcn `Sonner` component). Toasts are for results whose own UI has closed: copied to clipboard, API key regenerated, job cancelled, target reconfiguring.
-  - They are bottom right, with at most three at once.
-  - They use the `surface` fill, a `line` border and a 6px corner.
-  - Errors stay 8 seconds; everything else stays 4.
-  - Never put a decision in a toast.
-- **Polling.** Lists poll every 5s and a running deployment's details every 2.5s; polling stops once the deployment has finished. The deployment **log is streamed** (server-sent events from `…/logs/stream`, resumed from a byte offset), falling back to polling the raw log only when the stream keeps failing. A refreshing list never flashes a spinner; old data stays until new data arrives.
-- **Logs and code.** These are monospace on `sunken`, in a `ScrollArea` capped at 70vh and pinned to the bottom while the deployment runs. A copy button copies everything. Runtime logs (§11.7) also have a copy button on each line, shown on hover and keyboard focus.
-- **Copying** goes through `#lib/clipboard.ts` (`copyText`): the Clipboard API on HTTPS and localhost, a selected hidden textarea with `execCommand('copy')` over plain HTTP, where `navigator.clipboard` doesn't exist. If the browser still refuses, the toast says to select the text and press Ctrl+C (`copy_blocked`).
-- **Long values.** URLs, image names and paths that don't fit are truncated in the middle with an ellipsis, keeping the end (the host, the tag). They have a copy button where the value is meant to be reused, such as the API key, the cURL command and service URLs.
-- **Focus.** Focus is drawn **inside** the control, never as an outer ring or with an offset. A bordered control (input, select, checkbox, outline button) turns its border `accent` and adds a 1px inset ring, so it reads as a 2px accent edge (`focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring`). A filled button gets a 2px inset ring in its foreground colour (`on-accent` on the primary button). Plain elements fall back to a 2px `accent` outline at a -2px offset. Focus is never removed without this replacement. The old pages' 3px emerald outline goes as they are migrated.
+| State       | Dark      | Light     | Usage                           |
+| ----------- | --------- | --------- | ------------------------------- |
+| `success`   | `#4ade80` | `#15803d` | Approved, completed, successful |
+| `warning`   | `#fbbf24` | `#a16207` | Pending, caution, attention     |
+| `danger`    | `#f87171` | `#b91c1c` | Failed, critical, rejected      |
+| `info`      | `#60a5fa` | `#1d4ed8` | In review, informational        |
+| `muted`     | `#a1a1a1` | `#5c5c5c` | Unknown, inactive, unspecified  |
 
-### 11.6 Drawers, drop zones and highlighted code
+Each theme has its own values so status text passes 4.5:1 in both.
 
-Added 2026-11-14 after the owner's review of the "application pages · v2 drawers" canvas.
+Use semantic colors carefully.
 
-- **Drawer, dialog or page.**
-  - **Drawer** (`#lib/components/drawer.svelte`, the Bits UI `Sheet` on the right) for short tasks where the page behind still matters: New deployment and the deployment preview on the application page, the environment variables on the settings page, a job's details, New registry and a registry's settings.
-  - **Dialog** (`ConfirmDialog`) for destructive confirmation only: delete, cancel a job. Never a drawer.
-  - **Page** for long forms and anything that needs a link: New application, targets, the full deployment. Old links keep working: `/apps/:id/deployments/new`, `/registries/new` and `/registries/:id/edit` render the same form as a page.
-- **Drawer anatomy.**
-  - 560px for forms, 620px for a form with tables and steps (only the Domains drawer), 680px for previews; never wider than half the window. Full screen below `md`, with 44px buttons that share the footer.
-  - From `md` up it floats 8px from the window edges with a 10px corner. `surface` fill, no border, a soft shadow; the scrim is `rgb(5 5 7 / 0.62)`.
-  - Header: title, one line of description, a close button. The body scrolls. Footer: actions on the right, primary last; a destructive action sits on the left. A shadow appears above the footer only while there is more to scroll.
-  - Esc and the scrim close it; focus goes into it and returns to what opened it. Forms inside a drawer have an `id`, and the footer's submit button uses `form="…"`.
-  - The row that opened a drawer keeps the `raised` fill while it is open.
-- **Drop zones** (`#lib/components/drop-zone.svelte`). A `<button>` that also takes a dropped file, so it is focusable and opens the file picker.
-  - Its label names both ways in ("Add a compose.yml: drop it here or choose a file"), and it says what it accepts before anything is dropped.
-  - While a file is dragged over: `accent-soft` fill, a 2px inset accent ring, "Release to add the file".
-  - Compact (a row) for the compose file and `.env` files, which fill an editor; the block form for the archive. A wrong file is refused in its file row, which turns `danger-soft` and says why.
-- **Highlighted code** (`#lib/highlight.ts`, Shiki 4.6). The core, the JavaScript regex engine (no WASM) and four grammars (yaml, json, shellscript, dotenv) load on first use. The theme is Shiki's css-variables theme mapped to palette tokens in `layout.css` (keys `accent`, strings `success`, constants `warning`, comments `faint`, punctuation `muted`), so it follows light and dark with no new colour. Logs get a small rule instead of a grammar: faint timestamps, `danger` for error lines.
-  - Read-only code (`code-block.svelte`) sits on `canvas` with an optional Copy button.
-  - Editable code (`code-editor.svelte`) is a transparent textarea over the highlighted text in the same grid cell, so it grows with its content. It looks like any input: `sunken`, `faint` border, inset focus.
-- **Settings in two columns.** The section title and one sentence on the left (260px), the fields on the right. Each environment is one row: name with a summary, the target select, and a Variables button that opens the drawer. On an existing application the drawer saves that environment's variables at once (only that environment is sent); on a new one it hands them back to the form.
+For example, an approved review can display a green status label, but the entire row should not become green.
 
-### 11.7 Application details
+A critical finding can display a red severity label, but the entire findings section should not become a red card.
 
-Added 2026-11-14 after research into Vercel, Render, Railway and Coolify (the "Application details v3" canvas row). Only patterns checkship has the API for were kept.
+### Status presentation
 
-- **Header** (`routes/(main)/apps/[id]/app-workspace.svelte`): the name, a status line (what each environment serves: live, deploying, failed or not deployed, with its number; the repository; who created it), then Visit (the production URL) and a split **Deploy** button. **The header is the same on every tab, Settings included** (owner's call 2026-11-17): Settings is a tab, not a second button, and its Delete and Save sit under the form (Delete on the left, Save on the right).
-  - Deploy is one click: the latest commit of the branch production last deployed (Coolify: "a one-click button … the adjacent dropdown for secondary actions"; Render's Manual Deploy). With no Git repository, or no branch yet, it opens the New deployment drawer instead.
-  - The arrow opens the other ways: deploy staging, a compose file, an archive, redeploy production. Each queued deployment opens its preview drawer.
-- **Tabs** (`app-tabs.svelte`): Overview, Deployments (with the total), Logs, Settings. They are links, so each has its own address; the current one has the `raised` fill. Variables stay in Settings.
-- **Overview.** Staging and production as a pipeline: two lanes with **Promote** between them, held in one rounded track since 2026-11-21 (§1, the pipeline track; cards until 2026-11-17, then no frame at all). The lanes stretch to the same height, their buttons line up at the bottom, and Promote (a round arrow, the button and its reason) is centred on the gap and on the lanes' height; below `xl` the lanes stack and Promote sits centred between them with a downward arrow. Promote is the primary button when staging runs a newer commit. A running deploy shows in the marker and badge, never as a ring. which names the deployment and says why it is offered (staging runs a newer commit), or why it is not (still running, failed, nothing on staging). Each leads with the live URL, then a Live / Deploying / Failed marker, the state badge, source with branch and short commit (or the error code), and Logs and Redeploy. A running deployment adds a banner that says production keeps serving its current one. Below: the services of both environments (URL and image per environment) and the five most recent deployments.
-- **Deployments tab** (`deployments/+page.svelte`): environment and status as segmented controls and a search on number, branch or commit, all filtered on the server (`status`, `search` and `per_page` query parameters). A list grouped by day (§5 Lists), 20 at a time with Show more. The deployment each environment serves is marked Live. Each row opens its preview; its menu (Railway) has View logs, Promote to production (successful staging rows), Redeploy and Copy link. Promote and Redeploy confirm in a dialog.
-- **Logs tab** (`logs/+page.svelte`, added 2026-11-15, "Logs tab" canvas row): what the containers write, live, from `GET /apps/{id}/logs` (server-sent events, one stream per page, every service merged in time order). Reference: Render's live tail and copy of the displayed logs, Railway's `-term` filter, Coolify's restart indicator, Dozzle's pause and download.
-  - Toolbar, wrapping: environment (segmented), service (All or one, filtered in the browser), lines to load (100, 200, 1000, 5000), search (`-term` hides lines), Errors only (stderr or error lines), the live state, Pause or Follow, timestamps and wrap (icon toggles, `accent-soft` when on), Clear (the view only) and a split Copy button whose menu has Copy all, Copy as one line (joined with ` | `) and Download .log.
-  - Status strip from `GET /apps/{id}/services`, kept current by the stream's `state` events: one entry per container (no chip box since 2026-11-17) with a state dot, state, uptime, restarts (`warning`), health and last exit code (`danger`).
-  - Console: mono rows on `sunken`, `faint` time, `muted` service column when several services show, a small `stderr` chip, `danger` for error lines, ANSI codes removed. A hovered or focused row takes the `raised` fill and shows its copy button. Pinned to the newest line while following; paused, an accent "N new lines" pill appears. The view keeps 5,000 lines and says when older ones were dropped.
-  - States: connecting, reconnecting (a `warning-soft` banner, lines resume from the last one shown), every container stopped (the stream stays open, Redeploy offered), never deployed, too many streams, logs unavailable (logging driver), nothing matches, and copy over plain HTTP.
-  - Phone: filters move into a sheet behind one button; each line wraps under its time and service, and the container chips scroll sideways.
-  - The stream is read with `fetch`, not `EventSource` (`#lib/runtime-logs.svelte.ts`): EventSource hides the HTTP status, and 404 `no_containers`, 409 `logs_unavailable` and 429 `too_many_streams` each have their own state. It reconnects after 1, 2, 5 then 10 seconds with `since` set to the last line's time, and stops after four server errors in a row (a target that can't be reached). Parsing, the 5,000-line buffer, dedupe, search and the copy formats are pure functions in `#lib/runtime-logs.ts`.
-  - The console's height is what is left of the workspace under the toolbar and chips (measured, since both wrap), at least 360px.
-  - Overview environments: the deployment button reads **Deployment log** (it opens the deployment preview) and a live environment adds **App logs**, which opens this tab on that environment.
-- **Redesign, 2026-11-17** (artifact "checkship application pages", approved with A1 to A5; research: Heroku pipelines, Render's deploys page, Vercel's deployment details, NN/g on tables of contents). The application reads like a small report, in the language of §11.10:
-  - **Header:** the environment chips with a live dot and their latest number in mono, then the repository in mono and production's branch.
-  - **Overview:** this application's four figures (the dashboard summary with `app`, last 30 days; `stats-strip.svelte`), then the **pipeline side by side from xl** (staging, Promote with its reason, production; stacked below xl; this replaces the 2026-11-14 stacked layout), each environment with its **last 20 deploys** as a strip of 16×40px bars (`deploy-strip.svelte`, taller since 2026-11-20: `success`, `danger`, `faint` for running, waiting or cancelled, the live one outlined; each opens its preview, is named like a list row, shows its number, status, time and run time in a tooltip on hover and focus, and the strip refreshes every 2.5s so new deploys slide in), then the two charts side by side (`dashboard/deploy-charts.svelte`, shared with the Overview), then Services next to Recent deployments.
-  - **Deployments tab:** the same strip over the rows shown, under the filters.
-  - **Deployment page:** a timeline (`deployment-timeline.svelte`: queued, started, finished or failed or running, each with its time, the wait and the run time; a list for screen readers), then the error first as a `danger` Notice with what to read next, then Source, Services and the log.
-  - **Cancel** (added 2026-11-20, approved canvas "checkship cancel and live logs", issue seelf#7): an outline button with a stop icon before Redeploy, shown only while the deployment is pending or running, and "Cancel deployment" (in `danger`, after a separator) in the Deployments tab row menu for the same rows. After confirming, the button reads "Cancelling…" with its spinner until the state ends. A cancelled deployment shows the grey Cancelled badge, the timeline ends in "Cancelled" with a `faint` marker (never "Started" spinning on), and a muted sentence replaces the `danger` Notice: cancelled while it ran (redeploy the previous one if containers were being replaced) or before it started (nothing changed on the target).
-  - **Live log:** next to the Logs heading, a pulsing `success` dot and "Live" while the stream is open, "Reconnecting…" in `warning` while it retries, nothing once the deployment has ended. Download and extract progress lines collapse to one line per layer that updates in place (display only); Copy copies the raw log. The console keeps following the newest line unless the reader scrolled up.
-  - **Backups tab:** the Backups page's figures and charts for this application (`backups-insights.svelte` with `byApp={false}`, last 30 days), above the volumes and the list.
-  - **Settings tab:** an "On this page" index from xl (`#lib/components/section-index.svelte`: sticky, the section in view in `accent-soft`), and Delete moved from the Save row to a **Danger zone** section at the end, as a setting row with a red button.
-  - **Server:** `GET /api/v1/dashboard/summary` accepts `app` (a ksuid; anything else is ignored), one more condition on the rows it already reads.
-- **Custom domains** (added 2026-11-21, seelf#5; canvas "checkship custom domains", approved after the owner asked for an explanation in every section):
-  - **Settings:** each environment row gets **Domains** (globe icon, a count chip) before Variables, and under the row its domains with a status dot, the first marked primary. The Environments column says in one paragraph what a custom domain is.
-  - **Domains drawer** (620px since 2026-11-21, a little wider than Variables for its record tables and Cloudflare steps): **How it works** first (three steps: add under the service, point DNS here, save to redeploy; HTTPS comes on the first visit), then one section per service with its port, its default address ("also at") and one sentence on what its domains do; each domain shows its status chips (§11.4) and a one-line hint saying why and what to do, and a trash button. Removing one shows a `warning-soft` reminder to delete its DNS record. "Add a domain to <service>" validates as you type (only the name; not used elsewhere). Then **What the statuses mean** (a short definition list), **DNS records to create** (CNAME to the service's default address for a subdomain; A/AAAA for a bare domain) and a `sunken` note that saving redeploys and that Let's Encrypt allows 5 failed attempts per domain per hour. Footer: Check again on the left; Cancel and **Save and redeploy**.
-  - **Errors** (inline under each domain, `danger` text, plus a `danger-soft` summary): already used by another application (links it), inside the target's own domain, checkship's own address, invalid, too many (20 per service, 50 per environment). A manual-proxy target shows a `sunken` notice explaining why there is nothing to configure, with a link to the target.
-  - **Overview:** the environment's live URL is the primary custom domain; "Also at" lists the others and the default address, with one sentence on what primary means. The header's Visit button names the primary domain. **Services** list each service's custom URLs first (primary tagged), then the default one tagged "default".
-  - Internationalized domains are stored in ASCII (punycode) and shown in both forms.
-- **Connect Cloudflare** (added 2026-11-21; canvas "checkship connect Cloudflare", approved): when a domain's DNS is at Cloudflare, the Domains drawer shows **Set it up with Cloudflare** under the domains, in three numbered steps (the number turns `accent` when it is the current step, `success` when done):
-  1. **Create a token on Cloudflare:** one sentence on what to click there, the three permissions as chips (Zone · Read, DNS · Edit, Cloudflare Tunnel · Edit) and **Open Cloudflare** (a new tab, the pre-filled token page).
-  2. **Paste the token:** a password field and **Connect**; one sentence on where it is stored and how to revoke it. Connected: a `success` chip with the account and zones.
-  3. **How should visitors reach this target?** Two choice cards (`sunken`, `accent-soft` with a 2px inset accent ring when chosen): **Through a Cloudflare Tunnel** (marked "recommended here" for an `http://` target) and **With a DNS record**, each with one sentence on when it fits.
-  The footer's primary button becomes **Set up and redeploy**; after it, a task list ticks off (tunnel created, route added, DNS record created, connector running; or record, redeploy, certificate), then a `success-soft` "https://… is live". Problems show as alerts above the steps: a missing permission (names it and how to fix), a refused token, a domain outside the token's account (`warning`: set it up by hand), and a record checkship didn't create (`warning`, **Keep it** / **Replace the record** in `danger`). Records checkship creates carry the comment "managed by checkship".
-  - **Record in the way, or a token without DNS · Edit** (2026-11-21, owner's request): instead of a one-line warning, a `warning-soft` block **Point `<domain>` to the tunnel** with numbered sub-steps: Open DNS records of `<zone>` (deep link with the account id), Delete the record in the way (only when there is one), Add this record (Type, Name `@`/subdomain, Target with Copy, Proxy status with Cloudflare's orange dot, TTL Auto), Check the record. Below a line: Replace the record (`danger`) and Keep it, only when the token can write DNS. Fixed: a `success-soft` row with a green check, "`<domain>` points to the tunnel". While setting up, a status line says the connector download can take a minute or two.
-  - **Target page › Cloudflare:** connected chip and the token's permissions, then Tunnel (name, connector state), Routes and DNS records, with **Replace token** and **Disconnect** (`danger`, with one sentence on everything it removes).
-- **Not added, on purpose:** restart and stop, metrics, a terminal, rollback without rebuilding. checkship has no endpoint for them yet; they can join the Deploy menu and the tabs when it does.
+Use compact labels with small amounts of background contrast when necessary.
 
-- **New application menu and templates** (added 2026-11-25; canvas "checkship templates", the owner picked **B · Rows**). Research: Railway (fill required variables, then Deploy; secrets from generators), Dokploy (`template.toml` variables, domains, env), CapRover one-click apps (variables with defaults and checks, start/end instructions), Easypanel and Coolify (catalogs with search and categories).
-  - **New application** (`lib/components/new-app-menu.svelte`) is the primary button with a down arrow. It opens a menu like the split Deploy menu: a label, then two two-line items with icons, **From scratch** (`File01`, the form at `/apps/new/`) and **From a template** (`DashboardSquareAdd`, the gallery). It is used on the Applications header and empty state and on the Overview header; the first-run checklist keeps its Go button.
-  - **Templates gallery** (`routes/(main)/apps/templates/+page.svelte`): a §5 list. Each row's tile is the project's own logo (32px, never recoloured; a dark-mode file only where the mark disappears: Vaultwarden's own white icon, Memos' own dark colour), the name with a `StatusBadge` (**Ready to deploy**, `ready`; **Needs setup**, the `setup` state: `raised` fill, a muted sliders icon, so it never reads as a warning), then the category and one line. The image tag and an arrow sit on the right. Search and a Category `FilterMenu`, as on Applications. A notice under the list says the logos are their projects' trademarks.
-  - **Review drawer** (`template-drawer.svelte`, 560px): the template's logo in the drawer header (`Drawer`'s `leading` slot), then name, target (and "It will be live at" the URL), **Settings you must fill**, **Filled in for you** (`sunken` wells you read from: values from the URL, generated secrets masked with copy and regenerate icon buttons), optional switches as setting rows, **After it deploys**, and the logo credit with Website and Docs links. Deploy (rocket) is the one primary action; while something blocks it, it is drawn at half opacity with the reason at the footer's left ("Fill the 2 required settings", "Fix the name to deploy"), and pressing it marks every field that needs work. The name starts as the template's id, or the next free one (`gitea-2`) when that is taken on the target; a name typed over an existing one is caught before the request. A template whose web UI needs a secure context warns on an `http` target that is not `*.localhost`.
-  - Templates are light (one container each) and live in `lib/templates/catalog.ts`; their logos, sources and licenses are in `static/template-logos/` and its `NOTICE.md`.
-  - **Services for your own apps** (added 2026-11-25, owner's request: development services a backend or frontend runs beside it; researched against Docker Hub and GitHub releases, each image run on its own first): PostgreSQL 18.7, Valkey 9.1.4 (BSD fork of Redis), Mailpit 1.34, Meilisearch 1.58 and RustFS 1.0.6 (S3; MinIO's free images stopped in 2025). Categories Databases and caches, Email, Search, File storage. Each is protected by a generated secret, since its `tcp` port is also published on the target. Left out: Adminer (no official SVG logo), Jaeger (no sign-in on a public UI).
-    - **Five more, same day** (owner's request, same research method): MariaDB 12.3.3, pgAdmin 9.19 (asks for your email: the first template with an `email` field, checked before Deploy since pgAdmin won't start otherwise), RabbitMQ 4.4.1 (fixed `hostname`, so a redeploy finds its data), NATS 2.15.3 (token through the shell, `$$` in compose) and Keycloak 26.8.2 (development mode). New categories Messaging and Sign-in and users. Left out: MongoDB (its trademark rules ask for your own logo to be the more prominent and for a request beyond them).
-    - **Connect from your apps** (drawer section, before After it deploys): the address other apps use, `<service>.<app>:<port>` (the network alias `InternalHost` gives every exposed service), and the connection string, each in a `sunken` well with a copy icon button. Secrets are masked on screen and whole in what is copied; a generated value with a `prefix` (Mailpit `admin:`, Valkey `--requirepass `) copies the secret alone.
-    - **No web page:** a template that publishes only `tcp` ports (PostgreSQL, Valkey) says so where the URL would be ("It has no web page: your apps connect to it at the address below"), never shows an address that opens nothing.
-  - **Logos outside the gallery** (`lib/templates/template-logo.svelte`, one component everywhere): an application whose latest deployment runs a single template image (`lib/templates/recognise.ts`, by image repository; no build, not Git) shows that logo as its Applications row tile, while the badge keeps the state; while it deploys or is deleted the spinner tile wins. Its page shows the logo before its name (`PageHeader`'s `leading` slot, 28px). A template app without a web page reads **No web page: other apps connect to it** in place of its address, and Visit never offers a `tcp://` address. The Overview's apps tile has no logo: its statistics carry no compose file.
-  - **Five more, later the same day:** OpenObserve 1.1.2 (logs, metrics and traces over OTLP; your email), Directus 12.7.0 (a backend for frontends, SQLite; your email; new category Backends and APIs), Centrifugo 6.10.3 (real-time WebSockets; your frontend's origins; `stateless`, no volume), Eclipse Mosquitto 2.0.23 (MQTT; writes its config and password file on each start; `noWebPage`, as its URL is MQTT over WebSockets) and phpMyAdmin 5.2.3 (signs in with a database's own user). Left out: LocalStack (needs an account token since March 2026), Grafana (its trademark policy keeps the logo out of password-protected areas), Flipt (UI sign-in needs an external provider).
-  - **Compose file tab** (`routes/(main)/apps/[id]/compose/+page.svelte`, owner: every app's compose file to read, edit and deploy again): between Deployments and Logs. An environment `Segmented`, a line saying where the file comes from (its latest raw deployment, the other environment's, or Git/an archive, in a `Notice`), a template note, then the `CodeEditor` (YAML) with Changed, Reset, Copy and Download above it and the services it found under it. **Save and deploy to Production/Staging** is the one primary action: it queues a raw deployment of the edited file and opens it. `lib/compose.ts` stops an empty file, tab indentation and a missing top-level `services:` before the request; compose-go reports the rest in the deployment log. Each environment keeps its draft. The template drawer has the same editor, collapsed, under **Compose file**, with an Edited marker and Use the template's file.
-  - **Sign-in and connection** (added 2026-11-25, owner: credentials were hard to find after deploy; `routes/(main)/apps/[id]/access-drawer.svelte`, rows in `lib/templates/credential-rows.svelte`): a 560px drawer opened from the app header (outline button, `Key01`), the Applications row menu (`?access`), or the URL. Each template declares `credentials` (label, value with `{FIELD}` and `{url}` placeholders, secret or not); values come from the environment's variables, with a Production/Staging switch when staging is deployed. Sections: **Open it** (the URL, then sign-in rows; a link row for an admin page), or **Sign in with** for a service without a web page, **Connect from your apps** (alias, connection string with only its secret masked, and the outside `tcp://` address), a first-start note (`firstStartOnly`), After it deploys, and **Edit the variables** in the footer. Secrets are masked with an eye toggle (`aria-pressed`) and copy copies the whole value. The template drawer shows the same rows under **How you sign in** before deploy.
-  - **No "No URL" for sockets:** an environment card whose deployment has only `tcp`/`udp` entrypoints lists **From outside** (`tcp://host:port`) and **From your apps** (`<service>.<app>:<port>`), each with a copy icon button; "No URL" stays for a deployed app with nothing exposed, and an environment never deployed shows no address line at all.
-  - **Dark mode for logos:** the project's own dark file where it has one (Vaultwarden white, MariaDB's white logotype, Directus's white file, Memos and Mailpit in the colours their files declare); a mark with none (Valkey's navy, Centrifugo's dark ring) sits on a white `rounded-md` plate in dark mode only. Never recolour a logo. The docs (`docs/guide/templates.md`) show the same logos from `docs/public/template-logos/`, kept equal to the dashboard's by the catalog tests, with the same light, dark and plate rules (`docs/.vitepress/theme/custom.css`).
+Examples:
 
-### 11.8 Targets and registries
+- Open: neutral.
+- In review: blue.
+- Approved: green.
+- Changes requested: orange.
+- Merged: neutral or green.
+- Closed: neutral.
+- Failed: red.
 
-Added 2026-11-14, researched (Coolify servers and proxy, Dokploy remote servers and registries, Docker, GitHub, GitLab and Quay docs) and checked line by line against the Go backend.
+Semantic colors must be consistent across the entire application.
 
-- **Targets list:** one row per Docker engine with where it is (`This machine · Docker engine` or `user@host:port`, with the server's defaults docker and 22 filled in), how it exposes services, its state and how many applications use it. Ready shows when it was configured: `last_ready_version` is a time, not a version. Failed shows its error and a Reconfigure button on the row. A target being deleted shows Deleting. Rows open the target.
-- **Target page** (`routes/(main)/targets/[id]`): tabs Overview and Settings, under one header (`target-header.svelte`: name, state, where it is, Reconfigure) that is the same on both tabs (owner's call 2026-11-17); Settings is a tab, not a second button, and its Delete and Save sit under the form. The overview has the state (failed: the error in its own block, three things to check, Reconfigure), Connection and Exposure as fact cards, and the applications that deploy to it.
-- **Form, following `infra/provider/docker/data.go` and `domain/target.go`:**
-  - One target per Docker engine: "This machine" is offered only while no local target exists.
-  - The host identifies a remote target and can't change (`target_provider_update_not_permitted`): read-only in Settings.
-  - User defaults to docker, port to 22. The private key is optional (else the SSH config of the user running checkship); it can be dropped as a file or pasted.
-  - A URL means automatic exposure: root only, unique among targets; the form previews the app URLs and the wildcard DNS record.
-  - Changing the URL, exposure, user, port or key reconfigures the target; renaming doesn't.
-- **Delete:** refused while environments use the target (`target_in_use`): the dialog lists them, each linking to its settings. Refused while configuring. A target never ready is deleted without cleanup.
-- **Secrets are masked, not encrypted.** `storage.SecretString` replaces every character with `*` in API responses; nothing is encrypted at rest. Copy says "never shown again", never "encrypted". The form never fills a masked value back in.
-- **Redesign, 2026-11-17** (artifact "checkship targets and jobs", approved with T1 to T3; research: Coolify's server pages, queue-age monitoring, Oban Web, Sidekiq):
-  - **Targets list** (`targets-insights.svelte`): Targets (over SSH and on this machine), Ready (of all), Need attention (who failed) and Environments served, then "Environments per target" (from the applications loaded) and "Deployments per target" for 30 days (one summary per target) as share bars, side by side; the list follows.
-  - **A target:** four figures (deployments, success rate, median deploy time for 30 days, from the summary with `target`; applications and the environments that run here) and the two charts (`dashboard/deploy-charts.svelte`, named after the target), then Connection and Exposure, then its applications, each row with that application's last deploys (`#lib/components/deploy-strip.svelte`, under the row's details line; a square opens that deployment).
-  - **Settings:** the "On this page" index (General, Connection, Exposure, Danger zone) and Delete in a Danger zone that says first whether environments still deploy here (and which), and why it is off while configuring.
-  - **Server:** `GET /api/v1/dashboard/summary` accepts `target` (as `app`).
-- **Registries:** a new registry starts from a preset with its official mark (`#lib/registry-logos.ts`: Simple Icons 16.37.0, CC0, traced from each brand's kit; Quay's mark from quay/quay). Marks keep their brand colours (Docker blue, GitLab orange, Quay blues); GitHub's uses the text colour, as GitHub allows black, white or grey. Each preset fills the name and URL and names the token: Docker Hub a read-only personal access token, GitHub a classic token with `read:packages`, GitLab a deploy token with `read_registry`, Quay a robot account (`namespace+robot`). Saved registries are recognised from their URL. Server rules: name required, URL required and unique, username and password together; turning sign-in off removes the login. Docker uses each login, keyed by the URL, for every deployment on every target.
+### Status icons
 
-### 11.9 Jobs and profile
+A state is a 16px icon with text, never a plain dot. The shape names the state, so it reads without the color. Only the icon has the semantic color. The text stays `foreground`.
 
-Added 2026-11-14, researched (Oban Web, SolidQueueWeb, Bull Board; SaaS UI patterns for API keys, profile and settings pages; Zuplo's API key practices) and checked against `pkg/bus/sqlite/store.go` and `internal/auth/app`.
+| State                                   | Icon           | Color     |
+| --------------------------------------- | -------------- | --------- |
+| Connected, this device, done            | CircleCheck    | `success` |
+| Connected, but nothing is shared        | CircleMinus    | `muted`   |
+| Waiting for approval                    | Clock          | `muted`   |
+| GitHub's limit is reached               | Clock          | `warning` |
+| Needs SSO sign-in                       | KeyRound       | `warning` |
+| Suspended at GitHub                     | CirclePause    | `warning` |
+| Not refreshed                           | RefreshCwOff   | `warning` |
+| Access removed                          | Lock           | `warning` |
+| GitHub needs reconnecting               | Unplug         | `warning` |
+| Disconnected by the person              | Unplug         | `muted`   |
+| GitHub doesn't respond                  | CloudOff       | `warning` |
+| Other notices                           | Info, TriangleAlert, CircleX | `muted`, `warning`, `danger` |
 
-- **Jobs list** (`routes/(main)/jobs`): the live queue, grouped by state (§5 Lists), 10 at a time with Show more, oldest first within a state (the server's order, said on the page). The header shows the count, a Live dot (polls every 5 s) and that failed jobs retry on their own every 15 seconds. Pause updates stops polling; it also pauses while a job's drawer is open and while the tab is hidden.
-- **Row states, from the server's fields** (`#lib/job.ts`): Running (`retrieved`), Failed, retrying (an error; "next try in N s" from `not_before`), Waiting (a running job of its group, or an earlier job on its resource for jobs that wait for it, is on the same page; "after welcome #5"), Pending. Each row is named for what it acts on: a deployment as "app #N" with its environment (read from the group, `deployment.deployment.deploy.<app>-<env>-<id>`), cleanups by app, target jobs by target. The third column shows the error, else the resource id.
-- **State filter:** `GET /api/v1/jobs?status=running|failed|pending` (`bus.GetJobsFilters.Status`); pending means not retrieved and never failed.
-- **Actions follow the policy:** Cancel only on cancellable jobs (cleanups), behind a confirmation naming the job. No Retry (automatic) and no bulk actions (the API cancels one job at a time). Deployments can't be cancelled.
-- **Job drawer:** state, last error with what happens next, For (links to the deployment, app or target), Resource, Group (one job of a group runs at a time), Queued, Not before, the policy in plain words, and the JSON payload with Copy. Footer: Open deployment/application/target, and Cancel job or Close.
-- **Redesign, 2026-11-17** (artifact "checkship targets and jobs", approved with J1 and J2):
-  - **Figures** (`jobs-insights.svelte`): Running (what), Waiting (how many are behind a running job of their group), Retrying (the first one and its next try) and **Oldest wait**, the oldest unfinished job's age: one job stuck for 45 minutes says more than 500 that are 2 minutes old. Then "The queue now" as a share bar by state with each state's oldest. From the per-state totals; no history chart, since finished jobs leave the queue.
-  - **Job drawer:** the error first (a `danger` Notice with what happens next), then its steps (`#lib/components/steps.svelte`: queued, can run from, picked up or running; or last try failed and the next try), then For, Group, rules and payload.
-- **Profile** (`routes/(main)/profile`): who you are (avatar, email, account created) with Sign out, then sections that save on their own and confirm it: Account (email, valid and unique, `email_already_taken`), Password (typed twice and compared in the page; the API only needs it non-empty and doesn't ask for the current one), Interface (language, applied at once with a reload).
-- **API key:** the server returns it in full, so the page masks it (first and last four) with Reveal and Copy. A highlighted cURL example shows how CI uses it. Regenerate sits in a danger-tinted block behind a confirmation: the old key stops working at once.
-- **Not added, no API:** sessions and "sign out everywhere", two-factor, account deletion, key last-used date, several keys.
+Reviews and syncs:
 
-### 11.10 Overview dashboard
+| State                                   | Icon           | Color     |
+| --------------------------------------- | -------------- | --------- |
+| Open pull requests                      | GitPullRequest | `muted`   |
+| Needs review                            | Eye            | `warning` |
+| Changes requested                       | FileDiff       | `danger`  |
+| Approved                                | CircleCheck    | `success` |
+| Draft                                   | CircleDashed   | `muted`   |
+| Review requested, not given yet         | Clock          | `muted`   |
+| Synced                                  | CircleCheck    | `success` |
+| Sync failed                             | CircleX        | `danger`  |
+| Permission needed                       | KeyRound       | `warning` |
 
-Added 2026-11-14. Research: DeployHQ, Kyndryl, ServiceNow, CloudBees, Metabase DORA, Harness, Datadog, Dokploy and Coolify; SaaSFrame and StudioMeyer bento guides; LayerChart 2.x. Checked against the Go backend.
+The names above are Watchtower's, from Lucide. In Phosphor: `CheckCircle` for done, `Warning` for attention, `XCircle` for failed. `Notice` in `src/components/ui/notice.tsx` draws the message of a problem. While something loads, the Dot Matrix loader takes the icon's place.
 
-- **Where:** "/" is the Overview; Applications moved to `/apps` with its own sidebar item. Sign-in lands on the Overview.
-- **Layout** (owner's call, 2026-11-17; artifact "checkship charts redesign", approved with C1 to C5). One small analytics report, from the quickest answer to the deepest detail, as sections on the page (no tiles, §1 Cardless), 48px apart:
-  1. **Figures** (`stats-strip.svelte` with `charts/metric.svelte`): Deployments, Success rate, Median deploy time, Time to recover. A small label, a 30px tabular number with its unit, and one line comparing it with the previous period of the same length **in words** ("4 more than the previous 30 days", "6 s faster…", "3 points higher…", "Nothing in the previous 30 days to compare"), with an arrow for the direction coloured by meaning (`success` good, `danger` bad), so neither colour nor arrow is the only signal. No sparklines. Four across from xl, two by two below.
-  2. **Two charts side by side** (owner, 2026-11-17), from lg: **Deployments per day** on the left (stacked columns: succeeded, failed, running or waiting; a day with failures opens the Failures drawer) and **Deploy time** on the right (median per day as a line with a soft area, the slowest as a dashed `warning` line; gaps are days without deploys).
-  3. **The split of the whole**: By environment and Why deploys failed as share bars with a small table, and a 13-week **Deploy calendar** (one extra 90-day summary request; the same one when the range is 90).
-  4. Needs attention and Infrastructure, then Activity and Applications, two by two.
-  - The period is a segmented control (7, 30, 90 days) in the header, next to the environment select.
-  - Was: a bento of sunken tiles (2026-11-14) with LayerChart charts, a results donut and sparklines.
-- **Charts** (`#lib/components/charts/`, maths in `#lib/charts.ts`). Drawn by checkship in SVG, no chart library (LayerChart and the shadcn Chart are gone).
-  - **Shape from the data:** columns for counts that come in bursts (deployments, backups per day), so nothing is invented between days; a line with a soft area for a measurement that moves (deploy time); stacked filled layers for an amount built from parts (space used); a share bar for part of a whole, read at a glance where a donut's angles are not; a calendar for habit.
-  - **Never a number that did not happen:** curves are monotone cubic (Fritsch–Carlson, d3's curveMonotoneX), so they stay between neighbouring values; a day without a value leaves a gap (a lone day is a dot); bars and areas start at zero.
-  - **Colour means the same everywhere:** succeeded `success`, failed `danger`, running or waiting `faint`, amounts and time `accent`, a second amount the accent mixed 50% with `ink`, the slowest deploy `warning`. Same series, same colour in the chart, legend, tooltip, share bar and table.
-  - **Marks:** columns 3px apart (1px past 60 days), 1px between the layers of a day, 2px corners on the top segment only, an empty day a 1px `line-strong` hairline (it reads as zero). Lines 2px; stacked layers 88% with a 1.5px top line. Share bars 8px, 2px gaps and corners.
-  - **Axis:** the top of the scale rounded to 1, 2, 2.5 or 5 × 10ⁿ; two dashed `line` gridlines (the maximum and half), their value on a small `surface` patch; a solid `line-strong` baseline. Day labels: weekday letters for 7 days, every 7th date for 30, every 14th for 90, counted back from today; the last day reads "Today" in semibold accent. Gridlines are part of a chart, not separators, so §1's no-divider rule stands.
-  - **Reading:** hover or touch picks the nearest day (columns fade the others to 60%; lines draw a guide and a ring on the point); the tooltip is the floating style (overlay fill, shadow, 6px corners) with the date, the total and one row per series, and flips left past the middle. One tab stop per chart, the arrow keys move day by day, the tooltip is a live status, the drawing is `aria-hidden` and a hidden table holds every day and series.
-  - **Calendar:** 13 weeks, a column per week (Monday on top), square cells that grow with the width; five levels on the accent against the busiest day (`accent-soft`, 45%, 70%, full); an empty day is a `sunken` cell with an inner line; today has an accent outline; days to come keep their space but are not drawn. Mon, Wed, Fri label the rows; months name the first week starting in them. One image with a written summary (current and longest run), a tooltip per cell, a Less to More legend.
-  - **Empty and loading:** skeletons shaped like the content; a range with nothing shows the compact `chart` empty state (§11.5) with "Last 90 days".
-- **Backups page** (`backups-insights.svelte`, counting in `#lib/backup-stats.ts`): the same layers, counted in the browser from the backups list (no summary endpoint), for the period in the header: Backups, Success rate, Space used (on storage and only on targets) and Last good backup; Backups per day and Space used (the backups kept now, by the day they were made) side by side; Size by application, What started them and a 13-week calendar of successful backups. The filters and the list follow.
-- **Backups redesign, 2026-11-17** (artifact "checkship backups redesign", approved with K1 to K5; research: backup age per workload (Raff, postgres.ai, N-able, Redgate), the 3-2-1 rule (HYCU, AvePoint, Commvault), Backrest). Built around one question: for each application environment, how old is the newest backup you could restore, and is a copy off the server?
-  - **Freshness** (`backups-freshness.svelte`, after the figures): one row per application environment with its last good backup's age, size and where it is (on the storage or only on its target), stalest first. Tones fixed until schedules exist (`#lib/backup-stats.ts` `freshnessOf`): under a day `success`, under a week quiet, older `warning` ("Older than a week"), never `danger`. Deployed environments without a backup are listed when they have volumes (read live, only for those). A row opens the application's Backups tab.
-  - **A backup** (details drawer): its steps (requested, copied with the time and size, stored on the storage, kept only on its target, or not stored with the error) with the shared Steps; what it holds as a share bar of volume sizes with files; what it left out; every restore as a list row with its status, volumes, whether the current data was backed up first and any error.
-  - **A restore** (restore drawer): "What will happen", as steps in the order the server follows (`restore_volumes.go`): check the archive's checksum, back up the destination's current data (when on), stop the services using the volumes, replace them, start again; it follows the switch and the volumes ticked, and turning the safety backup off adds a `danger` "No way back" Notice. The confirmation dialog stays.
-  - **Storage:** four figures first (Where, State with when it was set up or its error, Last copy stored, Only on targets with which), then an "On this page" index and the settings; Test connection stays.
-  - **Per volume:** an application's Backups tab and Back up now say when each volume was last in a good backup and its size then, toned like Freshness (`lastVolumeBackup`).
-- **API** (`cmd/serve/dashboard.go`, `internal/deployment/app/get_dashboard`). All routes are session-only, refuse the CI API key, are read-only and send `Cache-Control: private, no-store`. Parameters are mapped to allowed values: range 7/30/90, environment, `tz` clamped to ±840 minutes, page, limit.
-  - `GET /api/v1/dashboard/summary`: aggregates computed in Go over the period and the previous one (at most 180 days of rows). Days are bucketed in the viewer's time zone. Recovery is measured from a failure to the next success, per app.
-  - `GET /api/v1/dashboard/apps`: per-app stats, sorted (deploys, failures, recent), at most 25 per page.
-  - `GET /api/v1/dashboard/activity`: deployments across apps with **keyset** pagination: an opaque cursor over `(requested_at, app_id, deployment_number)`. A bad cursor gives 400 `invalid_cursor`.
-  - A new migration indexes `requested_at`.
-- **Live:** `GET /api/v1/events` sends server-sent events with hints only (`{topic, id}`), never data. Hints come from the deployment, target and app domain events, through `pkg/live` and `internal/deployment/infra/live.go`.
-  - Publishing never blocks a write, because those handlers run inside the transaction. A slow client's hints are dropped.
-  - Hints are grouped every 0.5 s, with a heartbeat every 15 s and `retry: 5000`.
-  - At most 5 streams per user and 100 in all (429 beyond). Streams close on server shutdown.
-  - The page also refreshes every 30 s, because bulk failures at startup and app-delete cascades send no event.
-- **States:** first run (a three-step checklist), skeletons while loading, a failing tile says so and offers Try again, and an empty range offers a longer one. Phones get one column with no sideways scroll.
-- **Not added (no data):** lead time for changes (no commit times), CPU, memory and traffic (no agent).
+## 3.4 Accent Color
 
+The default accent should be neutral.
 
-### 11.11 Inaudio comparison (2026-11-17)
+The primary button is inverted: `foreground` fill with `background` text. At most one per screen.
 
-The owner had the dashboard checked against the layout and design write-up of Inaudio, a desktop app built on the same ideas (canvas desk, raised surface, one accent, tokens through `@theme inline`). Audit: the "checkship design audit" artifact.
+The product should not depend on a strong blue accent throughout the interface.
 
-- **Taken from it:** a themed first paint (no white flash), `scrollbar-gutter: stable` and thin token scrollbars, the sidebar width animation, an icon button whose label is its tooltip, one setting-row component, a closed type scale, `::selection` in `accent-soft`, and a hover that shows on the frame (Inaudio's own bug, which checkship had too).
-- **Left out, because a checkship rule wins:** the 1px ring around the workspace and hairlines between rows (§1 no dividers), a centred column with a max width (pages fill the workspace), the active nav item as a ringed surface (§3 uses `accent-soft`), `faint` group labels (§4), icons that animate (MOTION 1), focus outside the control (§11.5), and `user-select: none` (people copy ids and errors from a dashboard).
-- **Not applicable:** the frameless window and its drag regions, app menus, the update and "What's new" pill, the floating playback bar and per-window surfaces.
-- **Second pass, the cardless write-up (2026-11-17, artifact "checkship cardless pass", approved with the picks D1 to D6):** every decorative box went: dashboard tiles and the stats band, the environment cards, the target's Connection and Exposure cards, grey notes and "nothing here" boxes, the backups numbers, setting-row fills, empty and error state boxes, the profile's red key block (now a setting row with a red button), the account menu header, and the grey fact boxes in drawers. Kept: inputs and choice cards, the logs console and error text, state tints, `accent-soft` for the active item, and floating layers. Not copied: hairlines (D1), uppercase `faint` headings (D2), the centred column, a 24px title, actions that fade in on hover, and a 1px ring on the workspace (D6).
+Semantic colors remain available for their intended status purposes.
+
+The accent must not create neon, glow, or gradient effects.
+
+## 3.5 Color Usage Rules
+
+- Use the main background for the page.
+- Use the sidebar background for navigation.
+- Use `subtle` for meaningful interactive states.
+- Use borders only when separation is necessary.
+- Use primary text for important information.
+- Use muted text for supporting information and metadata.
+- Use semantic colors for status communication.
+- Never use color as the only indicator of meaning.
+- Always preserve sufficient text contrast.
 
 ---
 
-## 12. UI library: research and choice
+# 4. Typography System
 
-### What "Radix" means here
+Typography is one of the main tools for creating hierarchy in this cardless interface.
 
-checkship is Svelte, and Radix Primitives is React-only, so Radix itself can't be used.
+Use a consistent sans-serif typeface.
 
-- **The Svelte equivalent is [Bits UI](https://bits-ui.com).** It provides headless, accessible primitives with the same compound-part model as Radix (`Dialog.Root`, `Dialog.Trigger`, `Dialog.Content`, …), plus focus management, typeahead, roving focus and portals.
-- **[shadcn-svelte](https://shadcn-svelte.com) sits on top of it.** It is the Svelte port of shadcn/ui, which is itself Radix + Tailwind. It copies styled Bits UI components into the repo, so the code is ours to edit to the rules above.
+Font: Geist for the interface. Geist Mono only for code, branch names, and commit SHAs, because those need aligned characters.
 
-### Options compared
+## 4.1 Font Scale
 
-| Library | Version (npm, 2026-11-14) | Model | Verdict |
-|---------|---------------------------|-------|---------|
-| **Bits UI** | 2.21.0 | Headless components, Svelte 5 runes and snippets, Radix-style parts | **Chosen primitive layer** |
-| **shadcn-svelte** | 1.8.1 (CLI) | Copy-in styled components over Bits UI + Tailwind v4; the CLI writes code you own | **Chosen component layer** |
-| Melt UI (`melt`) | 0.44.0 (pre-1.0) | Low-level builders; the old `@melt-ui/svelte` 0.86 is the Svelte 4 store API | More work per component and not 1.0 yet; Bits UI already covers our needs |
-| Ark UI (`@ark-ui/svelte`) | 5.25.1 | Zag.js state machines shared with React and Vue | Good, but its value is cross-framework and we are Svelte only. No shadcn-style copy-in set |
-| Skeleton, Flowbite-Svelte, DaisyUI | – | Pre-styled kits with their own look | Fight the palette and the 6px-only shape rules |
+| Token         | Size | Weight | Usage                     |
+| ------------- | ---- | ------ | ------------------------- |
+| `--font-xs`   | 12px | 400    | Metadata                  |
+| `--font-sm`   | 13px | 400    | Secondary content         |
+| `--font-base` | 14px | 400    | Default interface         |
+| `--font-md`   | 15px | 400    | Important body text       |
+| `--font-lg`   | 16px | 500    | Section headings          |
+| `--font-xl`   | 20px | 600    | Page headings             |
+| `--font-2xl`  | 24px | 600    | Main page titles          |
+| `--font-3xl`  | 28px | 600    | Occasional large headings |
 
-**Why shadcn-svelte on Bits UI:**
+The default application font size should be approximately 14px.
 
-1. **Accessibility out of the box.** We get the keyboard and screen-reader behaviour of Radix (focus trap, `aria-*`, Escape and outside-click) without writing it. Today's checkbox-hack menu and CSS-checkbox table rows have none of it.
-2. **We own the code.** The components land in `src/lib/components/ui/` as plain `.svelte` files, so the 6px radius, flat fills and badge shape are edited once, in our repo.
-3. **Tokens map cleanly.** shadcn's theme is CSS variables plus Tailwind `@theme inline`, and our palette is CSS variables (section 13.3).
-4. **It is the most-used Svelte 5 component set, and it is actively maintained.** The latest CLI release was on 2026-11-11, and SvelteKit 3 support landed in October 2026 (issues #2849, #2953 and #2915 are closed).
-5. **The shadcn ecosystem pieces we need are Svelte 5 native:** `svelte-sonner` (toasts), `mode-watcher` (theme) and Hugeicons (icons; chosen over Lucide on 2026-11-14).
+The application should be information-dense without becoming difficult to read.
 
-### Components to add
+## 4.2 Font Weights
 
-Every component below has a home in a page or pattern above:
+Use the following weights:
 
-```
-button  input  textarea  label  field  input-group  select  checkbox  switch
-card  badge  alert  alert-dialog  dialog  sheet  dropdown-menu  tooltip
-sidebar  breadcrumb  table  pagination  collapsible  scroll-area  separator
-skeleton  spinner  empty  item  avatar  sonner  kbd
-```
+- 400: Regular body text.
+- 500: Medium labels and controls.
+- 600: Important headings.
 
-These were deliberately left out:
+Do not make every heading bold.
 
-- **`form` (formsnap + sveltekit-superforms + zod).** Validation lives in the Go API and arrives as `validation_failed` field codes, and the app is an SPA with no SvelteKit form actions. `field` (no dependencies) plus our `submitter` covers it with zero new runtime dependencies.
-- **`data-table` (TanStack Table).** The Jobs table is one paginated list, and `table` is enough.
-- **`chart` (LayerChart), `resizable` (paneforge), `drawer` (vaul-svelte, whose 1.0 is still on `next`), `calendar`, `command`.** No page needs them. Add one when a page does, not before.
+Do not use excessively heavy typography.
+
+## 4.3 Line Height
+
+| Content          | Line height |
+| ---------------- | ----------- |
+| Interface labels | 1.4         |
+| Body text        | 1.5         |
+| Descriptions     | 1.5         |
+| Page headings    | 1.2         |
+| Code             | 1.5         |
+
+## 4.4 Typography Hierarchy
+
+Every page should have:
+
+1. Page title.
+2. Optional description.
+3. Section heading.
+4. Main content.
+5. Secondary metadata.
+
+Avoid unnecessarily large marketing-style headings inside the application dashboard.
+
+The interface is a working environment, not a landing page.
 
 ---
 
-## 13. Dependencies and the migration
+# 5. Spacing System
 
-### 13.1 Where we are
+Use a consistent spacing scale.
 
-`cmd/serve/front/package.json` today:
+The application should feel organized through spacing rather than decorative containers.
 
-| Package | Today | Problem |
-|---------|-------|---------|
-| svelte | 3.59.2 | Bits UI and shadcn-svelte need Svelte 5 |
-| @sveltejs/kit | 1.20.2 | Kit 3 is current (3.2.0); Kit 2's last line is 2.70.4 |
-| @sveltejs/adapter-static | 2.0.2 | Needs 4.x for Kit 3 |
-| vite | 4.3.9 | Kit 3 needs Vite ≥ 8.0.12 |
-| typescript | 4.9.5 | Kit 3 needs TS 6 |
-| vitest | 0.29.8 | Current is 5.1 (Vite 8) |
-| svelte-check | 3.6.1 | Current is 4.7 |
-| eslint 8 + eslint-plugin-svelte3 + @typescript-eslint 5 | – | `eslint-plugin-svelte3` is dead; move to ESLint 10 flat config |
-| prettier 2 + prettier-plugin-svelte 2 | – | Prettier 3 and plugin 4 |
-| svelte-preprocess + svelte-preprocess-cssmodules | – | `<style module>` + `bind()`; replaced by Tailwind classes |
-| the-new-css-reset | – | Replaced by Tailwind preflight |
-| @fontsource/inter 5.2.6 (latin-600) | – | Replace with `@fontsource-variable/inter` |
+| Token      | Size | Usage                 |
+| ---------- | ---- | --------------------- |
+| `space-1`  | 4px  | Small icon gaps       |
+| `space-2`  | 8px  | Control spacing       |
+| `space-3`  | 12px | Compact content       |
+| `space-4`  | 16px | Standard spacing      |
+| `space-5`  | 20px | Content grouping      |
+| `space-6`  | 24px | Section spacing       |
+| `space-8`  | 32px | Major separation      |
+| `space-10` | 40px | Large section gaps    |
+| `space-12` | 48px | Page-level separation |
 
-The toolchain outside `package.json` also changes:
+Avoid arbitrary spacing values whenever an existing token works.
 
-- **Dockerfile:** `FROM node:18-alpine`.
-- **CI:** `.github/workflows/ci.yml` uses `node-version: 20`.
-- **Requirement:** SvelteKit 3 needs **Node ≥ 22.17**. Move both to Node 24 (LTS).
+## 5.1 Content Density
 
-### 13.2 Target versions (checked on npm 2026-11-14)
+The application should prioritize information density.
 
-**Framework and tooling (devDependencies):**
+Tables, pull request lists, and repository listings should display useful information without excessive row heights.
 
-| Package | Version | Note |
-|---------|---------|------|
-| svelte | 5.57.3 | runes, snippets |
-| @sveltejs/kit | 3.2.0 | config moves to `vite.config.ts`; `$lib` → `#lib` |
-| @sveltejs/vite-plugin-svelte | 7.3.1 | peer of Kit 3 |
-| @sveltejs/adapter-static | 4.0.1 | same `fallback: 'fallback.html'` |
-| vite | 8.3.8 | Rolldown-based |
-| typescript | **6.0.3** | **not 7.x.** Kit 3 needs `^6`, svelte-check accepts `^5 \|\| ^6`, typescript-eslint needs `<6.1` |
-| svelte-check | 4.7.8 | |
-| vitest | 5.1.0 | |
-| tailwindcss + @tailwindcss/vite | 4.3.5 | CSS-first config |
-| tw-animate-css | 1.4.0 | added by shadcn init |
-| eslint | 10.15.0 | flat config `eslint.config.js` |
-| eslint-plugin-svelte | 3.24.1 | |
-| typescript-eslint | 8.72.2 | |
-| prettier | 3.10.1 | |
-| prettier-plugin-svelte | 4.1.1 | |
-| prettier-plugin-tailwindcss | 0.8.1 | class sorting |
+However, information density should not mean compressing everything.
 
-**UI (dependencies or devDependencies; everything is bundled into the SPA either way):**
-
-| Package | Version | Why |
-|---------|---------|-----|
-| bits-ui | 2.21.0 | primitives (installed by shadcn) |
-| @internationalized/date | 3.12.4 | required peer of bits-ui |
-| shadcn-svelte | 1.8.1 | CLI only, run with `npx`, not installed |
-| cn · tailwind-variants | 0.5.2 · 3.3.1 | `cn()` class merging (shadcn's own package, replaces clsx + tailwind-merge) and component variants; both installed by shadcn |
-| @hugeicons/core-free-icons | 4.4.0 | icons (replaced @lucide/svelte, 2026-11-14) |
-| svelte-sonner | 1.2.3 | toasts |
-| mode-watcher | 1.1.0 | light, dark and system theme |
-| @fontsource-variable/inter | 5.3.0 | body and wordmark font |
-
-**Removed:** svelte-preprocess, svelte-preprocess-cssmodules, the-new-css-reset, @fontsource/inter, eslint-plugin-svelte3, @typescript-eslint/eslint-plugin, @typescript-eslint/parser, eslint-config-prettier (re-add only if the flat config needs it).
-
-**Freshness.** bits-ui 2.21.0, shadcn-svelte 1.8.1 and @sveltejs/kit 3.2.0 are each only a few days old on 2026-11-14. If a step breaks on one of them, pin the previous minor (bits-ui 2.20.x, kit 3.1.x) and retry before debugging further.
-
-### 13.3 Tokens → Tailwind and shadcn
-
-shadcn components use their own variable names, and three of them collide with ours (`--accent`, `--muted`, `--border`). We keep **our** names as the source of truth and point shadcn's *utility names* at them in `@theme inline`. The shadcn components (which we own) need no rewriting.
-
-`src/routes/layout.css` after `init` (replace the generated `:root`, `.dark` and `@theme inline` blocks with this):
-
-```css
-@import 'tailwindcss';
-@import 'tw-animate-css';
-@import '@fontsource-variable/inter';
-
-@custom-variant dark (&:where(.dark, .dark *));
-
-:root {
-  /* palette: section 3, light values, unchanged */
-  --canvas: #eef0f3; --surface: #ffffff; --sunken: #f5f6f8;
-  --line: #dde1e7; --line-strong: #c6ccd5;
-  --ink: #14161a; --muted: #5b6270; --faint: #8a919c;
-  --accent: #2f5bea; --accent-hover: #2549c4; --accent-soft: #e6ecfd; --on-accent: #ffffff;
-  --record: #d93a2b; --record-soft: #fbe7e5;
-  --success: #1f8a4c; --success-soft: #e3f3ea;
-  --warning: #a86a12; --warning-soft: #fbf0dc;
-  --danger: #c4322b; --danger-soft: #fbe6e5;
-  --brand: #2f5bea;
-  --radius: 6px;
-}
-
-.dark {
-  /* palette: section 3, dark values, unchanged */
-  --canvas: #0b0b0d; --surface: #131316; --sunken: #0f1012;
-  --line: #222327; --line-strong: #32343a;
-  --ink: #f1f1f3; --muted: #a8adb7; --faint: #7e838f;
-  --accent: #7f95ff; --accent-hover: #98a9ff; --accent-soft: #1f2540; --on-accent: #0d1020;
-  --record: #ff6f64; --record-soft: #3a1d1b;
-  --success: #4fce87; --success-soft: #143022;
-  --warning: #e7b45a; --warning-soft: #32260f;
-  --danger: #ff6f64; --danger-soft: #3a1d1b;
-  --brand: #7f95ff;
-}
-
-@theme inline {
-  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
-  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', monospace;
-
-  /* our names, as utilities: bg-canvas, text-ink, bg-accent-soft, text-success … */
-  --color-canvas: var(--canvas);
-  --color-surface: var(--surface);
-  --color-sunken: var(--sunken);
-  --color-line: var(--line);
-  --color-line-strong: var(--line-strong);
-  --color-ink: var(--ink);
-  --color-faint: var(--faint);
-  --color-accent-hover: var(--accent-hover);
-  --color-accent-soft: var(--accent-soft);
-  --color-on-accent: var(--on-accent);
-  --color-record: var(--record);
-  --color-record-soft: var(--record-soft);
-  --color-success: var(--success);
-  --color-success-soft: var(--success-soft);
-  --color-warning: var(--warning);
-  --color-warning-soft: var(--warning-soft);
-  --color-danger: var(--danger);
-  --color-danger-soft: var(--danger-soft);
-  --color-brand: var(--brand);
-
-  /* shadcn's names, pointed at ours */
-  --color-background: var(--surface);
-  --color-foreground: var(--ink);
-  --color-card: var(--surface);
-  --color-card-foreground: var(--ink);
-  --color-popover: var(--surface);
-  --color-popover-foreground: var(--ink);
-  --color-primary: var(--accent);
-  --color-primary-foreground: var(--on-accent);
-  --color-secondary: var(--sunken);
-  --color-secondary-foreground: var(--ink);
-  --color-muted: var(--sunken);              /* shadcn: muted = a background */
-  --color-muted-foreground: var(--muted);    /* our muted = text */
-  --color-accent: var(--sunken);             /* shadcn: accent = hover fill */
-  --color-accent-foreground: var(--ink);
-  --color-destructive: var(--danger);
-  --color-border: var(--line);
-  --color-input: var(--faint);            /* control borders, 3:1 (§4) */
-  --color-ring: var(--accent);
-  --color-sidebar: var(--canvas);
-  --color-sidebar-foreground: var(--ink);
-  --color-sidebar-primary: var(--accent);
-  --color-sidebar-primary-foreground: var(--on-accent);
-  --color-sidebar-accent: var(--accent-soft);
-  --color-sidebar-accent-foreground: var(--accent);
-  --color-sidebar-border: var(--line);
-  --color-sidebar-ring: var(--accent);
-
-  --radius-sm: 4px;
-  --radius-md: 6px;
-  --radius-lg: 6px;
-  --radius-xl: 6px;
-  --radius-2xl: 6px;
-}
-
-@layer base {
-  * { @apply border-line outline-ring/50; }
-  html { @apply bg-canvas text-ink font-sans; }
-  ::placeholder { color: var(--muted); }
-  :focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; } /* inside, §11.5 */
-}
-```
-
-**Rules for code that uses these utilities:**
-
-- **Brand blue.** For the accent blue as text, a border or a fill, write `text-primary`, `border-primary` or `bg-primary`. Never write `bg-accent`, which means the hover fill.
-- **Secondary text** is `text-muted-foreground`. `text-faint` is only for icons and line art.
-- **State** is `text-success`, `bg-success-soft` and the like, following the section 4 rules.
-
-### 13.4 How code is written
-
-**Today (Svelte 3 and SvelteKit 1).** Keep these conventions in files that haven't migrated yet:
-
-- **Formatting.** Prettier: tabs, single quotes, no trailing commas, print width 100. ESLint: `eslint:recommended` + `@typescript-eslint` + prettier.
-- **Files.** File names are kebab-case: `deployment-card.svelte`, `cancel-button.svelte`. Page-local pieces sit next to their route (`app-form.svelte`, `service-url.svelte`); shared ones go in `src/components/`.
-- **Aliases.** `$components` → `src/components`, `$assets` → `src/assets`, `$lib` → `src/lib`. Pages never use relative paths into `lib`.
-- **Component scripts.** They are `<script lang="ts">` with `export let` props.
-  - A `class` prop is re-exported as `export { className as class }`.
-  - `$$restProps` passes attributes through, and `type $$Props` types it.
-  - `$$Generic` types generic components (`data-table`, `dropdown`).
-- **Svelte syntax.** Reactivity is `$:`. Events are `on:click` and are forwarded with a bare `on:click`. Content uses slots, including named slots and `let:` props (`<Form let:submitting let:errors>`).
-- **Styles.** Each component has a `<style module>` (CSS modules) using the `--co-*`, `--sp-*`, `--ty-*` and `--ra-*` tokens. `bind(prop)` puts a prop into CSS (`stack.svelte`).
-- **User-facing strings.** Every string is a typed translation key. Props take an `AppTranslationsString` (`text="app.new"`), and the component calls `l.translate`. Add each key to both `en.ts` and `fr.ts`.
-- **Data.** `+page.ts` and `+layout.ts` pre-fetch with `service.fetchX(…, { fetch, depends })`. The `.svelte` page then subscribes with `service.queryX()` for live, polled data. Mutations go through a service, which invalidates the right URLs.
-- **Forms.** `<Form handler={submit}>`, with the `submit` function from `submitter()`. Field-level API errors go in `remoteError={errors?.field}`.
-- **Types.** Global helpers are declared in `app.d.ts`: `Maybe<T>`, `Patch<T>` (`undefined` = unchanged, `null` = remove), `KeysOfType`, `DateValue`, `HtmlInputType`.
-- **Comments** explain *why*, and `FIXME:` marks known debt.
-- **Tests** are `*.test.ts` next to the code, written in vitest with `describe` and `it`.
-
-**After migration (Svelte 5 and SvelteKit 3).** New and migrated code follows these rules:
-
-- **Props.** Use `let { data, class: className, ...rest }: Props = $props();`, with a `type Props` above. Two-way props use `$bindable()`.
-- **Reactivity.** State is `$state`, computed values are `$derived` and side effects are `$effect`. Never write a `$:` label.
-- **Events.** Events are attributes: `onclick={…}`, and callback props such as `onOpenChange`. Never `on:`.
-- **Content.** Use snippets: `{#snippet name(args)}` and `{@render children?.()}`. Never slots or `let:`.
-- **Styling.** Use Tailwind classes merged with `cn()` from `$lib/utils` (or `#lib/utils.js` once the Kit 3 alias task runs). Component variants use `tailwind-variants`, as shadcn does. No `<style>` blocks unless a style can't be a utility.
-- **File layout.**
-  - Generated UI goes in `src/lib/components/ui/<name>/` with an `index.ts` and is imported as `import * as Card from '$lib/components/ui/card/index.js'`.
-  - Domain components (`app-card`, `deployment-card` …) go in `src/lib/components/` and import from `ui/`.
-  - Page-local components stay next to their route.
-- **Data layer.** Keep `fetcher`, `resources`, `submitter` and `localization` as they are. Stores still work in Svelte 5, so `$data` keeps working. Move a store to a `.svelte.ts` class with `$state` only when you touch that file for another reason.
-- **Kit modules.** Use `$app/state` (`page`, `navigating`) instead of `$app/stores`; the Kit 3 `app-state` task does this. Use `$app/env` instead of `$app/environment`.
-- **Accessibility.** Use Bits UI parts for anything that opens, closes, selects or traps focus. Never hand-roll a menu with a checkbox.
-
-### 13.5 Migration order
-
-**Status (2026-11-14): steps 1 to 7 are done.** The framework is upgraded, Tailwind, shadcn-svelte and the components are installed, and the theme and providers are in place.
-
-- **What changed from the plan:**
-  - The legacy `sv migrate` steps (`svelte-4`, `sveltekit-2`, `svelte-5`) need an interactive terminal. The version bumps were done by hand instead, with the few code fixes Svelte 5 and SvelteKit 2 needed.
-  - Components still use the Svelte 4 syntax, which Svelte 5 runs in legacy mode. Only `src/routes/+layout.svelte` and `(main)/+layout.svelte` use runes.
-  - The old global CSS (`the-new-css-reset` and `src/assets/styles.css`) was kept in a `legacy` cascade layer instead of being removed (see `src/routes/layout.css`).
-  - `<ModeWatcher defaultMode="dark">` keeps the dark-only old pages looking as before.
-- **Step 9 has started:** the sign-in page is migrated (2026-11-14), with the auth layout, the `DitherImage` component (`src/lib/components/dither-image.svelte`, maths in `src/lib/dither.ts`) and the button loading state. The generated components were edited for DESIGN.md: inset focus rings, no shadows, sunken inputs with `faint` borders, the soft destructive `Alert`.
-- **Step 8 is done (2026-11-14):** the shell (§5, Shell). The old `topbar`, `account`, `bottom-bar` and `progress-bar` are deleted.
-- **Rebuilt pages:** every page. Sign in, Applications, Application, New application and Settings, New deployment, Deployment, Targets, New target and Target settings, Registries (with New and edit), Jobs, Profile and the error pages. Destructive and changing actions confirm in `ConfirmDialog` (`#lib/components/confirm-dialog.svelte`), which replaces `window.confirm`; deleting an application, a target or a registry asks for its name. Drawers, drop zones and highlighted code follow §11.6.
-- **End-to-end tests** (`npm run test:e2e`, `make test-e2e`): Playwright against the real Go server and a fresh database; `e2e/auth.test.ts`, `e2e/shell.test.ts` and `e2e/pages.test.ts`.
-- **Step 10 is done (2026-11-17):** `src/components/`, `src/assets/` (old icons and `styles.css`), the CSS reset, the `legacy` cascade layer, `svelte-preprocess-cssmodules` and the `$components` / `$assets` aliases are gone. The logo moved to `#lib/components/logo.svelte` (runes, Tailwind). Tailwind's preflight is the only reset. The legacy layer had been overriding the theme: page text came out in the old grey, placeholders were italic, and disabled controls were turned grey with a filter.
-
-Make each step its own commit, and make sure `npm run check`, `npm test`, `npm run build` and `make build` pass before starting the next. After any frontend build, restore `cmd/serve/front/build/.keep`, because the build deletes it:
-
-```sh
-git checkout HEAD -- cmd/serve/front/build/.keep
-```
-
-Run every command below in `cmd/serve/front` unless the step names another folder.
-
-1. **Node.** Bump the Dockerfile to `FROM node:24-alpine` and CI to `node-version: 24`.
-2. **Svelte 3 → 4 and SvelteKit 1 → 2** (legacy migrations).
-
-   ```sh
-   npx sv@1.3.0 migrate svelte-4
-   npx sv@1.3.0 migrate sveltekit-2
-   ```
-
-   Fix `throw error()`/`redirect()` (no `throw` in Kit 2), the `goto` external URLs and the `cookies` path. Upgrade to the last 2.x (`@sveltejs/kit@2.70.4`, `adapter-static@3.0.11`) to get the deprecation warnings.
-3. **Svelte 4 → 5.**
-
-   ```sh
-   npx sv@1.3.0 migrate svelte-5
-   ```
-
-   It rewrites `export let` → `$props`, `$:` → `$derived`/`$effect`, `on:` → attributes and slots → snippets where it can. Search for `@migration-task` comments and fix them by hand.
-   - `svelte-preprocess-cssmodules` 3.0.1 supports Svelte 5, so `<style module>` keeps working during the transition.
-   - `$$Generic` becomes `<script lang="ts" generics="T extends …">`.
-4. **SvelteKit 2 → 3.** Run each task alone and commit it alone:
-
-   ```sh
-   npx sv@1.3.0 migrate sveltekit-3 --tasks package-json   # also tsconfig (prerequisites)
-   npx sv@1.3.0 migrate sveltekit-3 --tasks svelte-config  # svelte.config.js → vite.config.ts
-   npx sv@1.3.0 migrate sveltekit-3 --tasks environment
-   npx sv@1.3.0 migrate sveltekit-3 --tasks app-state
-   ```
-
-   - The `kit.alias` entries (`$components`, `$assets`) move into the `sveltekit({ … })` plugin options, or into `package.json` `imports` (`#components/*`).
-   - TypeScript lands on 6.0.x.
-5. **Tooling.** Move to ESLint 10 flat config (`eslint.config.js` with `eslint-plugin-svelte` + `typescript-eslint`) and Prettier 3 with `prettier-plugin-svelte` 4 and `prettier-plugin-tailwindcss`. Run vitest 5 and svelte-check 4.
-6. **Tailwind + shadcn-svelte + the UI dependencies.** This is the one CLI step, below; it needs steps 2 to 4 first.
-7. **Theme.** Replace the generated CSS with section 13.3. Add `<ModeWatcher />` and `<Toaster />` in `src/routes/+layout.svelte`, and drop `the-new-css-reset` and the `--co-*` file once nothing uses them.
-8. **Shell.** Build the `Sidebar`, the header and the mobile `Sheet`, and retire `topbar`, `account` and `bottom-bar`.
-9. **Pages, one per commit.** Start with the simplest and end with the deployment page: Sign in → Registries → Targets → Applications → App form → New deployment → Deployment → Jobs → Profile → errors. Swap components per the 11.2 table. Delete an old component once nothing imports it.
-10. **Clean-up.** Remove `svelte-preprocess`, `svelte-preprocess-cssmodules`, `stack.svelte` and `src/assets/styles.css`. Update AGENT.md §6 (frontend) to match.
-
-### 13.6 The one CLI install (step 6)
-
-Run it from `cmd/serve/front` **after** the framework migration (steps 2 to 4). Bits UI and shadcn-svelte refuse Svelte 3.
-
-This is the command that was run (2026-11-14). It installs everything in §13.2 and every component in §12:
-
-```sh
-npx sv@1.3.0 add "tailwindcss=plugins:none" --no-git-check --install npm \
-&& npx svelte-kit sync \
-&& npx shadcn-svelte@1.8.1 init --preset vega --base-color neutral --css src/routes/layout.css \
-     --lib-alias '#lib' --components-alias '#lib/components' --utils-alias '#lib/utils' \
-     --hooks-alias '#lib/hooks' --ui-alias '#lib/components/ui' \
-&& npx svelte-kit sync \
-&& npx shadcn-svelte@1.8.1 add -y \
-     button input textarea label field input-group select checkbox switch \
-     card badge alert alert-dialog dialog sheet dropdown-menu tooltip \
-     sidebar breadcrumb table pagination collapsible scroll-area separator \
-     skeleton spinner empty item avatar sonner kbd \
-&& npm rm @fontsource/inter
-```
-
-Notes on this command:
-
-- **What `init` installs.** `init` with the **Vega** preset (Lucide + Inter, the classic shadcn look) brings in bits-ui, @internationalized/date, @lucide/svelte, mode-watcher, svelte-sonner, @fontsource-variable/inter, tailwind-variants, tw-animate-css, `cn` and `shadcn-svelte` itself. `shadcn-svelte` is installed because `layout.css` imports `shadcn-svelte/tailwind.css`. All of these were then pinned to exact versions.
-- **The preset is required.** Without `--preset`, `init` asks for a preset in an interactive prompt. The presets are Nova, Vega, Maia, Lyra, Mira, Luma, Sera and Rhea.
-- **`npx svelte-kit sync` between the steps is required on npm with SvelteKit 3.** npm removes the generated `node_modules/$app` on every install, and `shadcn-svelte add` then fails with "File '$app/tsconfig' not found" (upstream issue #2953).
-- **The generated CSS was replaced.** After `init`, the generated `:root`, `.dark` and `@theme inline` blocks were replaced with §13.3, adding the `legacy` layer for the old global CSS.
-- **Re-adding components.** To re-add a component after a shadcn-svelte update, run `npx shadcn-svelte@latest add <name> -o`. Then re-apply our edits, such as the 4px badge corner.
+Use comfortable spacing around headings, sections, and primary actions.
 
 ---
 
-## 14. Sources
+# 6. Application Shell
 
-- [shadcn-svelte docs index](https://www.shadcn-svelte.com/llms.txt), [SvelteKit installation](https://www.shadcn-svelte.com/docs/installation/sveltekit), [CLI](https://shadcn-svelte.com/docs/cli.md), [theming](https://shadcn-svelte.com/docs/theming.md), [components.json](https://shadcn-svelte.com/docs/components-json.md), [changelog](https://shadcn-svelte.com/docs/changelog.md)
-- shadcn-svelte SvelteKit 3 issues: [#2849](https://github.com/huntabyte/shadcn-svelte/issues/2849), [#2953](https://github.com/huntabyte/shadcn-svelte/issues/2953), [#2915](https://github.com/huntabyte/shadcn-svelte/issues/2915), [#2917](https://github.com/huntabyte/shadcn-svelte/issues/2917)
-- [`sv migrate`](https://svelte.dev/docs/cli/sv-migrate), [Migrating to SvelteKit 3](https://svelte.dev/docs/kit/migrating-to-sveltekit-3), [Migrating to SvelteKit 2](https://svelte.dev/docs/kit/migrating-to-sveltekit-2), [`sv add tailwindcss`](https://svelte.dev/docs/cli/tailwind)
-- [Bits UI on npm](https://www.npmjs.com/package/bits-ui), [Bits UI vs Melt UI (2026)](https://sveltekitui.com/blog/bits-ui-vs-melt-ui/), [Svelte 4 → 5 UI library compatibility](https://sveltekitui.com/blog/migrating-svelte-4-to-5-ui-libraries/)
-- Version numbers: `npm view <package> version` and `peerDependencies`, 2026-11-14
+The application shell consists of:
+
+- Root application background.
+- Attached sidebar.
+- Workspace header.
+- Main content region.
+- Optional contextual workspace panels.
+
+The shell must remain consistent throughout the authenticated application.
+
+## 6.1 Overall Layout
+
+Use a full-height application layout: `min-height: 100dvh`, with the sidebar attached to the left edge, the header at the top of the main area, and content filling the rest.
+
+Do not use `100vh`. Phone browser bars cover part of it.
+
+Do not use a centered floating dashboard container, and do not surround the workspace with a large rounded rectangle.
+
+```
+Application
+├── Sidebar
+└── Workspace
+    ├── Header
+    └── Main Content
+        ├── Page Header
+        └── Page Sections
+```
+
+## 6.2 Sidebar
+
+Fixed to the left side of the shell. Expanded width 248px, collapsed width 64px. The choice is remembered in the browser.
+
+### Top section
+
+- checkship logo and product name.
+
+### Navigation
+
+In this order: Overview, Applications, Targets, Registries, Backups, Jobs, Settings. Only pages that exist are listed. Targets shows a red warning icon while one of them failed.
+
+### Bottom section
+
+- Documentation.
+- Account button with the email, which opens the account menu.
+
+**Account menu.** As wide as the button that opens it. In this order: email, Settings, API key, the theme, the language, and Sign out.
+
+- The theme is one row: the word "Theme" on the left, and three icon buttons on the right for System, Dark, and Light. The chosen one has a `selected` fill. It applies at once and the menu stays open.
+- The language is a row like it: EN and FR.
+- Each icon has an accessible name and shows it on hover.
+- Up and down go through every choice, as in the rest of the menu.
+- When signing out fails, the menu stays open and says so.
+
+Icons are Phosphor, 20px: duotone at rest, fill for the page you are on. Overview is `SquaresFour`, Applications `ShippingContainer`, Targets `HardDrives`, Registries `Stack`, Backups `Archive`, Jobs `ListChecks`, Settings `GearSix`. The bottom section has Documentation (`BookOpen`).
+
+### Active navigation state
+
+- `subtle` background.
+- `foreground` text.
+- `aria-current="page"`.
+
+Do not use glowing indicators, gradients, or shadows.
+
+### Hover state
+
+`subtle` background, 120ms.
+
+### Collapsed sidebar
+
+- Hide text labels, keep icons, and show tooltips.
+- Preserve active states.
+- Keep the logo and the account menu.
+
+### Phones
+
+Below 768px the sidebar is replaced by a menu button in the header. It opens the navigation inline, pushing the page down. It is not an overlay.
+
+## 6.3 Workspace Header
+
+Compact and functional, 56px high. It contains:
+
+- Sidebar toggle. On phones, the button that opens the navigation.
+- Current page name.
+- Account menu on phones, where the sidebar is hidden.
+
+Search sits in the page header of the list it searches. Notifications are added when the product sends them.
+
+A thin line runs under the header. No blur or transparency.
+
+## 6.4 Main Content
+
+The main content should use the available viewport width.
+
+Recommended desktop padding:
+
+- Horizontal: 28px to 32px.
+- Vertical: 24px to 28px.
+
+Use consistent content alignment across pages.
+
+Do not force every page into the same narrow maximum width.
+
+Repository pages, analytics pages, and code review pages should use the available horizontal space.
+
+Use a narrower reading width only for content that benefits from it.
+
+---
+
+# 6A. Sightlines
+
+The identity of the interface. 1px lines run edge to edge and cross at the edges of the layout, with a small + on each crossing. A frame is simply where lines meet. Nothing is filled.
+
+| Where                            | Lines                                                                                          |
+| -------------------------------- | ---------------------------------------------------------------------------------------------- |
+| Sign-in                          | 448px column. Two vertical lines, top to bottom. Two horizontal lines, edge to edge. 4 + marks. A message pushes the form down and never moves the title |
+| Signed-in shell                  | One vertical line on the sidebar edge, full height. One horizontal line under the header. + where they cross |
+| Page sections                    | One line from the sidebar edge to the window edge, with a + on the sidebar edge                |
+| Loading, empty, error, not found | The sign-in frame, centered in the main area                                                   |
+| List beside details              | A second vertical line at the list's right edge, under the header. Section lines run from it to the window edge. + on both edges |
+| Tables                           | Every row line runs from the sidebar edge to the window edge. A + only at the last line        |
+| Lists inside a section           | Row lines inside the content only. No +                                                        |
+| Menus, tooltips                  | No guide lines. 1px `line` border                                                              |
+| Phones                           | Vertical lines sit in the 16px gutters. Horizontal lines stay full width                       |
+
+Limits:
+
+- One frame per screen, never nested.
+- A + only where two guide lines really cross.
+- Lines are 1px borders and the + is two 1px bars, in solid tokens, hidden from assistive technology.
+
+Built with `GridFrame`, `Section`, and `Cross` in `src/components/layout`.
+
+---
+
+# 7. Page Layout Architecture
+
+Every page should follow a predictable structure.
+
+## 7.1 Page Header
+
+A page header should contain:
+
+- Page title.
+- Optional description.
+- Primary action.
+- Optional secondary actions.
+
+Example:
+
+```
+Pull Requests
+
+Review and manage changes across your repositories.
+
+[Filters] [Refresh] [Create action]
+```
+
+The title should be visually dominant.
+
+The description should use secondary text.
+
+Actions should remain compact.
+
+Do not put the entire page header inside a card.
+
+## 7.2 Section Structure
+
+Use section headings and separators.
+
+Example:
+
+```
+Overview
+
+[Page description]
+
+─────────────────────────────────────
+
+Repository statistics
+
+[Horizontal statistics]
+
+─────────────────────────────────────
+
+Recent pull requests
+
+[Pull request table]
+
+─────────────────────────────────────
+
+Recent activity
+
+[Activity list]
+```
+
+This structure is preferred over wrapping every section in a card.
+
+## 7.3 Horizontal Statistics
+
+Statistics should be displayed as a horizontal strip.
+
+Example:
+
+```
+Repositories       Open PRs       Pending Reviews       Findings
+12                 8              4                     6
+```
+
+Use:
+
+- Large but restrained numbers.
+- Small descriptive labels.
+- Vertical separators where useful.
+- Consistent widths.
+- Tabular numerals.
+
+Do not create a four-card statistics grid.
+
+`SummaryStrip` in `src/components/repositories` is this strip. Each number has:
+
+- its status icon and label
+- one bar per day beside it. Earlier days are `chart-compare`, today has the color of the status. The bars are decoration for screen readers, because the text below says the change
+- the change in 7 days and the share of all open ones
+
+Lines separate the numbers. Below 768px they form two columns. Choosing one filters the table below it. A number that isn't complete has a **+**, and then no change is shown.
+
+## 7.4 Empty States
+
+One idea runs through all of them: a harbor crane stands ready on a 3D version of the line grid, and what is missing stands on the ground in a blue outline. Containers are solid blocks. Free places are dashed outlines.
+
+| Situation               | Scene      | Drawing                                               | Action                  |
+| ----------------------- | ---------- | ----------------------------------------------------- | ----------------------- |
+| No applications         | `first`    | The first container comes down on its place            | New application         |
+| No deployments          | `deploy`   | A container goes from the yard onto the server         | New deployment          |
+| No targets              | `server`   | A container on the hook, and only an outline of a server | New target            |
+| No registries           | `store`    | An outline of a store of images                       | New registry            |
+| No backups              | `copy`     | The container is there, its copy is an outline with a + | Upload a backup        |
+| No volumes to back up   | `disk`     | An outline of a disk                                  | None                    |
+| Logs can't be read      | `blocked`  | A yellow barrier before the containers                | Try again               |
+| Page not found          | `notFound` | An empty hook over an empty place                     | Go to the overview      |
+| Loading failed, crash   | `failed`   | The crane is off, and one container is red            | Try again, Reload       |
+
+- Title, one sentence with the cause, at most one action. Left-aligned, inside the line frame, never in a card.
+- The drawing shows the real situation. It is hidden from screen readers because the text says the same.
+- A search or filter with no matches is one line of text with a "Clear filters" action, no drawing.
+- New pages build their drawing from the same parts in `src/components/states/scenes.tsx`.
+
+---
+
+# 8. Repository Management Design
+
+The repository page should be a clean, information-rich listing.
+
+## 8.1 Repository Page
+
+From top to bottom:
+
+- Page title, repository count, and when the workspace was last synced. Refresh and Import repositories at the right.
+- One line for each problem, only when there is one. It names the cause and the way out.
+- The strip with open pull requests, needs review, changes requested, and approved (section 7.3).
+- Search, visibility, language, and review status. "Include archived" only when something is archived.
+- The table.
+
+Filters, order, and page are in the address. Going back from a repository brings the same list back.
+
+## 8.2 Repository Table
+
+| Column         | Information                                                                | Shown                     |
+| -------------- | -------------------------------------------------------------------------- | ------------------------- |
+| Repository     | Owner and name, and a problem beside it, such as "Access removed"          | Always                    |
+| Description    | One line of plain text                                                     | On the widest screens     |
+| Default branch | Mono                                                                       | Where there is room       |
+| Language       | Main language                                                              | Always                    |
+| Visibility     | Public, private, or internal, and whether it is archived                   | Where there is room, and on phones |
+| Open PRs       | Right-aligned number                                                       | Always                    |
+| Review         | Icon and count for needs review, changes requested, and approved           | Always                    |
+| Last synced    | Relative or exact, as chosen in Settings. A failed sync has an icon        | Always                    |
+| Actions        | Open details, Refresh, Open at GitHub, Remove from workspace               | Always                    |
+
+- The three review counts keep their place in every row, so a column can be scanned. A zero is left empty.
+- The name opens the details page. Only the menu leads to GitHub.
+- "Last synced" is the last complete read. A failure never changes it.
+
+Use `DataTable` (section 13.3). Removing asks inside the table, in place of the row.
+
+Avoid rounded containers around individual rows.
+
+## 8.3 Repository Details
+
+The details are the page. Charts are a small part of it: two in the overview, and one for the cost of AI reviews.
+
+| Part              | Content                                                                                              |
+| ----------------- | ---------------------------------------------------------------------------------------------------- |
+| Header            | Owner's picture, owner and name, the full description, sync status. Refresh, Open at GitHub, menu     |
+| Strip             | The same four numbers for this repository. Choosing one opens the Pull requests tab with that filter |
+| Overview, wide    | Pull requests, People, and Activity at the left. At the right About, Languages, Contributors, Clone, Sync and access |
+| Overview, narrow  | One column, in the same order as the work: pull requests first                                       |
+| Pull requests tab | All open ones, with search, review status, and person                                                |
+| AI review tab     | Activity: what the checks found, whether it was useful, and the cost. Settings: when, where, what, notes, limits |
+
+- Tabs are Radix Tabs on the guide line. The chosen one has a 2px `foreground` line. The tab is in the address.
+- Parts are separated by guide lines with a + where they cross. No cards.
+- Every fact is a label and a value. A fact that doesn't exist is left out, and "No license" is said.
+- "Synced" is about Watchtower and "Updated" is about GitHub. They are never merged.
+- Without access, only the copy from the import is shown, and one notice says why.
+
+---
+
+# 9. Pull Request Management Design
+
+Pull requests are one of the main objects in Watchtower.
+
+The pull request page should prioritize fast scanning.
+
+## 9.1 Pull Request Listing
+
+Display:
+
+- PR number.
+- PR title.
+- Repository.
+- Author.
+- Status.
+- Review state.
+- Changed files.
+- Updated date.
+
+Provide filters for:
+
+- Open.
+- Closed.
+- Merged.
+- Awaiting review.
+- Approved.
+- Changes requested.
+
+Use compact filters above the table.
+
+Do not create a card for every pull request.
+
+## 9.2 Pull Request Detail Header
+
+The header should display:
+
+- Pull request title.
+- PR number.
+- Author avatar.
+- Source branch.
+- Target branch.
+- Status.
+- Merge state.
+
+Provide primary actions where appropriate.
+
+The header should remain compact and readable.
+
+## 9.3 Pull Request Tabs
+
+Recommended tabs:
+
+- Conversation.
+- Commits.
+- Files Changed.
+- Reviews.
+
+In Watchtower these are places in one page: the discussion and the reviews at the right, the files at the left. **Commits** opens from the number in the header and takes the place of the code:
+
+- Grouped by day, oldest first, each with picture, author, message, commit ID, and time. The full message opens in place.
+- One commit shows its message and only its own changes, with previous and next. It is for reading, and says that comments belong to the whole pull request.
+- A person without a GitHub account keeps their own name. A missing name is never replaced with "GitHub".
+
+The active tab should use a subtle neutral indicator.
+
+Avoid decorative pill containers around the entire tab system.
+
+---
+
+# 10. Code Review Workspace
+
+The code review workspace is the most important and visually complex part of Watchtower.
+
+It must prioritize code readability and efficient navigation.
+
+The design should be inspired by professional developer tools, not generic administration dashboards.
+
+## 10.1 Workspace Layout
+
+Use a three-region layout:
+
+```
+┌───────────────────────────────────────────────────────┐
+│ Pull Request Header                                   │
+├────────────┬──────────────────────────┬───────────────┤
+│ File       │ Code Diff                │ Review        │
+│ Explorer   │                          │ Context       │
+│            │ Added and removed lines  │ Findings      │
+│ Changed    │ Inline comments          │ Comments      │
+│ Files      │ Syntax highlighting      │ Review state  │
+└────────────┴──────────────────────────┴───────────────┘
+```
+
+### Left region: File Explorer
+
+Recommended width: 240px.
+
+Responsibilities:
+
+- List changed files.
+- Display folders.
+- Display file names.
+- Display file change status.
+- Show added and deleted line counts.
+- Search files.
+- Expand and collapse folders.
+
+Use Radix Collapsible where appropriate.
+
+The file explorer should use a solid background.
+
+A thin vertical separator can distinguish it from the code region.
+
+### Center region: Code Diff Viewer
+
+This should receive the largest amount of horizontal space.
+
+Recommended behavior:
+
+- Display changed files.
+- Syntax highlighting.
+- Added lines.
+- Removed lines.
+- Context lines.
+- Line numbers.
+- Inline comments.
+- Expandable unchanged sections.
+- File-level navigation.
+
+Use a monospace font.
+
+Font: Geist Mono.
+
+Avoid excessively colorful syntax highlighting.
+
+Keep the code background neutral.
+
+Added and removed lines should use subtle semantic backgrounds that preserve text readability.
+
+Do not make the entire editor background green or red.
+
+### Right region: Review Context
+
+Recommended width: 300px to 340px.
+
+Display:
+
+- Review summary.
+- AI findings.
+- Human comments.
+- Review decisions.
+- Finding severity.
+- Comment threads.
+
+The panel should remain a functional part of the workspace rather than a decorative floating card.
+
+Use subtle dividers between its sections.
+
+## 10.2 Diff Presentation
+
+Code differences must be immediately understandable.
+
+Use:
+
+- Monospace typography.
+- Consistent line height.
+- Fixed-width line number columns.
+- Minimal syntax colors.
+- Subtle green added-line backgrounds.
+- Subtle red removed-line backgrounds.
+- Clear inline comment indicators.
+
+Avoid unnecessary animation when navigating between changed files.
+
+The diff viewer should support long files without causing the entire application to scroll horizontally.
+
+## 10.3 Inline Comments
+
+When a user selects a line or line range, provide a comment action.
+
+The comment composer should appear near the selected code.
+
+It should include:
+
+- Comment text area.
+- Submit action.
+- Cancel action.
+- Optional thread replies.
+
+The composer should use a solid background and a functional border.
+
+Do not wrap every comment in a decorative card.
+
+## 10.4 Review Findings
+
+Findings should appear in a structured list.
+
+Each finding should include:
+
+- Severity.
+- Title.
+- Description.
+- File reference.
+- Line reference.
+- Status.
+- Created by.
+- Optional resolution.
+
+Severity colors must be consistent.
+
+The finding itself should remain visually simple.
+
+Findings by AI follow these rules:
+
+| Part            | Rule                                                                                                             |
+| --------------- | ---------------------------------------------------------------------------------------------------------------- |
+| Status          | At the top of the panel, always in one form: icon, one line, details, at most two buttons                          |
+| Order           | New, still there, no longer found. Inside a group the worst come first                                           |
+| Explanation     | "What it changes" in the summary and on top of the report. It always says who wrote it, or that it is about older code |
+| One finding     | Severity, certainty, and place in one line, then where it stands at GitHub. Open: why, happens when, proof, suggested change, replies, actions |
+| At GitHub       | Icon and words: "On GitHub", "Posting to GitHub", "Could not post", "Only in Watchtower". Replies are under their finding, and not a second time in the discussion |
+| Proof           | Lines that can be chosen. A finding without a real line is never shown                                           |
+| In the code     | One closed row under the line. It opens in place, with the actions                                               |
+| Report          | Takes the place of the code, with Problems, Files, Cost, and History as tabs. It is not a dialog                  |
+| At work         | Every step with its state, and a clock. Nothing may look stuck                                                   |
+| Money           | Shown before a check, during the month, and after. An estimate is called one                                     |
+| Certainty       | "No longer found", never "fixed". "No problems found" says that this is no proof                                 |
+| Posting         | The app posts by itself, unless an owner chose "By hand". Always as Watchtower and marked as AI, never in a person's name, never as an approval |
+| Who can read it | Said wherever someone can post or turn posting on                                                                |
+| Actions         | "Add as my comment" fills in an editor, and is missing once a finding is at GitHub. Only people commit code       |
+
+Findings use the severity icons with their word. The charts of the report use `chart-primary` and `chart-compare`, never the severity colors.
+
+## 10.5 Review Submission
+
+The review submission area should provide:
+
+- Approve.
+- Request changes.
+- Comment only.
+
+Confirm inline, next to the decision. No dialog.
+
+The review decision must be clear before submission.
+
+---
+
+# 11. Forms and Inputs
+
+All form elements should use consistent dimensions and styling.
+
+## 11.1 Inputs
+
+Input height: 44px.
+
+Use:
+
+- A solid `subtle` fill and no visible border.
+- Clear labels.
+- Consistent horizontal padding.
+
+On focus, the input's own 1px border turns `control`. Nothing is drawn outside the input: no outline, ring, or glow.
+
+## 11.2 Buttons
+
+Provide three button styles:
+
+### Primary
+
+Used for important actions.
+
+- Solid neutral background.
+- High-contrast text.
+- Medium font weight.
+- Compact padding.
+
+### Secondary
+
+Used for supporting actions.
+
+- Solid `subtle` fill, `selected` on hover.
+- No visible border. Filter menus look the same.
+- Normal text color.
+
+### Destructive
+
+Used for destructive actions.
+
+- Red text on the same `subtle` fill, no red border.
+- Clear confirmation where necessary.
+
+Buttons must not use gradients or shadows.
+
+### No bright borders
+
+Never use a `foreground` border or outline to show that something is chosen or focused. In dark mode it becomes a white frame that pulls the eye away from the content.
+
+| State                      | How it shows                                                              |
+| -------------------------- | ------------------------------------------------------------------------- |
+| Chosen                     | `selected` fill, heavier `foreground` text, and a check where there is room |
+| Hover                      | The next fill: `subtle`, then `selected`                                  |
+| Keyboard focus, buttons    | 2px `control` outline, 2px away. Does not show after a mouse click        |
+| Focus, inputs              | The input's own border turns `control`                                    |
+
+High contrast is the exception. People choose it to see edges, so controls get a `control` border there.
+
+## 11.3 Button Dimensions
+
+| Type                                | Height |
+| ----------------------------------- | ------ |
+| Default                             | 44px   |
+| Compact, inside rows and the header | 36px   |
+
+Compact controls still get a 44px touch area on touch screens. Radius is always 6px.
+
+## 11.4 Loading Button
+
+The button keeps its width and height. Its icon becomes the Dot Matrix loader, the label says what is happening ("Redirecting to GitHub..."), further clicks are ignored, and focus stays.
+
+---
+
+# 12. Radix UI Component Guidelines
+
+Use Radix UI as the accessible interaction foundation.
+
+The visual styling must remain consistent with the flat design system.
+
+Recommended primitives:
+
+| Radix primitive | Application usage            |
+| --------------- | ---------------------------- |
+| DropdownMenu    | Actions and account menus    |
+| ContextMenu     | File and repository actions  |
+| Select          | Filters and configuration    |
+| Popover         | Compact contextual controls  |
+| Tooltip         | Icon explanations            |
+| Tabs            | Repository and PR navigation |
+| ScrollArea      | File explorer                |
+| Separator       | Section separation           |
+| Checkbox        | Selection and settings       |
+| Switch          | Preference controls          |
+| RadioGroup      | Review decisions             |
+| Collapsible     | File tree                    |
+| Accordion       | Expandable details           |
+
+Menus should have solid backgrounds and clear boundaries.
+
+Dialog and AlertDialog are not used (see 2.6).
+
+Focus states must be visible and accessible.
+
+---
+
+# 13. Tables and Lists
+
+Tables are fundamental to checkship.
+
+Use TanStack Table where advanced table functionality is required.
+
+## 13.1 Table Appearance
+
+Tables should use:
+
+- Solid page background.
+- Subtle horizontal row separators.
+- Compact but readable rows.
+- Consistent column spacing.
+- Clear headers.
+- Subtle hover backgrounds.
+- Proper alignment.
+
+Avoid:
+
+- Card-based table rows.
+- Heavy borders around every cell.
+- Excessively large row heights.
+- Decorative backgrounds.
+- Unnecessary rounded table containers.
+
+## 13.2 Row Interactions
+
+Rows may support:
+
+- Navigation.
+- Selection.
+- Context actions.
+- Keyboard focus.
+- Hover highlighting.
+
+## 13.3 The Table
+
+There is one table, `DataTable` in `src/components/ui/data-table.tsx`, built on TanStack Table.
+
+| Part         | Rule                                                                                                     |
+| ------------ | -------------------------------------------------------------------------------------------------------- |
+| Lines        | 1px `line`, on the cells, across the full width of the page. Never a box around the table                |
+| Gutter       | 32px inside the first and last cell, 16px on phones, so text lines up with the page title. `table-gutter` |
+| Rows         | 40px, 32px in Compact (`--row-height`). Rows with two lines: 48px and 40px (`--tall-row-height`)         |
+| Header       | 36px, 13px `muted`. Stays at the top while the page scrolls                                              |
+| Columns      | The name takes the space that is left and is cut last. The owner is cut before the name                  |
+| Order        | A header that sorts is a button with an arrow and sets `aria-sort`. Text starts with A, numbers and times with the highest |
+| Numbers      | Right-aligned, tabular                                                                                   |
+| Room         | A column has a width from which it is shown. "Centered" pages stay narrow, so they use `roomy` and not the window |
+| Hover        | `subtle`                                                                                                 |
+| Selected     | `subtle` and a filled box. With hover, `selected`                                                        |
+| Narrow       | Below 768px of space the other cells wrap under the name, and a row is at least 60px                     |
+| Touch        | Boxes and row buttons are 44px                                                                           |
+| Loading      | Still bars in the real columns                                                                           |
+| Paging       | 50 rows. Previous and Next show only when there is more than one page                                    |
+
+Selection:
+
+- The header box selects the rows of this page only and has three states.
+- A selection survives searching, filtering, and paging. A row that can't be chosen has no box.
+- A bar at the bottom of the window shows the count, Clear, and the primary action. The filters stay usable.
+- After the action, focus moves to its result.
+
+Interactive rows must provide a visible indication of their state.
+
+## 13.3 Lists
+
+Lists should use natural document flow.
+
+Separate items through spacing or subtle dividers.
+
+Do not automatically wrap each item in a card.
+
+## 13.4 A List Beside What Was Chosen
+
+Targets, registries and jobs. The list stays while one item is open, so there is no table and no way back to look for.
+
+- The list is 304px, with its title and one compact button on top. Its rows are 64px: an icon, the name, one line about it. A state shows at the end of a row only when it needs attention or is moving.
+- The first row is everything at once ("All targets", "The queue"). The chosen row has a `subtle` fill, a 2px `foreground` line on its left and heavier text.
+- Arrow keys move between rows. `/` focuses the search where a list can grow long.
+- Below 928px of room, one of both shows: the list with its overview below, or the chosen item. The breadcrumb leads back. The place of the scrollbar is always kept, so a longer page never switches between the two.
+- An empty list is one empty state over the whole page (section 7.4), without the list.
+
+**Details.** From top to bottom: name, state and actions with the drawing on the right; a strip of numbers (section 7.3); sections. The section that says what went wrong comes first.
+
+**Drawings.** They are made from the data: one container for each environment on a target, one for each job in the queue. A key explains the colors, and the same facts stand in text.
+
+**Ways.** Where something goes through several places, `Path` draws them in a row, or in a column where there is no room. One line runs through it with a dot for each place, and the failed icon where it is broken ("Timelines", below).
+
+**Saved settings.** `SettingRow`: what is saved, and a compact button that opens its fields in the same place, with Save and Cancel. One is open at a time. Opening moves the focus to the first field; closing returns it to the button. Secrets say that they are saved and are never shown.
+
+Built with `Panes` in `src/components/layout/panes.tsx` and the parts in `src/components/layout/detail.tsx`.
+
+---
+
+# 13A. Charts and People
+
+A chart answers a question that a number can't. Prefer the number, and put it above the chart.
+
+| Part          | Rule                                                                                                   |
+| ------------- | ------------------------------------------------------------------------------------------------------ |
+| Form          | Columns from zero, square ends, 2px apart. One axis                                                    |
+| Color         | `chart-primary` for the subject, `chart-compare` for the comparison. Status colors stay with statuses  |
+| Text          | Text tokens, never a series color. A legend from two series on                                        |
+| Grid          | Few solid 1px `line` lines, horizontal                                                                 |
+| Reading       | The whole column band shows the values. With the keyboard: Tab, arrow keys, Escape                     |
+| Table         | Every chart has "Show as table" with the same numbers                                                  |
+| Missing data  | A gap or one sentence. Never a zero                                                                    |
+| Motion        | None                                                                                                   |
+
+Built with `DailyChart` in `src/components/deployments`. Failed parts are outlined in `danger`, so color is not the only difference. Check a new color with a color-blindness tool on both backgrounds.
+
+People are always shown with their picture, in `Avatar`: 6px corners, the first letter when there is no picture, and a deleted account as "?". The login stands beside it, or is the accessible name where only pictures fit. Bots are labelled "bot".
+
+---
+
+# 14. Confirmations, Dropdowns and Popovers
+
+## 14.1 Inline Confirmation
+
+A destructive action asks in place. The row expands to show what will happen, a confirming button that names the action, and Cancel. Focus moves to Cancel, and returns to the original button when it closes. Escape cancels.
+
+What takes a lot of work to get back (a target, a registry) asks for its name first. Focus then goes to that field. When something still uses it, the row says what has to move first and has no confirming button.
+
+## 14.2 Dropdown Menus
+
+Menus should have:
+
+- Solid background.
+- Clear item spacing.
+- Consistent icon alignment.
+- Subtle hover state.
+- Keyboard navigation.
+
+## 14.3 Popovers
+
+Use popovers for small contextual controls.
+
+Do not use popovers to display entire application pages.
+
+---
+
+# 15. Theme System
+
+The application must support:
+
+- Light.
+- Dark.
+- System.
+
+Dark is used until the person picks. System follows the computer and changes live. The choice is stored in the browser and applied by a small script in `<head>` before the first paint, so there is no flash.
+
+Use CSS variables for design tokens.
+
+All tokens live in `src/app/globals.css`, selected by `data-theme` on `<html>`.
+
+Use one shared token system and change the token values according to the active theme.
+
+Avoid maintaining separate component implementations for dark and light themes.
+
+Every component must use the same semantic variables.
+
+The theme must cover:
+
+- Application shell.
+- Sidebar.
+- Header.
+- Navigation.
+- Tables.
+- Forms.
+- Dropdowns.
+- Code viewer.
+- Comments.
+- Findings.
+- Notifications.
+- Empty states.
+
+Code syntax themes may change according to the active theme, but the surrounding workspace must preserve the application's neutral visual language.
+
+---
+
+# 16. Animation and Transitions
+
+Animations should be subtle and purposeful.
+
+Animate only where it improves feedback or helps people understand a transition.
+
+Recommended transition duration:
+
+| Interaction         | Duration  |
+| ------------------- | --------- |
+| Hover               | 100–140ms |
+| Button feedback     | 100–140ms |
+| Sidebar collapse    | 180–220ms |
+| Dropdown appearance | 120–160ms |
+| Tab indicator       | 150–180ms |
+
+Use simple opacity and position changes.
+
+| Loader or drawing | Behavior                                                                  |
+| ----------------- | ------------------------------------------------------------------------- |
+| Page loader       | The crane carries a container across, again and again, 3.6s               |
+| Section loader    | Light passes between the two sides of the logo's container, 1.4s          |
+| Button loader     | Dot Matrix: 3 x 3 dots, a diagonal wave every 1.2s, in the button's color  |
+| Empty state       | Plays once, 1.3s: the crane arrives, then the object rises                |
+
+These are CSS on inline SVG, because loading screens arrive before JavaScript. Page and section loaders appear after 300ms, so quick loads never flash them. Button loaders appear at once, because they confirm the click. Every loader has text beside it.
+
+Avoid:
+
+- Large scale animations.
+- Bouncing.
+- Elastic movement.
+- Excessive spring effects.
+- Continuous decorative animation. Only loaders repeat, because they report ongoing work.
+- Animated gradients.
+- Glowing transitions.
+- Unnecessary loading animations.
+
+With reduced motion, from the computer or from Settings, drawings show their finished shape with no movement.
+
+Animation must never interfere with code navigation or reading.
+
+---
+
+# 17. Iconography
+
+Use Phosphor Icons consistently: `@phosphor-icons/react/ssr`, regular weight. Only the navigation uses duotone and fill.
+
+Recommended icon sizes:
+
+| Size | Usage                    |
+| ---- | ------------------------ |
+| 14px | Compact inline actions   |
+| 16px | Standard interface icons |
+| 20px | Navigation, lists by day |
+| 24px | In front of a row        |
+| 28px | Timelines                |
+
+Avoid mixing different icon libraries.
+
+Icons should communicate functionality.
+
+Do not add decorative icons to every heading.
+
+An icon stands on its own: no box, ring or fill around it. In front of a row it is 24px (`RowIcon` in `src/components/ui/row-icon.tsx`), in a timeline 28px. The numbers of steps have no box either. Buttons, form controls and cards to choose from keep their own shape.
+
+---
+
+# 17A. Logo
+
+**The Loading bay.** A letter C in grey, and a blue container that slides out of it. Cut corners keep the C readable. Solid faces lit from above, no outline, no background shape. In the light theme the C turns dark so it stays visible. The name is set in Geist 600, lower case.
+
+| Version                | File                                 | Use                                    |
+| ---------------------- | ------------------------------------ | -------------------------------------- |
+| Source                 | `assets/brand/logo-mark.svg`         | Every other file is made from it       |
+| In the app             | `src/components/brand/logo.tsx`      | Sign-in 52px, sidebar 28px, section loader 24px |
+| Tab icon               | `src/app/icon.svg`                   | Follows the theme of the system        |
+| With its name          | `assets/brand/logo.svg`, `docs/public/logo-*.svg` | README, documentation    |
+| Picture files          | `assets/brand/icon.{png,ico}`        | Where SVG doesn't work. Middle greys that show on white and on black |
+
+After a change to the source, run `npm run build:icons` at the repository root. A test compares the logo in the app with the source.
+
+Do not recolor, outline, rotate, or place it on a filled shape.
+
+---
+
+# 18. Responsive Design
+
+Although checkship is primarily a desktop tool, the application must adapt to smaller screens.
+
+## Desktop: 1200px and above
+
+- Full sidebar.
+- Full workspace header.
+- Multi-column layouts.
+- Three-region code review workspace.
+- Full repository tables.
+
+## Tablet: 768px to 1199px
+
+- Collapsible sidebar.
+- Reduced horizontal spacing.
+- Simplified tables.
+- Contextual panels may collapse.
+- Review workspace may use tabs for secondary regions.
+
+## Mobile: Below 768px
+
+- Compact navigation.
+- Navigation opens inline under the header.
+- Tables use responsive columns or list representations.
+- Code review workspace becomes a single-column layout.
+- File explorer and review context become separately accessible views.
+
+Do not attempt to squeeze a desktop three-panel code review interface into a mobile viewport.
+
+Preserve the important functionality while changing the layout.
+
+---
+
+# 19. Accessibility
+
+Accessibility is mandatory.
+
+Follow these principles:
+
+- Use semantic HTML.
+- Support keyboard navigation.
+- Provide visible focus indicators.
+- Use accessible Radix primitives.
+- Associate inputs with labels.
+- Provide accessible names for icon-only buttons.
+- Use appropriate ARIA attributes.
+- Maintain sufficient text contrast.
+- Do not communicate state through color alone.
+- Support reduced motion.
+- Preserve logical tab order.
+
+Every interactive element must be usable without a mouse.
+
+---
+
+# 20. CSS Architecture
+
+Use CSS variables for design tokens.
+
+Keep styling centralized and predictable.
+
+See `src/app/globals.css` for the values. Section 3 lists them.
+
+Use semantic variables in components rather than hardcoding colors.
+
+Avoid introducing random colors that are not defined in the design system.
+
+---
+
+# 21. Component Architecture
+
+Organize UI components by responsibility.
+
+```
+src/components/
+  brand/          logo, isometric, crane
+  layout/         grid-frame, cross
+  states/         empty-state, loaders, scenes
+  ui/             button, button-styles, dot-matrix-loader, notice, text-field
+```
+
+Watchtower has the next parts already: its app shell, sidebar, header, sections, tables, menus and charts. Bring each one over with the first page that needs it.
+
+Shared components must use the same design tokens.
+
+Do not create slightly different versions of the same button, input, status indicator, or navigation item for individual pages.
+
+---
+
+# 22. Page-Specific Design Rules
+
+## Dashboard
+
+Use:
+
+- Page heading.
+- Horizontal statistics.
+- Recent repositories.
+- Recent pull requests.
+- Activity feed.
+- Attention-required section.
+
+Avoid dashboard card grids.
+
+## Repositories
+
+See section 8.
+
+## GitHub Integration
+
+One page, from top to bottom: the connected account, the accounts and organizations, and the repositories of all of them together.
+
+- Start with every account in one list. An account filter narrows it.
+- Every organization shows its own status: connected, waiting for an owner's approval, needs SSO sign-in, suspended, or not refreshed. One problem never hides the others.
+- An empty list says why, with at most one action.
+- Imported repositories stay when GitHub is disconnected or access ends. The page says so before disconnecting.
+- Results and problems are notices in the page. There are no toasts.
+
+## Pull Requests
+
+Use:
+
+- Pull request table.
+- Status filters.
+- Author information.
+- Review state.
+- Change statistics.
+
+Avoid oversized PR cards.
+
+## Code Review
+
+Use:
+
+- Three-region workspace.
+- File explorer.
+- Code diff.
+- Review context.
+- Inline comments.
+- Findings.
+- Report of a check, in place of the code.
+- Review submission.
+
+Prioritize code visibility.
+
+## Activity
+
+Use a chronological list.
+
+Group events by date when useful.
+
+Avoid cards for individual events.
+
+## Overview
+
+The page answers three questions, in this order: what is running now, what needs me, and how it went. It keeps itself up to date, so it has no refresh button anywhere.
+
+**Now.** One deployment in large: the one that runs, or else the last one that ended. It has its state, a clock beside its usual time, a bar that fills up to that time, and the last five lines of its log. A failed one says why in the place of two lines. Beside it stand three links: what comes next, the targets, and the job queue. Both blocks keep their height, so nothing below them moves while a deployment comes and goes.
+
+**Needs attention.** Only what somebody can act on: a failed deployment in production, a target that failed, a job that keeps failing. Each is one row over the whole width that says what happened, with its button at the end. With nothing to do, it is one calm line.
+
+**The period.** 7, 30 or 90 days and one environment, both in the address. They change the numbers, the chart, the reasons, the applications and the activity, and nothing above them. The filters stay at the top of the window as far as the applications, and say what the numbers are compared with, so each number only says "more than before".
+
+**Day by day.** One block with two rows above the same days: how many deployments, and how long they took. Pointing at a day, touching it or the arrow keys mark it in both rows, and one line reads it out. A day with failures leads to the page that lists them. The same block is also a table.
+
+**Bars are parts of a whole.** Why deployments failed and how each environment went are bars out of all of them, with "5 of 7" beside them. A full bar is always everything, never just the largest. Failed is hollow, here and everywhere else on the page.
+
+**Applications and activity.** Each application shows its last 20 deployments: a bar is one deployment, as high as it took long, and a running one grows. From 66rem the days of the activity stand in a column of their own beside their deployments.
+
+**How it stays honest.** Nothing says that the page is live: it just is. Only when the server doesn't answer does a line say so. A block that can't load keeps its last numbers and says how old they are, or counts down to its next try. Something that just changed is marked for a moment, without moving what somebody is reading. With reduced motion, nothing moves.
+
+**First time.** With no application, the page is the three steps to the first deployment (section 7.4).
+
+## Applications
+
+**The list.** A table with one row for each application: its logo or first letter, the name with its address, then the latest deployment of production and of staging, its target, and its last 12 deployments. `/` searches, and a target narrows it. The other actions are in one menu at the end of the row. "New application" is a menu: your own, or from a template.
+
+**One application.** A header with the name, the state of each environment, Visit and the Deploy menu, then tabs: Overview, Deployments, Compose file, Logs, Backups, Settings. A question about deploying again opens under the tabs, on the page where it was asked. An application that was never deployed shows one empty state (section 7.4), and one that is being deleted shows only that.
+
+**Deployments.** The list stays beside the open one (section 13.4), grouped by day, filtered by environment. One deployment shows its state, how long it waited and ran, its steps and its log.
+
+- What went wrong comes before the log: the reason in one sentence, what to check, and the error itself.
+- The log follows its end while it grows, and stops as soon as somebody scrolls up. Long downloads are one line each.
+- Redeploy, Promote and Cancel say what will happen before they do it. "Not now" and "Keep it" have the focus.
+
+**Logs.** The page is the log: filters in one row above it, the containers in a strip, then the lines, as high as the window. New lines wait while it is paused, and their number is shown. Text of a program is never translated, colored by guess, or cut without saying so.
+
+**Settings of an application.** `SettingRow`s (section 13.4). Variables and domains have pages of their own for each environment, with a bar at the bottom that saves. Nothing typed is lost without a question. Every domain shows its state, and what to do about it in one sentence.
+
+**Backups.** What is on disk, then the backups. Making, uploading and restoring one are pages, the same ones as under Backups (section below).
+
+**Templates.** A list with a search and kinds, then one page with only the fields the project needs. Passwords are made for you. What was chosen is found again on the Overview, under "Sign-in and connection".
+
+**Timelines.** `Path` is one line with a dot for each step. In a row the icon stands above its dot and the text under it, all on one axis. In a column the dots are on the left. A filled `brand` dot and line were reached, a hollow dot on a `line` colored line is still to come. The loader takes the place of the dot while a step is being done, and the failed icon where it stopped. Never fill a dot for something that did not happen yet.
+
+## Backups
+
+The first page answers one question before all others: if I had to go back now, how much would I lose? The rest is about where the copies are, and what to do about it.
+
+**How far back you can go.** One row for each environment that keeps data, the one that needs a backup most first. A row is a ruler of the last 30 days, with more room for the last ones. A dot is a backup: filled for the newest good one, hollow for the others, hollow and red when it failed. The bar from the filled dot to now is what would be lost. The state beside it says the same in words, so the ruler is never the only way to know. "Back up" asks in the row itself.
+
+**Two places.** Everything about storage comes back to one rule: a copy in one place is a copy that can be lost. So a backup says "In two places", "Only on this server", or "Twice on this server" when the storage runs on the same machine. "If something is lost" says it in sentences: an application, this server, the storage.
+
+**Now.** The backup that runs, beside its usual time, with its way as a `Path`. A restore is the same on the page of its backup.
+
+**One backup.** Its way first, then what it holds, then the ones before and after it on the same ruler. A failed one says what to do before anything else.
+
+**Restore, new, upload.** One form beside "What happens" or "Where it goes", which follows the choices. What replaces data asks in place, with the focus on Cancel. Without a safety backup, the name of the application has to be typed.
+
+**After a failed restore** the page says which of three things is true: nothing was replaced, it was put back, or the application stays stopped. Never only "failed".
+
+**Storage.** What is set, in `SettingRow`s. The editor opens in the row. A test shows its four steps and where it stops. Copies that still have to move from another storage have a block of their own until none is left.
+
+The pages under one application are the same components beside the list of that application. There, Deploy is the primary button, so Restore is not.
+
+## Settings
+
+One long page: a header with the search, a bar that jumps to each section, then the sections. Each has its name and one sentence on the left, and its controls on the right. No card for every setting.
+
+Order: Appearance, Language, Email, Password, Devices, API key, About. Each has an address, such as `/settings/#api-key`.
+
+**Icons.** Each section, each appearance choice and each starting point has one: Phosphor duotone, 20px, `muted`, left of the name (18px in the section bar). They repeat the name, so they are hidden from screen readers. They are listed in `src/components/settings/icons.ts`.
+
+**Section bar.** A tab row (section 7) that stays at the top while the page scrolls and marks the section on screen. It scrolls sideways on phones.
+
+**What changed.** Under the title of Appearance: how many choices differ from the defaults, and "Reset appearance". No sample rows: the page itself shows every choice.
+
+**Start from.** Two starting points, "Easier to read" and "More on screen". Each sets several choices at once, puts the others back to their defaults, and offers Undo.
+
+**Theme cards.** The one place with cards, because each card is a picture of the choice.
+
+- Three small cards in one row, at most 576px together: System, Dark, Light. Below 296px they become rows with the picture on the left.
+- Each shows the workspace drawn small in that theme, from the real color tokens. System shows light on the left half and dark on the right.
+- The name sits under the picture. All cards have the same `line` border. The chosen one has a `selected` footer, heavier text, and a check, so color is never the only signal.
+
+**Setting rows.** Name and one sentence on the left, control on the right. The control moves under the text when space is short. Rows are separated by lines and grouped under Color, Text, Layout, and Behavior.
+
+- Two to four options use `SegmentedControl`. All options stay visible on one `subtle` fill, and the chosen one has a `selected` fill and heavier text. Nothing moves when the choice changes.
+- Theme cards and segments are radio buttons: arrow keys move between them, and the choice applies at once. There is no Save button.
+- A row that differs from its default has a button that puts it back.
+- "Reset appearance" shows only when something differs from the defaults. It acts at once and offers Undo.
+
+**Appearance choices.** Each one is an attribute on `<html>`, listed in `src/lib/preferences.ts`. CSS reads the attribute, so components do not ask for it. The first value is the default.
+
+| Choice          | Options                         | What changes                                                      |
+| --------------- | ------------------------------- | ----------------------------------------------------------------- |
+| Theme           | Dark, Light, System             | `color-scheme`                                                    |
+| Contrast        | System, Standard, High          | Interface tokens. Text reaches at least 7:1                       |
+| Text size       | Default, Small, Large, Larger   | Root size: 100%, 93.75%, 112.5%, 125%. Use rem for sizes          |
+| Font            | Geist, System, Legible          | `--font-sans`. Legible is Atkinson Hyperlegible Next              |
+| Link underlines | On hover, Always                | `quiet-link`                                                      |
+| Density         | Comfortable, Compact            | `--row-space`, `--section-space`, `--header-space`                |
+| Page width      | Full, Centered                  | `--gutter`. Lines still run to the edges                          |
+| Sidebar         | Expanded, Collapsed             | `--sidebar-width`                                                 |
+| Guide marks     | Shown, Hidden                   | The + on crossings                                                |
+| Motion          | System, Reduced, Full           | Everything that moves. A rule in `globals.css` stops them |
+| Cursor          | Arrow, Hand                     | Buttons, options, and menu items                                  |
+| Dates           | Relative, Exact                 | `DateTime`                                                        |
+
+**Search.** At the top right of the page header, 320px wide, full width on phones. `/` focuses it and Escape clears it.
+
+- Sections that don't match are hidden. Matching words are marked, and settings found inside a section are listed under its description. In Appearance, only the matching rows stay.
+- No match shows one line that repeats the search, with "Clear search".
+- A link to a section clears the search first.
+
+**Account forms.** Changing the email or the password needs the current password. The field for it appears under the email once the email is edited.
+
+- A new password has 15 to 72 characters and is neither the email nor the present one. No rules about capitals or digits. The count is shown while typing.
+- After five wrong tries, a warning counts down until the next one is possible. What was typed stays.
+- The command that resets a forgotten password is always visible.
+
+**Devices.** One line per device: browser and system, when it was last used, and "This device" on the present one. Signing one out, or all others, asks in place (section 14.1).
+
+**API key.** Masked except for its first and last four characters. Show, copy, an example request, and Regenerate, which asks in place.
+
+## Teams
+
+The approved screens are the reference: team pages reuse `PageHeader`, `Section`, `SummaryStrip`, `DataTable`, `GridFrame`, `Notice`, and `InlineConfirm`. No new kind of container.
+
+**Create a team.** A page of its own in `GridFrame`, with a drawing, the name, and an optional description. An empty name is reported at the field. A new team starts with the empty state for repositories and one line that offers to invite people.
+
+**Members.** One page with four numbers (Members, Admins, Team access only, Invitations), then the members, then the open invitations. Choosing a number shows only those rows.
+
+- Columns: person, email, role, access at GitHub, joined, actions. Roles have an icon and a word.
+- "Access at GitHub" counts how many of the team's repositories the person can open there, such as "3 of 5". "Team access only" counts the people with none.
+- Members see who is in the team, without email addresses, invitations, or actions.
+- Below 47rem of available width each row becomes two lines: the name, then the rest.
+- Changing a role, removing a person, and revoking an invitation are asked in the row itself.
+- Making someone an admin, handing over the team, and opening the code to everyone need a second confirmation at GitHub. The button says so ("Confirm at GitHub"), and a confirmation that was stopped changes nothing and says that.
+
+**Invite.** "Invite people" opens a form in the page, above the numbers. It has the address, the role, and one primary button. The finished link takes the place of the form, with "Copy link". It is shown only once, and the text says so.
+
+**Accept an invitation.** A public page of its own in `GridFrame`, without the sidebar.
+
+- At the top: the pictures of the inviter and the team, "Join" with the team's name, and who invites.
+- Three steps show where the person is: Sign in, Confirm address, Join. Finished ones have a check.
+- The address stays partly hidden until GitHub confirms that it is the person's own. Then it is shown whole and marked "Yours". The role is shown only from then on.
+- "Before you join" says what the team will see, that nobody can act as the person at GitHub, and that they can leave. Signed out, the page also says which address belongs to Watchtower.
+- One primary button per step. Beside it: Decline, and Switch account.
+- Another address, a missing permission, no answer from GitHub, already in the team, declined, expired, revoked, used, cut off, and too many attempts each say what happened and offer one way on.
+
+**Team settings.** Sections for General, Code access, Ownership, Leave team, and Archive team. An action that is not possible yet says why in place of its button. An archived team shows one line at the top of each page and offers "Restore team".
+
+**Code access.** The owner chooses between "Everyone in the team", which is the default, and "Only people with access at GitHub". Limiting asks once in place. Opening needs the confirmation at GitHub.
+
+**Activity.** A page under the team's settings for the owner and admins: what changed, details, who, and when, with the filters All, People, Repositories, and Refused. Nobody can change it.
+
+**Code that a person can only read.** The review panel explains why, beside the unavailable button. The draft is kept.
+
+**Messages.** Results appear in the page, under the header. After an action the focus moves to that message, because the control that was used is gone.
+
+---
+
+# 23. Loading, Error and Empty States
+
+Every data-driven page must support:
+
+- Loading.
+- Empty.
+- Error.
+- Success.
+- Partial data.
+- Permission denied.
+
+Page loads use the crane loader. Parts of a page use the section loader or simple skeletons.
+
+Skeletons must use solid neutral colors.
+
+Avoid animated gradient skeletons.
+
+Errors should provide a clear explanation and an actionable recovery option.
+
+Empty states should tell users what is missing and what they can do next.
+
+---
+
+# 24. Performance and Implementation Rules
+
+The visual system must not compromise performance.
+
+Use:
+
+- Next.js Server Components by default.
+- Client Components only where interactivity is needed.
+- Lazy loading for large code editors.
+- Virtualization for very large file lists.
+- Efficient table rendering.
+- Optimized data fetching.
+- Appropriate caching.
+- Stable component boundaries.
+
+Do not turn the entire dashboard into one large Client Component.
+
+The code review editor may use client-side rendering because it requires rich interactions.
+
+---
+
+# 25. Global Design Rules for AI Coding Agents
+
+These instructions are mandatory when generating or modifying application UI.
+
+1. Always follow this design document.
+2. Never introduce gradients.
+3. Never introduce glows.
+4. Never introduce glassmorphism.
+5. Never introduce decorative shadows.
+6. Never turn every section into a card.
+7. Never place every component inside a bordered container.
+8. Never create unnecessary floating panels.
+9. Never introduce arbitrary accent colors.
+10. Never use oversized headings in dashboard pages.
+11. Never use excessive rounded corners.
+12. Never add decorative animations.
+13. Never introduce inconsistent spacing.
+14. Never create multiple versions of the same shared component without a reason.
+15. Always use the shared color tokens.
+16. Always support light and dark themes.
+17. Always use subtle separators where needed.
+18. Always prioritize the content over decoration.
+19. Always preserve accessibility.
+20. Always maintain responsive layouts.
+21. Always use Radix UI for appropriate accessible interaction primitives.
+22. Always ensure that controls have real functional behavior.
+23. Always preserve the established design when adding new features.
+24. Do not redesign existing pages unnecessarily when implementing a new feature.
+25. Do not introduce visual effects that conflict with the flat, cardless design philosophy.
+26. Never use a modal. Confirm inline.
+27. Never use a radius other than 6px.
+28. Never link to a page that does not exist.
+
+## Owner decisions
+
+These look like common patterns, but the project owner asked for them, and each has a reason:
+
+- **Page lines.** They are the real edges of the layout, not a pattern behind the content.
+- **Phosphor icons.** Chosen over Lucide for the shipping container and the filled active state. Used only for actions that already have a shared meaning. The logo and drawings are original.
+- **Dark by default.** Light and System ship with it and get equal attention.
+- **Theme as one row of icons** in the account menu, in place of three rows of text. The settings page keeps its theme cards.
+- **Devices are not in the account menu.** They are a section of the settings page.
+- **Members see all code of their team**, even without access at GitHub, unless the owner limits it. The page for adding repositories says so before anything is added.
+
+---
+
+# 26. Final Design Definition
+
+checkship must be a modern, professional, flat, cardless, content-first developer application.
+
+Its visual identity should be established through neutral solid backgrounds, a carefully defined light and dark color system, consistent typography, predictable spacing, shallow visual hierarchy, subtle separators, and functional interactive states.
+
+The application should have an attached and collapsible sidebar, a compact workspace header, and a spacious main content area.
+
+Every page should feel like part of the same continuous workspace.
+
+The interface should avoid unnecessary cards, containers, borders, shadows, gradients, glows, glass effects, decorative backgrounds, and excessive animations.
+
+The code review workspace should prioritize code readability, efficient file navigation, and clear review feedback.
+
+The overall result should feel closer to a professional developer workspace than a generic administration dashboard.
+
+**The design principle to preserve throughout the entire project is:**
+
+Build the interface around the content and the work users perform. Use structure, typography, spacing, alignment, and subtle separators to establish hierarchy. Do not use decorative containers or visual effects to manufacture hierarchy.
+
+A component should have a visible background, border, or rounded container only when its function genuinely requires one.
+
+The page itself is the primary surface. Everything else should support the content.

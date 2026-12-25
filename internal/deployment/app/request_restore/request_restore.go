@@ -65,7 +65,7 @@ func OnRestoreRequestedHandler(scheduler bus.Scheduler) bus.SignalHandler[domain
 	return func(ctx context.Context, evt domain.RestoreRequested) error {
 		return scheduler.Queue(ctx, restore_volumes.Command{ID: string(evt.ID)},
 			bus.WithGroup(app.EnvironmentGroup(domain.ProjectName(evt.AppName, evt.Environment, evt.App))),
-			bus.WithPolicy(bus.JobPolicyRetryPreserveOrder|bus.JobPolicyCancellable),
+			bus.WithPolicy(bus.JobPolicyRetryPreserveOrder|bus.JobPolicyCancellable|bus.JobPolicyNotOnceStarted),
 		)
 	}
 }

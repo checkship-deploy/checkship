@@ -7,6 +7,7 @@ import (
 	"github.com/checkship-deploy/checkship/internal/auth/app/create_first_account"
 	"github.com/checkship-deploy/checkship/internal/auth/domain"
 	authinfra "github.com/checkship-deploy/checkship/internal/auth/infra"
+	authsqlite "github.com/checkship-deploy/checkship/internal/auth/infra/sqlite"
 	"github.com/checkship-deploy/checkship/internal/deployment/app/expose_checkship_container"
 	deploymentdomain "github.com/checkship-deploy/checkship/internal/deployment/domain"
 	deploymentinfra "github.com/checkship-deploy/checkship/internal/deployment/infra"
@@ -26,6 +27,7 @@ type (
 		Bus() bus.Dispatcher
 		Logger() log.Logger
 		UsersReader() domain.UsersReader
+		SessionsStore() authsqlite.SessionsStore
 		ScheduledJobsStore() bus.ScheduledJobsStore
 		Live() *live.Hub
 		LogSignals() *live.Signals
@@ -46,6 +48,7 @@ type (
 		logger         log.Logger
 		db             *sqlite.Database
 		usersReader    domain.UsersReader
+		sessionsStore  authsqlite.SessionsStore
 		schedulerStore bus.ScheduledJobsStore
 		scheduler      bus.RunnableScheduler
 		live           *live.Hub
@@ -80,7 +83,7 @@ func Server(options ServerOptions, logger log.Logger) (ServerRoot, error) {
 	s.scheduler = bus.NewScheduler(s.schedulerStore, s.logger, s.bus)
 
 	// Setup auth infrastructure
-	if s.usersReader, err = authinfra.Setup(s.logger, s.db, s.bus); err != nil {
+	if s.usersReader, s.sessionsStore, err = authinfra.Setup(s.logger, s.db, s.bus); err != nil {
 		return nil, err
 	}
 
@@ -94,6 +97,7 @@ func Server(options ServerOptions, logger log.Logger) (ServerRoot, error) {
 		s.db,
 		s.bus,
 		s.scheduler,
+		s.schedulerStore,
 		s.logSignals,
 	); err != nil {
 		return nil, err
@@ -159,6 +163,7 @@ func (s *serverRoot) Cleanup() error {
 func (s *serverRoot) Bus() bus.Dispatcher                        { return s.bus }
 func (s *serverRoot) Logger() log.Logger                         { return s.logger }
 func (s *serverRoot) UsersReader() domain.UsersReader            { return s.usersReader }
+func (s *serverRoot) SessionsStore() authsqlite.SessionsStore    { return s.sessionsStore }
 func (s *serverRoot) ScheduledJobsStore() bus.ScheduledJobsStore { return s.schedulerStore }
 func (s *serverRoot) Live() *live.Hub                            { return s.live }
 func (s *serverRoot) LogSignals() *live.Signals                  { return s.logSignals }

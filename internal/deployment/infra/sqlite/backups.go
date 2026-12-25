@@ -37,11 +37,13 @@ const backupColumns = `
 	,result
 	,local_copy
 	,stored_copy
+	,storage_id
 	,store_error
 	,error_code
 	,requested_at
 	,requested_by
-	,finished_at`
+	,finished_at
+	,stopped`
 
 func (s *backupsStore) GetByID(ctx context.Context, id domain.BackupID) (domain.Backup, error) {
 	return builder.
@@ -52,6 +54,24 @@ func (s *backupsStore) GetByID(ctx context.Context, id domain.BackupID) (domain.
 func (s *backupsStore) GetByApp(ctx context.Context, id domain.AppID) ([]domain.Backup, error) {
 	return builder.
 		Query[domain.Backup]("SELECT"+backupColumns+" FROM backups WHERE app_id = ? ORDER BY requested_at DESC", id).
+		All(s.db, ctx, domain.BackupFrom)
+}
+
+func (s *backupsStore) GetMisplaced(ctx context.Context, current domain.StorageID) ([]domain.Backup, error) {
+	return builder.
+		Query[domain.Backup]("SELECT"+backupColumns+` FROM backups
+		WHERE status = 'succeeded' AND (
+			(stored_copy = 1 AND COALESCE(storage_id, '') <> ?
+				AND (local_copy = 1 OR storage_id IN (SELECT id FROM backup_storages)))
+			OR (? <> '' AND store_error IS NOT NULL)
+		)
+		ORDER BY requested_at DESC`, current, current).
+		All(s.db, ctx, domain.BackupFrom)
+}
+
+func (s *backupsStore) GetByStorage(ctx context.Context, id domain.StorageID) ([]domain.Backup, error) {
+	return builder.
+		Query[domain.Backup]("SELECT"+backupColumns+" FROM backups WHERE status = 'succeeded' AND stored_copy = 1 AND storage_id = ?", id).
 		All(s.db, ctx, domain.BackupFrom)
 }
 
@@ -77,8 +97,19 @@ func (s *backupsStore) Write(ctx context.Context, backups ...*domain.Backup) err
 		case domain.BackupStarted:
 			return builder.
 				Update("backups", builder.Values{
-					"status": domain.BackupStatusRunning,
+					"status":     domain.BackupStatusRunning,
+					"started_at": evt.StartedAt,
 				}).
+				F("WHERE id = ?", evt.ID).
+				Exec(s.db, ctx)
+		case domain.BackupStepped:
+			return builder.
+				Update("backups", builder.Values{"step": evt.Step}).
+				F("WHERE id = ?", evt.ID).
+				Exec(s.db, ctx)
+		case domain.BackupContainersStopped:
+			return builder.
+				Update("backups", builder.Values{"stopped": domain.VolumeKeys(evt.Containers)}).
 				F("WHERE id = ?", evt.ID).
 				Exec(s.db, ctx)
 		case domain.BackupSucceeded:
@@ -88,7 +119,9 @@ func (s *backupsStore) Write(ctx context.Context, backups ...*domain.Backup) err
 					"result":      evt.Result,
 					"local_copy":  evt.Local,
 					"stored_copy": evt.Stored,
+					"storage_id":  evt.Storage,
 					"store_error": evt.StoreError,
+					"not_running": domain.VolumeKeys(evt.NotRunning),
 					"error_code":  nil,
 					"finished_at": evt.FinishedAt,
 				}).
@@ -99,6 +132,7 @@ func (s *backupsStore) Write(ctx context.Context, backups ...*domain.Backup) err
 				Update("backups", builder.Values{
 					"status":      domain.BackupStatusFailed,
 					"error_code":  evt.ErrorCode,
+					"not_running": domain.VolumeKeys(evt.NotRunning),
 					"finished_at": evt.FinishedAt,
 				}).
 				F("WHERE id = ?", evt.ID).
@@ -107,6 +141,8 @@ func (s *backupsStore) Write(ctx context.Context, backups ...*domain.Backup) err
 			return builder.
 				Update("backups", builder.Values{
 					"status":      domain.BackupStatusPending,
+					"step":        nil,
+					"started_at":  nil,
 					"error_code":  nil,
 					"finished_at": nil,
 				}).
@@ -117,6 +153,7 @@ func (s *backupsStore) Write(ctx context.Context, backups ...*domain.Backup) err
 				Update("backups", builder.Values{
 					"local_copy":  evt.Local,
 					"stored_copy": evt.Stored,
+					"storage_id":  evt.Storage,
 					"store_error": evt.StoreError,
 				}).
 				F("WHERE id = ?", evt.ID).

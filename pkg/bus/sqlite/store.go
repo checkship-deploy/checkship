@@ -3,6 +3,7 @@ package sqlite
 import (
 	"context"
 	"embed"
+	"fmt"
 	"time"
 
 	"github.com/checkship-deploy/checkship/pkg/apperr"
@@ -46,6 +47,11 @@ type (
 		db *sqlite.Database
 	}
 )
+
+// A job that waits again after an error can be cancelled again. In the queries below as text: both are
+// constants.
+var cancellableAgain = fmt.Sprintf("CASE WHEN policy & %d != 0 THEN policy | %d ELSE policy END",
+	bus.JobPolicyNotOnceStarted, bus.JobPolicyCancellable)
 
 func (j *job) ID() string            { return j.id }
 func (j *job) Message() bus.Request  { return j.msg }
@@ -127,24 +133,51 @@ func (s *store) Create(
 }
 
 func (s *store) Delete(ctx context.Context, id string) error {
-	r, err := s.db.ExecContext(ctx, "DELETE FROM scheduled_jobs WHERE id = ? AND (policy & ?) != 0",
-		id, bus.JobPolicyCancellable)
+	return s.cancel(ctx, "id = ?", id)
+}
 
-	if err != nil {
-		return err
-	}
+func (s *store) Cancel(ctx context.Context, messageName, resourceID string) error {
+	return s.cancel(ctx, "message_name = ? AND resource_id = ?", messageName, resourceID)
+}
 
-	affected, err := r.RowsAffected()
+func (s *store) cancel(ctx context.Context, criteria string, args ...any) error {
+	return s.db.InTransaction(ctx, func(ctx context.Context) error {
+		cancelled, err := builder.
+			Query[bus.JobCancelled]("DELETE FROM scheduled_jobs WHERE "+criteria, args...).
+			F("AND (policy & ?) != 0 RETURNING message_name, resource_id", bus.JobPolicyCancellable).
+			All(s.db, ctx, func(scanner storage.Scanner) (evt bus.JobCancelled, err error) {
+				return evt, scanner.Scan(&evt.MessageName, &evt.ResourceID)
+			})
 
-	if err != nil {
-		return err
-	}
+		if err != nil {
+			return err
+		}
 
-	if affected == 0 {
-		return apperr.ErrNotFound
-	}
+		if len(cancelled) == 0 {
+			started, err := builder.
+				Query[bool]("SELECT EXISTS (SELECT 1 FROM scheduled_jobs WHERE "+criteria, args...).
+				F("AND (policy & ?) != 0)", bus.JobPolicyNotOnceStarted).
+				Extract(s.db, ctx)
 
-	return nil
+			if err != nil {
+				return err
+			}
+
+			if started {
+				return bus.ErrJobStarted
+			}
+
+			return apperr.ErrNotFound
+		}
+
+		for _, evt := range cancelled {
+			if err = s.db.Notify(ctx, evt); err != nil {
+				return err
+			}
+		}
+
+		return nil
+	})
 }
 
 func (s *store) GetAllJobs(ctx context.Context, filters bus.GetJobsFilters) (storage.Paginated[bus.ScheduledJob], error) {
@@ -198,7 +231,9 @@ func (s *store) GetNextPendingJobs(ctx context.Context, limit int, messageNames 
 	return builder.
 		Query[bus.ScheduledJob](`
 			UPDATE scheduled_jobs
-			SET retrieved = true
+			SET
+				retrieved = true
+				,policy = CASE WHEN policy & ? != 0 THEN policy & ~? ELSE policy END
 			WHERE id IN (
 				SELECT id FROM (
 					SELECT id, message_name, MIN(not_before) AS not_before FROM scheduled_jobs sj
@@ -209,7 +244,7 @@ func (s *store) GetNextPendingJobs(ctx context.Context, limit int, messageNames 
 						AND (sj.policy & ? = 0 OR (SELECT COUNT(resource_id) FROM scheduled_jobs WHERE resource_id = sj.resource_id) <= 1)
 					GROUP BY sj.[group]
 				) heads
-				WHERE TRUE`, bus.JobPolicyWaitForOthersResourceID).
+				WHERE TRUE`, bus.JobPolicyNotOnceStarted, bus.JobPolicyCancellable, bus.JobPolicyWaitForOthersResourceID).
 		S(builder.Array("AND heads.message_name IN", messageNames)).
 		F(`
 				ORDER BY heads.not_before
@@ -227,7 +262,7 @@ func (s *store) Release(ctx context.Context, ids ...string) error {
 	}
 
 	return builder.
-		Command("UPDATE scheduled_jobs SET retrieved = false WHERE TRUE").
+		Command("UPDATE scheduled_jobs SET retrieved = false, policy = "+cancellableAgain+" WHERE TRUE").
 		S(builder.Array("AND id IN", ids)).
 		Exec(s.db, ctx)
 }
@@ -238,16 +273,19 @@ func (s *store) Retry(ctx context.Context, j bus.ScheduledJob, jobErr error) err
 	// If we don't need to preserve the order of related tasks, we simply update the job to queue it again
 	// in the future.
 	if !flag.IsSet(j.Policy(), bus.JobPolicyRetryPreserveOrder) {
-		if _, err := s.db.ExecContext(ctx, `
+		_, err := s.db.ExecContext(ctx, `
 			UPDATE scheduled_jobs
 			SET
 				errcode = ?
 				,not_before = DATETIME('now', '+15 seconds')
 				,retrieved = false
+				,policy = `+cancellableAgain+`
 			WHERE id = ?`, jobErr.Error(), j.ID(),
-		); err != nil {
-			return err
-		}
+		)
+
+		// The other jobs of its group don't have to wait for it: a cleanup that keeps failing on an
+		// unreachable target must not hold the deployments of the same environment back.
+		return err
 	}
 
 	// If instead, we want all jobs sharing the same dedupe_name to be updated all at once,
@@ -259,6 +297,7 @@ func (s *store) Retry(ctx context.Context, j bus.ScheduledJob, jobErr error) err
 			errcode = v.errcode
 			,not_before = v.updated_date
 			,retrieved = false
+			,policy = `+cancellableAgain+`
 		FROM (
 			SELECT
 				id

@@ -1,6 +1,6 @@
 # API
 
-This part is currently [being worked on](https://github.com/checkship-deploy/checkship/issues/45). For now, only routes related to the deployment can be accessed with the API Key retrieved from the **profile page**. For more information, you can check the [`api.http` file](https://github.com/checkship-deploy/checkship/blob/main/api.http) in the source code.
+This part is currently [being worked on](https://github.com/checkship-deploy/checkship/issues/45). For now, only routes related to the deployment can be accessed with the API Key from **Settings › API key**. For more information, you can check the [`api.http` file](https://github.com/checkship-deploy/checkship/blob/main/api.http) in the source code.
 
 Every other routes use a cookie authentication.
 
@@ -46,6 +46,8 @@ POST /backups/:id/restore
 POST /backups/:id/store
 POST /backups/:id/retry
 DELETE /backups/:id
+POST /backups/:id/cancel
+POST /backups/:id/restores/:restore/cancel
 ```
 
 The [Backups](/reference/backups#api) page describes their bodies.

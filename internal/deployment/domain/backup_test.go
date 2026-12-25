@@ -18,6 +18,9 @@ func Test_Backup(t *testing.T) {
 		Volumes: []volumearchive.VolumeStats{{Key: "dbdata", Size: 400, Files: 3}},
 	}
 
+	here := domain.BackupCopies{Local: true}
+	both := domain.BackupCopies{Local: true, Stored: true, Storage: "builtin:t"}
+
 	t.Run("should be requested on the target of the environment", func(t *testing.T) {
 		app := fixture.App(fixture.WithEnvironmentConfig(domain.NewEnvironmentConfig("prod-target"), domain.NewEnvironmentConfig("stg-target")))
 
@@ -80,7 +83,7 @@ func Test_Backup(t *testing.T) {
 		assert.Equal(t, domain.BackupStatusRunning, b.Status())
 		assert.HasNEvents(t, 2, &b)
 
-		b.Succeeded(result, true, true, nil)
+		b.Succeeded(result, both)
 
 		succeeded := assert.EventIs[domain.BackupSucceeded](t, &b, 2)
 		assert.Equal(t, domain.BackupStatusSucceeded, b.Status())
@@ -93,7 +96,7 @@ func Test_Backup(t *testing.T) {
 	t.Run("should keep the local copy and the reason when the storage copy failed", func(t *testing.T) {
 		b, _ := domain.NewBackup(fixture.App(), domain.Production, domain.BackupTriggerManual, nil, true, "uid")
 
-		b.Succeeded(result, false, false, apperr.Wrap(domain.ErrStorageUnreachable, errors.New("dial tcp: refused")))
+		b.Succeeded(result, domain.BackupCopies{Err: apperr.Wrap(domain.ErrStorageUnreachable, errors.New("dial tcp: refused"))})
 
 		assert.True(t, b.Local())
 		assert.False(t, b.Stored())
@@ -114,12 +117,12 @@ func Test_Backup(t *testing.T) {
 
 	t.Run("should never drop its last copy", func(t *testing.T) {
 		b, _ := domain.NewBackup(fixture.App(), domain.Production, domain.BackupTriggerManual, nil, true, "uid")
-		b.Succeeded(result, true, false, nil)
+		b.Succeeded(result, here)
 
-		assert.Nil(t, b.HasCopies(false, false, nil))
+		assert.Nil(t, b.HasCopies(domain.BackupCopies{}))
 		assert.True(t, b.Local())
 
-		assert.Nil(t, b.HasCopies(false, true, nil))
+		assert.Nil(t, b.HasCopies(domain.BackupCopies{Stored: true, Storage: "builtin:t"}))
 		assert.False(t, b.Local())
 		assert.True(t, b.Stored())
 		assert.EventIs[domain.BackupLocationsChanged](t, &b, 2)
@@ -131,7 +134,7 @@ func Test_Backup(t *testing.T) {
 		_, err := b.Restorable()
 		assert.ErrorIs(t, domain.ErrBackupNotRestorable, err)
 
-		b.Succeeded(result, true, false, nil)
+		b.Succeeded(result, here)
 		got, err := b.Restorable()
 		assert.Nil(t, err)
 		assert.Equal(t, "abc", got.SHA256)
@@ -142,7 +145,7 @@ func Test_Backup(t *testing.T) {
 
 		assert.ErrorIs(t, domain.ErrBackupNotFinished, b.Delete())
 
-		b.Succeeded(result, true, true, nil)
+		b.Succeeded(result, both)
 		assert.Nil(t, b.Delete())
 		deleted := assert.EventIs[domain.BackupDeleted](t, &b, 2)
 		assert.True(t, deleted.Local)
@@ -159,5 +162,26 @@ func Test_Backup(t *testing.T) {
 		assert.Equal(t, domain.BackupStatusSucceeded, b.Status())
 		assert.True(t, b.Local())
 		assert.HasNEvents(t, 2, &b)
+	})
+
+	t.Run("should be cancelled only before it starts", func(t *testing.T) {
+		b, _ := domain.NewBackup(fixture.App(), domain.Production, domain.BackupTriggerManual, nil, true, "uid")
+		assert.Nil(t, b.Cancel())
+		assert.Equal(t, domain.BackupStatusFailed, b.Status())
+		assert.Equal(t, "cancelled", b.ErrorCode().MustGet())
+		assert.Nil(t, b.Delete()) // Not stuck any more
+
+		b2, _ := domain.NewBackup(fixture.App(), domain.Production, domain.BackupTriggerManual, nil, true, "uid")
+		assert.Nil(t, b2.Started())
+		assert.ErrorIs(t, domain.ErrBackupStarted, b2.Cancel())
+	})
+
+	t.Run("should remember the containers it stopped, even when it is run again", func(t *testing.T) {
+		b, _ := domain.NewBackup(fixture.App(), domain.Production, domain.BackupTriggerManual, nil, true, "uid")
+		assert.Nil(t, b.Started())
+		b.StopsContainers([]string{"db"})
+		b.Failed(errors.New("cut off"))
+		assert.Nil(t, b.Retry(true))
+		assert.ArrayEqual(t, []string{"db"}, b.Stopped())
 	})
 }
