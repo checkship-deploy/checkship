@@ -26,14 +26,13 @@ import { DayByDay } from './day-by-day';
 import { Feed, Older } from './feed';
 import { FilterBar, useFilters } from './filters';
 import { FirstRun } from './first-run';
-import { LiveBlock } from './live-block';
+import { NowBlock } from './now-block';
 import { PeriodNumbers } from './numbers';
-import { Block, Calm, Ghosts, LiveMark, NotLoaded, Strip, Trying, useAge } from './parts';
+import { Block, Calm, Ghosts, NotLoaded, Strip, Trying, useAge } from './parts';
 
 export function Overview() {
 	const { overview: text, shell, common } = useTexts();
-	const status = useLive();
-	const isLive = status === 'live';
+	const isLive = useLive();
 	const { filters, setFilters } = useFilters();
 	const appsQuery = useApps();
 	const targetsQuery = useTargets();
@@ -69,12 +68,7 @@ export function Overview() {
 				title={shell.overview}
 				description={
 					apps && targets ? (
-						<span className="flex flex-wrap items-center gap-x-4 gap-y-1">
-							<span>
-								{common.applications(apps.length)}, {text.targets(targets.length)}
-							</span>
-							{!appsQuery.isError && <LiveMark status={status} query={appsQuery} />}
-						</span>
+						`${common.applications(apps.length)}, ${text.targets(targets.length)}`
 					) : (
 						<i aria-hidden="true" className="mt-3 block h-2.5 w-56 rounded-md bg-selected" />
 					)
@@ -82,7 +76,7 @@ export function Overview() {
 				action={<NewAppMenu />}
 			/>
 			{apps && appsQuery.isError && <Stale query={appsQuery} />}
-			<LiveBlock apps={apps} targets={targets} />
+			<NowBlock apps={apps} targets={targets} />
 			<Attention apps={apps} targets={targets} />
 			<div>
 				<FilterBar filters={filters} onChange={setFilters} isForNumbers />
@@ -94,8 +88,10 @@ export function Overview() {
 	);
 }
 
+type StaleProps = Parameters<typeof Trying>[0]['query'];
+
 /** The server stopped answering: what is on the page is from before. */
-function Stale({ query }: { query: ReturnType<typeof useApps> }) {
+export function Stale({ query }: { query: StaleProps }) {
 	const { overview: text } = useTexts();
 	const age = (useNow(true) - query.dataUpdatedAt) / 1000;
 	return (

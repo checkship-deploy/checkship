@@ -12,7 +12,7 @@ const config: NextConfig = {
 	},
 	...(isDevelopment
 		? {
-				// The API, and the pages that are still in ../front, come from the Go server.
+				// The API comes from the Go server.
 				// No redirect to a trailing slash: the addresses of the API don't have one.
 				skipTrailingSlashRedirect: true,
 				rewrites: async () => ({

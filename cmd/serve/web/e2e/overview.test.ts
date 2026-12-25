@@ -64,12 +64,12 @@ test('an application shows up by itself, and its first deployment too', async ({
 	await expect(main(page).getByRole('heading', { level: 1 })).toHaveText('Overview');
 	const activity = block(page, 'Activity');
 	await expect(activity.getByRole('link', { name: 'e2e-overview #1' })).toBeVisible();
-	await expect(main(page).getByText('Live', { exact: true }).first()).toBeVisible();
+	await expect(main(page).getByText(/^(Live|Not live)$|updated .* ago|next update/)).toHaveCount(0);
 	// Its target can't be reached.
 	await expect(
 		block(page, 'Needs attention').getByText('e2e-overview #1 failed in production')
 	).toBeVisible({ timeout: 30_000 });
-	await expect(block(page, 'Live').getByText(/^Nothing deploys now\./)).toBeVisible();
+	await expect(block(page, 'Now').getByText(/^Nothing deploys now\./)).toBeVisible();
 	await expectNoRefresh(page);
 	expect(errors).toEqual([]);
 });
@@ -88,7 +88,7 @@ test('what runs is shown in large, and its end shows without a reload', async ({
 		waits: true
 	});
 	await page.goto('/');
-	const live = block(page, 'Live');
+	const live = block(page, 'Now');
 	const around = block(page, 'Queue and targets');
 	await expect(live.getByText('Deploying now')).toBeVisible();
 	await expect(live.getByRole('link', { name: 'shop-api #57' })).toHaveAttribute(
@@ -121,7 +121,7 @@ test('a failed one says why in the place of its log', async ({ page }) => {
 	const world = await withWorld(page);
 	world.deployments = world.deployments.filter(({ took, app }) => took && app === 'blog');
 	await page.goto('/');
-	const live = block(page, 'Live');
+	const live = block(page, 'Now');
 	await expect(live.getByRole('link', { name: 'blog #29' })).toBeVisible();
 	await expect(live.getByText('Docker could not build or start it.')).toBeVisible();
 	await expect(live.getByText(/Production, failed/)).toBeVisible();
@@ -330,8 +330,6 @@ test('without the server the last numbers stay, with their age', async ({ page }
 	await page.route('**/api/v1/events', (route) => (isDown ? route.abort() : route.fallback()));
 	isDown = true;
 	await page.goto('/');
-	await expect(main(page).getByText('Not live')).toBeVisible();
-	await expect(main(page).getByText(/next update in \d+ s|updating now/)).toBeVisible();
 	await expect(block(page, 'Activity').getByRole('listitem')).toHaveCount(8);
 
 	world.broken = /./;
@@ -342,7 +340,6 @@ test('without the server the last numbers stay, with their age', async ({ page }
 	world.broken = undefined;
 	isDown = false;
 	await expect(alert).toHaveCount(0, { timeout: 25_000 });
-	await expect(main(page).getByText('Not live')).toHaveCount(0, { timeout: 15_000 });
 });
 
 test('when nothing loads, the page says so and comes back by itself', async ({ page }) => {
@@ -378,10 +375,6 @@ test('the logo and the sidebar lead here, without a page load', async ({ page })
 	await page.getByRole('link', { name: 'checkship', exact: true }).first().click();
 	await expect(main(page).getByRole('heading', { level: 1 })).toHaveText('Overview');
 	expect(await page.evaluate(() => 'isSamePage' in window)).toBe(true);
-	// Backups is a page of the other half.
-	await menu.getByRole('link', { name: 'Backups' }).click();
-	await expect(page).toHaveURL(/\/backups\/$/);
-	expect(await page.evaluate(() => 'isSamePage' in window)).toBe(false);
 });
 
 for (const width of [1440, 768, 390, 320]) {

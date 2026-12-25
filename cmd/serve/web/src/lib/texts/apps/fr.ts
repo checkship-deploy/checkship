@@ -93,24 +93,6 @@ export const apps: Texts['apps'] = {
 		none: 'Pas encore de sauvegarde.',
 		more: 'Afficher plus',
 		shown: (shown: number, all: number) => `${shown} sur ${all}`,
-		volumes: (count: number) => (count > 1 ? `${count} volumes` : `${count} volume`),
-		files: (count: string, isOne: boolean) => `${count} ${isOne ? 'fichier' : 'fichiers'}`,
-		/** What started it. */
-		triggers: {
-			manual: 'Faite à la main',
-			upload: 'Importée',
-			before_restore: 'Avant une restauration',
-			before_delete: 'Avant une suppression',
-			before_target_change: 'Avant un changement de cible'
-		},
-		states: {
-			saved: 'Enregistrée',
-			onlyHere: 'Seulement sur ce serveur',
-			onlyStored: 'Seulement sur le stockage',
-			waiting: 'En attente',
-			copying: 'Copie en cours',
-			failed: 'En échec'
-		},
 		failed: 'Les sauvegardes n’ont pas pu se charger',
 		failedReason: 'checkship n’a pas répondu. Vos sauvegardes sont toujours là.',
 		noVolumes: 'Aucun volume à sauvegarder',
@@ -137,16 +119,6 @@ export const apps: Texts['apps'] = {
 		usedBy: (services: string) => `utilisé par ${services}`,
 		backedUp: 'Sauvegardé',
 		never: 'Jamais sauvegardé',
-		lastBackup: 'dernière sauvegarde',
-		neverBefore: 'jamais sauvegardé',
-		/** What a backup doesn't hold. */
-		notIn: (path: string, service: string) => `**Pas sauvegardé :** ${path} de ${service}.`,
-		skipped: {
-			bind: 'C’est un dossier du serveur, pas un volume. Nommez un volume dans le fichier compose pour l’inclure.',
-			anonymous:
-				'Son volume n’a pas de nom. Donnez-lui-en un dans le fichier compose pour l’inclure.',
-			external: 'C’est un volume externe, créé hors de checkship.'
-		},
 		chart: {
 			title: '30 derniers jours',
 			show: 'Ce qui s’affiche',
@@ -165,149 +137,6 @@ export const apps: Texts['apps'] = {
 			saved: 'Enregistrée',
 			oneFailed: 'Une en échec',
 			why: 'Ce qui les a lancées'
-		},
-		// One backup
-		notFound: 'Sauvegarde introuvable',
-		notFoundReason: 'Elle a été supprimée.',
-		notLoaded: 'Cette sauvegarde n’a pas pu se charger',
-		restore: 'Restaurer',
-		download: 'Télécharger',
-		tryAgain: 'Réessayer',
-		trying: 'Démarrage...',
-		remove: {
-			ask: 'Supprimer',
-			question: 'Supprime le fichier ici et sur le stockage. C’est définitif.',
-			confirm: 'Supprimer la sauvegarde',
-			done: 'La sauvegarde est supprimée.'
-		},
-		wrong: 'Ce qui n’a pas marché',
-		onlyHere: (reason: string) => `Elle est seulement sur ce serveur. ${reason}`,
-		sendAgain: 'Renvoyer',
-		sending: 'Envoi...',
-		sent: 'Elle part vers le stockage.',
-		way: {
-			title: 'Son chemin',
-			copied: 'Copiée',
-			meanwhile: 'Les conteneurs attendent',
-			whileRunning: 'Pendant que l’application tourne',
-			stopped: 'Arrêtée ici',
-			notYet: 'Pas encore commencé',
-			stored: 'Sur le stockage',
-			notStored: 'Pas sur le stockage',
-			second: 'Une deuxième copie',
-			kept: 'Gardée sur ce serveur',
-			keptNote: 'Aucun stockage n’est configuré',
-			removed: 'Sa copie sur ce serveur a été retirée après l’envoi, comme réglé pour le stockage.'
-		},
-		holds: 'Ce qu’elle contient',
-		leftOut: 'Laissé de côté',
-		restoredTo: 'Restaurée vers',
-		neverRestored: 'Jamais restaurée.',
-		restoreStates: {
-			pending: 'En attente',
-			running: 'Restauration',
-			succeeded: 'Restaurée',
-			failed: 'En échec'
-		},
-		deletedApp: 'supprimée',
-		details: {
-			title: 'Détails techniques',
-			by: 'Par',
-			from: 'Depuis',
-			requested: 'Demandée',
-			finished: 'Copiée',
-			kept: 'Conservée',
-			both: 'Sur ce serveur et sur le stockage',
-			local: 'Sur ce serveur',
-			stored: 'Sur le stockage',
-			checksum: 'l’empreinte',
-			code: 'Code d’erreur'
-		},
-		/** What the server says, by its code. Other codes are shown as they are. */
-		errors: {
-			storage_not_ready: 'Le stockage n’est pas encore prêt. Réessayez dans un instant.',
-			storage_unreachable:
-				'Le stockage est injoignable. Vérifiez son adresse, ses clés et son bucket.',
-			backup_store_failed:
-				'Le stockage n’a pas accepté le fichier. Vérifiez son bucket et les droits de ses clés.',
-			backup_not_finished:
-				'Cette sauvegarde est encore en cours de copie. Attendez qu’elle soit enregistrée.',
-			backup_not_restorable: 'Cette sauvegarde a échoué : il n’y a rien à restaurer.',
-			backup_not_retryable: 'Seule une sauvegarde en échec peut être réessayée.',
-			volume_not_found: 'Un de ces volumes n’existe plus.',
-			no_volumes: 'Cet environnement n’a pas de volume nommé.',
-			checksum_mismatch: 'Le fichier a changé depuis son enregistrement. Rien n’a été remplacé.',
-			volume_copy_failed:
-				'Un volume n’a pas pu être copié. Vérifiez que le disque de sa cible a de la place.',
-			helper_image_pull_failed:
-				'La cible n’a pas pu télécharger la petite image qui copie les volumes. Vérifiez son accès à Internet.',
-			target_connect_failed:
-				'La cible n’a pas répondu. Vérifiez qu’elle est allumée et que Docker tourne.',
-			server_reset: 'checkship a redémarré entre-temps. Réessayez.',
-			app_cleanup_requested: 'Cette application est en cours de suppression.',
-			target_cleanup_requested: 'Sa cible est en cours de suppression.'
-		} as Record<string, string>,
-		otherError: (code: string) => `Le serveur a répondu ${code}.`,
-		// Making one
-		make: {
-			what: 'Copie les volumes cochés dans un seul fichier.',
-			nothing: (environment: string) => `Rien à sauvegarder en ${environment}.`,
-			stop: 'Arrêter les conteneurs pendant la copie',
-			stopped:
-				'La manière sûre pour les bases de données. L’application est absente jusqu’à la fin de la copie.',
-			notStopped:
-				'L’application reste en service, mais un fichier modifié pendant la copie peut être enregistré à moitié, ce qui peut abîmer une base de données.',
-			submit: (volumes: string) => `Sauvegarder ${volumes}`,
-			where: 'Où elle va',
-			thisServer: 'Ce serveur',
-			builtin: (target: string) => `Le stockage de checkship sur ${target}`,
-			external: 'Votre stockage',
-			bucket: (name: string) => `Votre stockage, bucket ${name}`,
-			change: 'Changer le stockage'
-		},
-		uploadPage: {
-			title: 'Importer une sauvegarde',
-			what: 'Un fichier créé par checkship, ici ou sur un autre serveur.',
-			file: 'une sauvegarde checkship',
-			asWritten: 'Comme écrit dans le fichier',
-			submit: 'Importer la sauvegarde',
-			sending: 'Envoi...',
-			added: 'Ajoutée.',
-			noFile: 'Choisissez le fichier d’une sauvegarde.',
-			notBackup:
-				'Ce n’est pas une sauvegarde checkship. Choisissez un fichier .tar.gz créé par checkship.',
-			tooLarge: 'Ce fichier est plus gros que ce que le serveur accepte (BACKUPS_MAX_UPLOAD_SIZE).'
-		},
-		restorePage: {
-			from: (date: string, size: string) => `La sauvegarde du ${date}, ${size}.`,
-			into: 'Vers',
-			same: 'L’endroit d’où elle vient.',
-			other: 'Un autre endroit. Les volumes sont reconnus par leur nom dans le fichier compose.',
-			replaces: 'remplace l’existant',
-			isNew: 'nouveau ici',
-			snapshot: 'Sauvegarder d’abord les données actuelles',
-			noSnapshot: 'Sans elle, aucun retour possible.',
-			plan: 'Ce qui va se passer',
-			steps: {
-				check: 'Vérifier le fichier',
-				checksum: 'Son empreinte',
-				snapshot: 'Sauvegarder l’existant',
-				goBack: 'Pour pouvoir revenir',
-				stop: 'Arrêter',
-				whatUses: 'Ce qui les utilise',
-				replace: 'Remplacer',
-				nothing: 'Rien',
-				start: 'Redémarrer'
-			},
-			waits:
-				'Elle attend la fin d’un déploiement en cours à cet endroit. Les conteneurs qui utilisent ces volumes sont arrêtés pendant ce temps.',
-			submit: (volumes: string) => `Restaurer ${volumes}`,
-			question: (volumes: string, app: string, environment: string) =>
-				`Remplace **${volumes}** de ${app} en ${environment}.`,
-			backedUpFirst: 'L’existant est sauvegardé d’abord.',
-			lost: 'L’existant est perdu définitivement.',
-			confirm: 'Les remplacer',
-			started: 'La restauration a commencé.'
 		}
 	},
 
@@ -1018,7 +847,6 @@ export const apps: Texts['apps'] = {
 			noMatch: 'Aucune ligne ne correspond.',
 			showAll: 'Afficher toutes les lignes',
 			newest: 'Dernières lignes',
-			live: 'En direct',
 			reconnecting: 'Reconnexion',
 			copy: 'Copier tout le journal',
 			copied: 'Journal copié.',
@@ -1144,7 +972,6 @@ export const apps: Texts['apps'] = {
 		connecting: 'Connexion',
 		connectingLong: 'Connexion aux conteneurs...',
 		reconnecting: 'Reconnexion',
-		live: 'En direct',
 		paused: 'En pause',
 		stopped: 'Arrêté',
 		count: (shown: number, all: number) => `${shown} lignes sur ${all}`,

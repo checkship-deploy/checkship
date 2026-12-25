@@ -1,11 +1,13 @@
 import type { Texts } from './en';
 
 import { apps } from './apps/fr';
+import { backups } from './backups/fr';
 import { overview } from './overview/fr';
 
 export const fr: Texts = {
 	locale: 'fr',
 	apps,
+	backups,
 	overview,
 	signIn: {
 		title: 'Connexion',
@@ -678,7 +680,7 @@ export const fr: Texts = {
 	jobs: {
 		title: 'Tâches',
 		queue: 'La file',
-		live: 'Ce que checkship fait maintenant. Mise à jour toutes les 5 secondes.',
+		live: 'Ce que checkship fait maintenant.',
 		paused: 'En pause. Rien ne bouge sur cette page.',
 		pause: 'Pause',
 		resume: 'Reprendre',
@@ -700,6 +702,7 @@ export const fr: Texts = {
 			backup_volumes: 'Sauvegarde de volumes',
 			restore_volumes: 'Restauration de volumes',
 			store_backup: "Copie d'une sauvegarde",
+			move_backups: 'Déplacement des sauvegardes',
 			configure_storage: 'Configuration du stockage',
 			sync_cloudflare: 'Mise à jour de Cloudflare',
 			disconnect_cloudflare: 'Retrait de Cloudflare',
@@ -736,6 +739,7 @@ export const fr: Texts = {
 		keep: 'La garder',
 		cancelled: (name: string) => `${name} a quitté la file.`,
 		gone: "Elle n'est plus dans la file.",
+		started: 'Elle a déjà commencé et ne peut plus être arrêtée.',
 		why: 'Pourquoi elle a échoué',
 		whyTarget: (target: string) =>
 			`${target} n'a pas pu être configurée : rien ne peut s'y exécuter.`,
@@ -758,7 +762,7 @@ export const fr: Texts = {
 		rule: {
 			keepsOrder: "En cas d'échec, les suivantes de son groupe attendent",
 			waits: 'Passe après les autres tâches de la même ressource',
-			cancellable: "Vous pouvez l'annuler",
+			cancellable: "Vous pouvez l'annuler tant qu'elle attend",
 			replaced: 'Une demande plus récente la remplace'
 		},
 		details: 'Détails techniques',

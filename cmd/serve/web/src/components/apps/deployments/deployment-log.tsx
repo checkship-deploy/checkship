@@ -71,10 +71,10 @@ export function DeploymentLog({ log, file, isRunning }: DeploymentLogProps) {
 			title={text.title}
 			end={
 				<div className="flex items-center gap-3">
-					{isLive && (
+					{isLive && log.status === 'lost' && (
 						<span role="status" className="flex items-center gap-2 text-muted">
 							<DotMatrixLoader />
-							{log.status === 'lost' ? text.reconnecting : text.live}
+							{text.reconnecting}
 						</span>
 					)}
 					{lines.length > 0 && (

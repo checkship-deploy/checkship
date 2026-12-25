@@ -26,8 +26,8 @@ export const PRESETS = {
 
 /**
  * Puts the saved choices on <html>, as data-theme, data-text and so on: that is where the styles
- * and `usePreferences` read them. Theme, sidebar and language have their own keys, shared with the
- * pages in ../front, so a choice made in one half also holds in the other.
+ * and `usePreferences` read them. Theme, sidebar and language have their own keys, the ones the
+ * dashboard had before it moved to Next.js, so nobody loses their choice.
  *
  * It also runs as an inline script before anything is painted, so it can't use anything outside
  * its own body.

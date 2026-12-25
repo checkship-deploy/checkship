@@ -2,15 +2,6 @@ const many = (count: number, one: string, more: string) => `${count} ${count ===
 
 export const overview = {
 	targets: (count: number) => many(count, 'target', 'targets'),
-	live: {
-		live: 'Live',
-		connecting: 'Connecting',
-		offline: 'Not live',
-		updated: (age: string) => `updated ${age} ago`,
-		justNow: 'updated just now',
-		next: (seconds: number) => `next update in ${seconds} s`,
-		updating: 'updating now'
-	},
 	tryingIn: (seconds: number) => `Trying again in ${seconds} s.`,
 	tryingNow: 'Trying again now...',
 	loading: 'Loading the overview...',
@@ -18,7 +9,7 @@ export const overview = {
 	failedReason: 'checkship didn’t answer. Your applications keep running.',
 	stale: (age: string) => `**checkship doesn’t answer.** This is what it said ${age} ago.`,
 	now: {
-		title: 'Live',
+		title: 'Now',
 		around: 'Queue and targets',
 		deploying: 'Deploying now',
 		andMore: (count: number) => `Deploying, and ${count} more`,
@@ -69,7 +60,7 @@ export const overview = {
 	allEnvironments: 'All environments',
 	notLoaded: 'The figures didn’t load. The rest of the page is up to date.',
 	compared: (days: number) => `compared with the ${days} days before`,
-	ofAll: (all: number) => `of ${all}`,
+	ofAll: (all: number | string) => `of ${all}`,
 	numbers: {
 		deployments: (count: number): string => (count === 1 ? 'deployment' : 'deployments'),
 		worked: 'worked',

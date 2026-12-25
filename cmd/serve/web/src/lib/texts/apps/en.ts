@@ -89,24 +89,6 @@ export const apps = {
 		none: 'No backups yet.',
 		more: 'Show more',
 		shown: (shown: number, all: number) => `${shown} of ${all}`,
-		volumes: (count: number) => (count === 1 ? '1 volume' : `${count} volumes`),
-		files: (count: string, isOne: boolean) => `${count} ${isOne ? 'file' : 'files'}`,
-		/** What started it. */
-		triggers: {
-			manual: 'Made by hand',
-			upload: 'Uploaded',
-			before_restore: 'Before a restore',
-			before_delete: 'Before a delete',
-			before_target_change: 'Before a target change'
-		},
-		states: {
-			saved: 'Saved',
-			onlyHere: 'Only on this server',
-			onlyStored: 'Only on the storage',
-			waiting: 'Waiting',
-			copying: 'Copying',
-			failed: 'Failed'
-		},
 		failed: 'The backups didn’t load',
 		failedReason: 'checkship didn’t answer. Your backups are still there.',
 		noVolumes: 'No volumes to back up',
@@ -132,15 +114,6 @@ export const apps = {
 		usedBy: (services: string) => `used by ${services}`,
 		backedUp: 'Backed up',
 		never: 'Never backed up',
-		lastBackup: 'last backup',
-		neverBefore: 'never backed up',
-		/** What a backup doesn't hold. */
-		notIn: (path: string, service: string) => `**Not in backups:** ${path} of ${service}.`,
-		skipped: {
-			bind: 'It is a folder of the server, not a volume. Name a volume in the compose file to include it.',
-			anonymous: 'Its volume has no name. Give it one in the compose file to include it.',
-			external: 'It is an external volume, made outside of checkship.'
-		},
 		chart: {
 			title: 'Last 30 days',
 			show: 'What to show',
@@ -159,144 +132,6 @@ export const apps = {
 			saved: 'Saved',
 			oneFailed: 'One failed',
 			why: 'What started them'
-		},
-		// One backup
-		notFound: 'Backup not found',
-		notFoundReason: 'It was deleted.',
-		notLoaded: 'This backup didn’t load',
-		restore: 'Restore',
-		download: 'Download',
-		tryAgain: 'Try again',
-		trying: 'Starting...',
-		remove: {
-			ask: 'Delete',
-			question: 'Deletes the file here and on the storage. This can’t be undone.',
-			confirm: 'Delete backup',
-			done: 'The backup is deleted.'
-		},
-		wrong: 'What went wrong',
-		onlyHere: (reason: string) => `It is only on this server. ${reason}`,
-		sendAgain: 'Send it again',
-		sending: 'Sending...',
-		sent: 'It is on its way to the storage.',
-		way: {
-			title: 'Its way',
-			copied: 'Copied',
-			meanwhile: 'Containers wait meanwhile',
-			whileRunning: 'While the application runs',
-			stopped: 'Stopped here',
-			notYet: 'Not started yet',
-			stored: 'On the storage',
-			notStored: 'Not on the storage',
-			second: 'A second copy',
-			kept: 'Kept on this server',
-			keptNote: 'No storage is set up',
-			removed: 'Its copy on this server was removed after the upload, as set for the storage.'
-		},
-		holds: 'What it holds',
-		leftOut: 'Left out',
-		restoredTo: 'Restored to',
-		neverRestored: 'Never restored.',
-		restoreStates: {
-			pending: 'Waiting',
-			running: 'Restoring',
-			succeeded: 'Restored',
-			failed: 'Failed'
-		},
-		deletedApp: 'deleted',
-		details: {
-			title: 'Technical details',
-			by: 'By',
-			from: 'From',
-			requested: 'Requested',
-			finished: 'Copied',
-			kept: 'Kept',
-			both: 'On this server and on the storage',
-			local: 'On this server',
-			stored: 'On the storage',
-			checksum: 'the checksum',
-			code: 'Error code'
-		},
-		/** What the server says, by its code. Other codes are shown as they are. */
-		errors: {
-			storage_not_ready: 'The storage is not ready yet. Try again in a moment.',
-			storage_unreachable: 'The storage can’t be reached. Check its address, keys and bucket.',
-			backup_store_failed:
-				'The storage did not take the file. Check its bucket and the rights of its keys.',
-			backup_not_finished: 'This backup is still being copied. Wait until it is saved.',
-			backup_not_restorable: 'This backup failed, so there is nothing to restore.',
-			backup_not_retryable: 'Only a failed backup can be tried again.',
-			volume_not_found: 'One of these volumes is not there any more.',
-			no_volumes: 'This environment has no named volumes.',
-			checksum_mismatch: 'The file changed since it was saved. Nothing was replaced.',
-			volume_copy_failed:
-				'A volume could not be copied. Check that the disk of its target has room left.',
-			helper_image_pull_failed:
-				'The target could not download the small image that copies volumes. Check its internet access.',
-			target_connect_failed: 'The target did not answer. Check that it is on and that Docker runs.',
-			server_reset: 'checkship restarted meanwhile. Try again.',
-			app_cleanup_requested: 'This application is being deleted.',
-			target_cleanup_requested: 'Its target is being deleted.'
-		} as Record<string, string>,
-		otherError: (code: string) => `The server answered ${code}.`,
-		// Making one
-		make: {
-			what: 'Copies the volumes you tick into one file.',
-			nothing: (environment: string) => `Nothing to back up on ${environment}.`,
-			stop: 'Stop the containers while copying',
-			stopped: 'The safe way for databases. The application is away until the copy is done.',
-			notStopped:
-				'The application stays up, but a file that changes during the copy can be saved half-written. That can damage a database.',
-			submit: (volumes: string) => `Back up ${volumes}`,
-			where: 'Where it goes',
-			thisServer: 'This server',
-			builtin: (target: string) => `The storage of checkship on ${target}`,
-			external: 'Your storage',
-			bucket: (name: string) => `Your storage, bucket ${name}`,
-			change: 'Change the storage'
-		},
-		uploadPage: {
-			title: 'Upload a backup',
-			what: 'A file checkship made, here or on another server.',
-			file: 'a checkship backup',
-			asWritten: 'As written in the file',
-			submit: 'Upload backup',
-			sending: 'Uploading...',
-			added: 'Added.',
-			noFile: 'Choose the file of a backup.',
-			notBackup: 'This is not a checkship backup. Choose a .tar.gz file that checkship made.',
-			tooLarge: 'This file is larger than the server accepts (BACKUPS_MAX_UPLOAD_SIZE).'
-		},
-		restorePage: {
-			from: (date: string, size: string) => `The backup of ${date}, ${size}.`,
-			into: 'Into',
-			same: 'The same place it came from.',
-			other: 'Another place. Volumes are matched by their name in the compose file.',
-			replaces: 'replaces what is there',
-			isNew: 'new here',
-			snapshot: 'Back up the current data first',
-			noSnapshot: 'Without it there is no way back.',
-			plan: 'What will happen',
-			steps: {
-				check: 'Check the file',
-				checksum: 'Its checksum',
-				snapshot: 'Back up what is there',
-				goBack: 'So you can go back',
-				stop: 'Stop',
-				whatUses: 'What uses them',
-				replace: 'Replace',
-				nothing: 'Nothing',
-				start: 'Start again'
-			},
-			waits:
-				'It waits for a deployment that runs there. The containers that use these volumes are stopped meanwhile.',
-			submit: (volumes: string) => `Restore ${volumes}`,
-			question: (volumes: string, app: string, environment: string) =>
-				`Replaces **${volumes}** of ${app} in ${environment}.`,
-			backedUpFirst: 'What is there now is backed up first.',
-			lost: 'What is there now is lost for good.',
-			confirm: 'Replace them',
-			started: 'The restore has started.'
 		}
 	},
 
@@ -997,7 +832,6 @@ export const apps = {
 			noMatch: 'No line matches.',
 			showAll: 'Show every line',
 			newest: 'Newest lines',
-			live: 'Live',
 			reconnecting: 'Reconnecting',
 			copy: 'Copy the whole log',
 			copied: 'Log copied.',
@@ -1120,7 +954,6 @@ export const apps = {
 		connecting: 'Connecting',
 		connectingLong: 'Connecting to the containers...',
 		reconnecting: 'Reconnecting',
-		live: 'Live',
 		paused: 'Paused',
 		stopped: 'Stopped',
 		count: (shown: number, all: number) => `${shown} of ${all} lines`,

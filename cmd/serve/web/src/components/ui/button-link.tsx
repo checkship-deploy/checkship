@@ -6,21 +6,21 @@ type ButtonLinkProps = Omit<ComponentProps<'a'>, 'href'> &
 	ButtonStyleProps & {
 		href: string;
 		icon?: ReactNode;
-		/** The page is still in ../front: a full page load. */
-		isOld?: boolean;
+		/** Not a page of the dashboard: a file of the server, or another site. */
+		isOutside?: boolean;
 	};
 
 export function ButtonLink({
 	href,
 	icon,
-	isOld,
+	isOutside,
 	variant,
 	size,
 	className,
 	children,
 	...props
 }: ButtonLinkProps) {
-	const Tag = isOld ? 'a' : Link;
+	const Tag = isOutside ? 'a' : Link;
 	return (
 		<Tag
 			{...props}

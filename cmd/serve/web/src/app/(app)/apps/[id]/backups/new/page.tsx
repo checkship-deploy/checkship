@@ -1,3 +1,11 @@
-import { NewBackup } from '@/components/apps/backups/new-backup';
+import { Suspense } from 'react';
+import { NewBackup } from '@/components/backups/new-form';
 
-export default NewBackup;
+/** What it shows is in the address, so it is only known in the browser. */
+export default function NewBackupPage() {
+	return (
+		<Suspense>
+			<NewBackup />
+		</Suspense>
+	);
+}

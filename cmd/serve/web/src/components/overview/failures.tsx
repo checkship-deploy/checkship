@@ -21,7 +21,7 @@ import { dayKey } from '@/lib/timeline';
 import { useLive } from '@/lib/use-live';
 import { Feed, Older } from './feed';
 import { FilterBar, toSearch, useFilters } from './filters';
-import { Calm, Ghosts, LiveMark, Strip, Trying } from './parts';
+import { Calm, Ghosts, Strip, Trying } from './parts';
 
 /** The way back keeps the filters. */
 export function FailuresCrumb() {
@@ -40,8 +40,7 @@ const PER_PAGE_FOR_A_DAY = 50;
 export function Failures() {
 	const { overview, apps: words } = useTexts();
 	const text = overview.failures;
-	const status = useLive();
-	const isLive = status === 'live';
+	const isLive = useLive();
 	const { filters, setFilters, day } = useFilters();
 	const { environment } = filters;
 
@@ -108,14 +107,11 @@ export function Failures() {
 				title={text.title}
 				description={
 					failed !== undefined && apps ? (
-						<span className="flex flex-wrap items-center gap-x-4 gap-y-1">
-							<span>
-								{failed > 0
-									? `${text.count(failed)}, ${broken > 0 ? text.broken(broken) : text.allWork}`
-									: text.none}
-							</span>
-							<LiveMark status={status} query={query} />
-						</span>
+						failed > 0 ? (
+							`${text.count(failed)}, ${broken > 0 ? text.broken(broken) : text.allWork}`
+						) : (
+							text.none
+						)
 					) : (
 						<i aria-hidden="true" className="mt-3 block h-2.5 w-56 rounded-md bg-selected" />
 					)

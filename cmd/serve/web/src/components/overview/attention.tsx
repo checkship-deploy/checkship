@@ -27,12 +27,11 @@ const MOST = 5;
 export function Attention({ apps, targets }: AttentionProps) {
 	const { overview, apps: words } = useTexts();
 	const text = overview.attention;
-	const [hasAll, setHasAll] = useState(false);
 	const queue = useQueueNumbers();
 	const used = (apps ?? []).filter(({ cleanup_requested_at }) => !cleanup_requested_at);
 	const settled = useSettled(used, ['production']);
 
-	const rows: { key: string; row: ReactNode }[] = [];
+	const rows: Issue[] = [];
 	for (const app of used) {
 		// Broken until a later one works, also while that one is on its way.
 		const last = settled.get(settledKey(app.id, 'production'));
@@ -98,23 +97,7 @@ export function Attention({ apps, targets }: AttentionProps) {
 				{!apps || !targets ? (
 					<Ghosts count={1} className="h-11" />
 				) : rows.length > 0 ? (
-					<>
-						<ul>
-							{(hasAll ? rows : rows.slice(0, MOST)).map(({ key, row }) => (
-								<li
-									key={key}
-									className="flex items-center gap-3 border-line py-3.5 not-first:border-t first:pt-0 last:pb-0 @max-[40rem]:flex-wrap @max-[40rem]:items-start"
-								>
-									{row}
-								</li>
-							))}
-						</ul>
-						{rows.length > MOST && !hasAll && (
-							<Button size="compact" className="mt-4" onClick={() => setHasAll(true)}>
-								{text.showAll(rows.length)}
-							</Button>
-						)}
-					</>
+					<Issues rows={rows} />
 				) : (
 					<Calm isGood title={text.none} note={text.noneNote} />
 				)}
@@ -123,9 +106,36 @@ export function Attention({ apps, targets }: AttentionProps) {
 	);
 }
 
+export type Issue = { key: string; row: ReactNode };
+
+export function Issues({ rows }: { rows: Issue[] }) {
+	const text = useTexts().overview.attention;
+	const [hasAll, setHasAll] = useState(false);
+	return (
+		<>
+			<ul>
+				{(hasAll ? rows : rows.slice(0, MOST)).map(({ key, row }) => (
+					<li
+						key={key}
+						className="flex items-center gap-3 border-line py-3.5 not-first:border-t first:pt-0 last:pb-0 @max-[40rem]:flex-wrap @max-[40rem]:items-start"
+					>
+						{row}
+					</li>
+				))}
+			</ul>
+			{rows.length > MOST && !hasAll && (
+				<Button size="compact" className="mt-4" onClick={() => setHasAll(true)}>
+					{text.showAll(rows.length)}
+				</Button>
+			)}
+		</>
+	);
+}
+
 type RowProps = { icon: ReactNode; title: string; note: ReactNode; children?: ReactNode };
 
-const Row = ({ icon, title, note, children }: RowProps) => (
+/** One thing to look at, with its buttons at the end. It stands in an `Issues` list. */
+export const Row = ({ icon, title, note, children }: RowProps) => (
 	<>
 		<span className="mt-px grid w-5 shrink-0 place-items-center">{icon}</span>
 		<div className="grid min-w-0 flex-[1_1_13rem] gap-px [overflow-wrap:anywhere]">

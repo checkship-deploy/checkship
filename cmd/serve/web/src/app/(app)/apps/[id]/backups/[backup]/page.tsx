@@ -1,3 +1,3 @@
-import { BackupPage } from '@/components/apps/backups/backup-page';
+import { OneBackup } from '@/components/backups/one-backup';
 
-export default BackupPage;
+export default OneBackup;

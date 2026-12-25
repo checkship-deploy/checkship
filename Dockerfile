@@ -1,10 +1,3 @@
-FROM node:24-alpine AS front_builder
-WORKDIR /app
-COPY ./cmd/serve/front/package*.json .
-RUN npm ci
-COPY ./cmd/serve/front .
-RUN npm run build
-
 FROM node:24-alpine AS web_builder
 WORKDIR /app
 COPY ./cmd/serve/web/package*.json ./cmd/serve/web/.npmrc ./
@@ -20,7 +13,6 @@ COPY go.* ./
 COPY third_party ./third_party
 RUN go mod download
 COPY . .
-COPY --from=front_builder /app/build ./cmd/serve/front/build
 COPY --from=web_builder /app/out ./cmd/serve/web/out
 RUN make build-back
 

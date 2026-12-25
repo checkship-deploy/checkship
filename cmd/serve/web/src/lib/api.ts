@@ -21,29 +21,61 @@ let wasSignedIn = false;
 export async function api<T = void>(method: string, path: string, body?: unknown): Promise<T> {
 	const response = await request(method, path, body);
 	const text = await response.text().catch(() => '');
+	return read<T>(response.status, text, Number(response.headers.get('Retry-After')));
+}
+
+/** What an answer says, or the error it stands for. */
+export function read<T>(status: number, text: string, wait = 0): T {
+	const isGood = status >= 200 && status < 300;
 	// Accepted, with nothing to say.
-	if (response.ok && !text) return undefined as T;
+	if (isGood && !text) return undefined as T;
 
 	const data = parse(text);
 	// The API always answers in JSON. Anything else comes from a proxy in front of a stopped server.
 	if (data === null) {
 		// A proxy has its own limit for what can be sent.
-		throw new ApiError(response.status === 413 ? 'max_file_size_exceeded' : 'offline');
+		throw new ApiError(status === 413 ? 'max_file_size_exceeded' : 'offline');
 	}
-	if (response.ok) return data as T;
+	if (isGood) return data as T;
 
 	const { code = 'failed', detail } = data as ErrorBody;
 	throw new ApiError(
-		response.status >= 500 ? 'failed' : code,
+		status >= 500 ? 'failed' : code,
 		Object.fromEntries(
 			Object.entries(detail ?? {}).flatMap(([field, error]) => {
 				const reason = (error as { code?: unknown } | null)?.code;
 				return typeof reason === 'string' ? [[field, reason]] : [];
 			})
 		),
-		Number(response.headers.get('Retry-After')),
+		wait,
 		detail ?? {}
 	);
+}
+
+/** Sends a form with a large file, and says how much of it is there. fetch can't say that. */
+export function upload<T>(
+	path: string,
+	body: FormData,
+	onProgress: (sent: number, all: number) => void,
+	signal: AbortSignal
+): Promise<T> {
+	return new Promise((resolve, reject) => {
+		const call = new XMLHttpRequest();
+		call.open('POST', `/api/v1${path}`);
+		call.upload.onprogress = ({ loaded, total }) => onProgress(loaded, total);
+		call.onerror = () => reject(new ApiError('offline'));
+		call.onabort = () => reject(new ApiError('stopped'));
+		call.onload = () => {
+			if (call.status === 401) return void leaveToSignIn();
+			try {
+				resolve(read<T>(call.status, call.responseText));
+			} catch (error) {
+				reject(error);
+			}
+		};
+		signal.addEventListener('abort', () => call.abort());
+		call.send(body);
+	});
 }
 
 /** The log of a deployment is plain text. `lastBytes` asks only for its end. */

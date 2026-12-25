@@ -1,3 +1,3 @@
-import { RestorePage } from '@/components/apps/backups/restore-page';
+import { RestoreBackup } from '@/components/backups/restore-form';
 
-export default RestorePage;
+export default RestoreBackup;

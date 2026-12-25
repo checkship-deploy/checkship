@@ -4,15 +4,6 @@ const many = (count: number, one: string, more: string) => `${count} ${count < 2
 
 export const overview: typeof en = {
 	targets: (count) => many(count, 'cible', 'cibles'),
-	live: {
-		live: 'En direct',
-		connecting: 'Connexion',
-		offline: 'Pas en direct',
-		updated: (age) => `à jour il y a ${age}`,
-		justNow: 'à jour à l’instant',
-		next: (seconds) => `prochaine mise à jour dans ${seconds} s`,
-		updating: 'mise à jour en cours'
-	},
 	tryingIn: (seconds) => `Nouvel essai dans ${seconds} s.`,
 	tryingNow: 'Nouvel essai en cours...',
 	loading: 'Chargement de la vue d’ensemble...',
@@ -20,7 +11,7 @@ export const overview: typeof en = {
 	failedReason: 'checkship n’a pas répondu. Vos applications continuent de tourner.',
 	stale: (age) => `**checkship ne répond pas.** Voici ce qu’il disait il y a ${age}.`,
 	now: {
-		title: 'En direct',
+		title: 'Maintenant',
 		around: 'File et cibles',
 		deploying: 'Déploiement en cours',
 		andMore: (count) => `En cours, et ${count} de plus`,

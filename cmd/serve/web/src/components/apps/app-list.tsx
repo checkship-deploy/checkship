@@ -21,10 +21,10 @@ import { DateTime } from '@/components/ui/date-time';
 import { DotMatrixLoader } from '@/components/ui/dot-matrix-loader';
 import { LinkOut } from '@/components/ui/link-out';
 import { RowMenu } from '@/components/ui/menu';
-import { Tile } from '@/components/ui/path';
 import { SearchField } from '@/components/ui/search-field';
 import { Select } from '@/components/ui/select-field';
 import { useNote } from '@/components/layout/panes';
+import { RowIcon, RowIconGhost } from '@/components/ui/row-icon';
 import { api } from '@/lib/api';
 import type { DeploymentDetail } from '@/lib/app-queries';
 import { bareUrl, liveUrls, socketAddresses, stateOf } from '@/lib/app-state';
@@ -154,9 +154,9 @@ export function AppList() {
 				const address = url ? bareUrl(url) : socket && bareUrl(socket.outside ?? socket.inside);
 				return (
 					<span className="flex items-center gap-3.5">
-						<Tile>
+						<RowIcon>
 							<AppMark app={app} />
-						</Tile>
+						</RowIcon>
 						<TwoLines
 							note={
 								app.cleanup_requested_at
@@ -390,7 +390,7 @@ export const RowsLoader = ({ label }: { label: string }) => (
 				key={width}
 				className="flex h-14 items-center gap-3.5 border-b border-line px-(--gutter)"
 			>
-				<Tile />
+				<RowIconGhost />
 				<span className="grid flex-1 gap-2">
 					<i className="h-2.5 rounded-md bg-selected" style={{ width: `${width}%` }} />
 					<i className="h-2 rounded-md bg-selected" style={{ width: `${width * 0.7}%` }} />

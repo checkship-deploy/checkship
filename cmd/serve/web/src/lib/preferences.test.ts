@@ -31,7 +31,7 @@ describe('preferences', () => {
 		expect(html.dataset).toMatchObject({ theme: 'light', sidebar: 'collapsed', text: 'larger' });
 	});
 
-	it('shares theme, sidebar and language with the pages in ../front', () => {
+	it('keeps what the dashboard saved before it moved to Next.js', () => {
 		storage.set('mode-watcher-mode', 'system');
 		storage.set('checkship:sidebar-collapsed', 'true');
 		storage.set('locale', 'fr');

@@ -86,7 +86,7 @@ func Test_SignInBodyLimit(t *testing.T) {
 
 func Test_SlashRedirectStaysOnThisSite(t *testing.T) {
 	router := gin.New()
-	router.Use(serveDashboard(fstest.MapFS{"404.html": &fstest.MapFile{}, "apps/__id__/index.html": &fstest.MapFile{}}, fstest.MapFS{}))
+	router.Use(serveDashboard(fstest.MapFS{"404.html": &fstest.MapFile{}, "apps/__id__/index.html": &fstest.MapFile{}}))
 
 	for _, target := range []string{"//apps/2aBc", "//evil.example/apps/2aBc"} {
 		rec := httptest.NewRecorder()

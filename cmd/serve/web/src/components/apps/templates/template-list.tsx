@@ -9,7 +9,7 @@ import { EdgeMark, PageHeader } from '@/components/layout/page-header';
 import { ListRow } from '@/components/layout/panes';
 import { Button } from '@/components/ui/button';
 import { DataTable, TwoLines, type Column } from '@/components/ui/data-table';
-import { Tile } from '@/components/ui/path';
+import { RowIcon } from '@/components/ui/row-icon';
 import { SearchField } from '@/components/ui/search-field';
 import { Select } from '@/components/ui/select-field';
 import { categories, templates } from '@/lib/templates/catalog';
@@ -79,9 +79,9 @@ export function AllTemplates({ filter, onFilter }: FilterProps) {
 			width: '19rem',
 			cell: (template) => (
 				<span className="flex items-center gap-3.5">
-					<Tile>
-						<TemplateLogo template={template} />
-					</Tile>
+					<RowIcon>
+						<TemplateLogo template={template} size={24} />
+					</RowIcon>
 					<TwoLines note={<code className="font-mono text-xs">{template.image}</code>}>
 						<Link
 							href={`/apps/templates/${template.id}/`}
@@ -162,7 +162,7 @@ export function TemplateRows({ filter, onFilter }: FilterProps) {
 		<ListRow
 			key={template.id}
 			href={`/apps/templates/${template.id}/`}
-			icon={<TemplateLogo template={template} />}
+			icon={<TemplateLogo template={template} size={24} />}
 			title={template.name}
 			note={[
 				text.categories[template.category],

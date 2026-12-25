@@ -6,7 +6,6 @@ import {
 	ArrowSquareOutIcon,
 	ArrowUUpLeftIcon,
 	ArrowsClockwiseIcon,
-	CheckCircleIcon,
 	CheckIcon,
 	ClockIcon,
 	CopyIcon,
@@ -242,7 +241,7 @@ function Logs({ environment, setEnvironment, tail, setTail, view, setView, onRet
 						)
 					)}
 					<div className="relative flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-line px-(--gutter) py-2">
-						<p role="status" className="flex items-center gap-2">
+						<p role="status" className="flex items-center gap-2 empty:-mr-4">
 							{isLost || isConnecting ? (
 								<>
 									<DotMatrixLoader /> {isLost ? text.reconnecting : text.connecting}
@@ -252,16 +251,13 @@ function Logs({ environment, setEnvironment, tail, setTail, view, setView, onRet
 									<StopCircleIcon size={16} aria-hidden="true" className="text-muted" />
 									{text.stopped}
 								</>
-							) : held ? (
-								<>
-									<PauseCircleIcon size={16} aria-hidden="true" className="text-warning" />
-									{text.paused}
-								</>
 							) : (
-								<>
-									<CheckCircleIcon size={16} aria-hidden="true" className="text-success" />
-									{text.live}
-								</>
+								held && (
+									<>
+										<PauseCircleIcon size={16} aria-hidden="true" className="text-warning" />
+										{text.paused}
+									</>
+								)
 							)}
 						</p>
 						{!isConnecting && (

@@ -25,20 +25,19 @@ import { Button } from '@/components/ui/button';
 import { ButtonLink } from '@/components/ui/button-link';
 import { Checks } from '@/components/ui/checks';
 import { CodeBlock } from '@/components/ui/code-block';
-import { DotMatrixLoader } from '@/components/ui/dot-matrix-loader';
 import { Facts } from '@/components/ui/facts';
 import { Path } from '@/components/ui/path';
 import { Question } from '@/components/ui/question';
 import { Rich } from '@/components/ui/rich';
 import { api } from '@/lib/api';
 import { formatDuration } from '@/lib/dates';
-import { hasRule, jobAhead, prettyData, secondsBetween, type JobRule } from '@/lib/jobs';
+import { canCancel, hasRule, jobAhead, prettyData, secondsBetween, type JobRule } from '@/lib/jobs';
 import { TARGET_FAILED, type Job } from '@/lib/queries';
 import { connection } from '@/lib/targets';
 import { useTexts } from '@/lib/texts';
 import { JOB_ICONS, JobStateIcon, useNamed, useQueue } from './queue';
 
-const RULES: [JobRule, Icon][] = [
+const RULES: [Exclude<JobRule, 'notOnceStarted'>, Icon][] = [
 	['keepsOrder', ListChecksIcon],
 	['waits', HourglassIcon],
 	['cancellable', ProhibitIcon],
@@ -72,6 +71,8 @@ export function JobPage({ job }: { job: Job }) {
 	const wait = secondsBetween(now, job.not_before);
 	const isBackup = kind.includes('backup') || kind.includes('volumes') || kind.includes('storage');
 	const JobIcon = JOB_ICONS[kind];
+	const AheadIcon = JOB_ICONS[ahead ? named(ahead).kind : kind];
+	const ownWay = ahead && ('unreachable' as const);
 	const TargetIcon = target && connection(target) ? HardDrivesIcon : DesktopIcon;
 	const isTargetDown = target?.state.status === TARGET_FAILED;
 
@@ -93,12 +94,12 @@ export function JobPage({ job }: { job: Job }) {
 		</ButtonLink>
 	) : (
 		isBackup && (
-			<ButtonLink isOld href="/backups/" icon={openIcon}>
+			<ButtonLink href="/backups/" icon={openIcon}>
 				{text.open.backups}
 			</ButtonLink>
 		)
 	);
-	const canCancel = hasRule(job, 'cancellable') && state !== 'running';
+	const isCancellable = canCancel(job);
 
 	return (
 		<>
@@ -106,10 +107,10 @@ export function JobPage({ job }: { job: Job }) {
 				title={name}
 				actions={
 					!isAsking &&
-					(open || canCancel) && (
+					(open || isCancellable) && (
 						<>
 							{open}
-							{canCancel && (
+							{isCancellable && (
 								<Button variant="danger" onClick={() => setIsAsking(true)}>
 									{text.cancel}
 								</Button>
@@ -133,7 +134,7 @@ export function JobPage({ job }: { job: Job }) {
 						confirm={text.cancel}
 						confirming={text.cancelling}
 						keep={text.keep}
-						refusals={{ not_found: text.gone }}
+						refusals={{ not_found: text.gone, job_already_started: text.started }}
 						onConfirm={cancel}
 						onCancel={() => setIsAsking(false)}
 					/>
@@ -175,18 +176,20 @@ export function JobPage({ job }: { job: Job }) {
 						...(ahead
 							? [
 									{
-										icon: <DotMatrixLoader />,
+										icon: <AheadIcon size={20} weight="duotone" aria-hidden="true" />,
 										title: <PathLink href={`/jobs/${ahead.id}/`}>{named(ahead).name}</PathLink>,
-										note: text.mustFinish
+										note: text.mustFinish,
+										way: 'busy' as const
 									}
 								]
 							: []),
 						kind === 'configure_target'
-							? { icon: <Logo size={20} />, title: 'checkship', note: text.setsUp }
+							? { icon: <Logo size={20} />, title: 'checkship', note: text.setsUp, way: ownWay }
 							: {
 									icon: <JobIcon size={20} weight="duotone" aria-hidden="true" />,
 									title: name,
-									note: text.thisJob
+									note: text.thisJob,
+									way: ownWay
 								},
 						...(target
 							? [
@@ -198,7 +201,7 @@ export function JobPage({ job }: { job: Job }) {
 											? ('broken' as const)
 											: state === 'running'
 												? ('busy' as const)
-												: undefined
+												: ('unreachable' as const)
 									}
 								]
 							: [])

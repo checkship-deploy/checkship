@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-/** Addresses that belong to no page, in this build or in ../front. */
+/** Addresses that belong to no page. */
 
 for (const address of ['/nope', '/apps/some-id/nope/']) {
 	test(`${address} is not found, with a way back`, async ({ page }) => {

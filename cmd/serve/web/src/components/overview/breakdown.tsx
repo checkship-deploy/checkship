@@ -23,17 +23,23 @@ export const Breakdown = ({ summary }: BreakdownProps) => (
 
 type Share = {
 	key: string;
-	name: string;
+	name: ReactNode;
 	note: ReactNode;
 	count: number;
 	/** The failed ones are hollow. */
 	parts: { count: number; className: string }[];
 };
 
-type SharesProps = { rows: Share[]; all: number; isLarge?: boolean };
+type SharesProps = {
+	rows: Share[];
+	all: number;
+	isLarge?: boolean;
+	/** Where they are not just counted. */
+	format?: (count: number) => string;
+};
 
 /** Each bar is a part of the whole, so a full one is all of them. */
-const Shares = ({ rows, all, isLarge = false }: SharesProps) => {
+export const Shares = ({ rows, all, isLarge = false, format }: SharesProps) => {
 	const text = useTexts().overview;
 	return (
 		<ul className={cn('grid', isLarge ? 'gap-7' : 'gap-4.5')}>
@@ -45,9 +51,9 @@ const Shares = ({ rows, all, isLarge = false }: SharesProps) => {
 					<span>{name}</span>
 					<span className="text-sm text-muted tabular-nums">
 						<b className="text-base font-semibold text-foreground">
-							<Changing>{count}</Changing>
+							<Changing>{format ? format(count) : count}</Changing>
 						</b>{' '}
-						{text.ofAll(all)}
+						{text.ofAll(format ? format(all) : all)}
 					</span>
 					<span
 						aria-hidden="true"
@@ -71,7 +77,7 @@ const Shares = ({ rows, all, isLarge = false }: SharesProps) => {
 	);
 };
 
-const HOLLOW = 'border-[1.5px] border-danger bg-background';
+export const HOLLOW = 'border-[1.5px] border-danger bg-background';
 /** As many as the block beside it has room for. */
 const MOST = 3;
 

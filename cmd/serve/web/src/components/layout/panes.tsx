@@ -5,8 +5,8 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { createContext, useContext, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { ButtonLink } from '@/components/ui/button-link';
+import { RowIcon, RowIconGhost } from '@/components/ui/row-icon';
 import { Saved } from '@/components/ui/saved';
-import { Tile } from '@/components/ui/path';
 import { cn } from '@/lib/cn';
 import { Cross } from './cross';
 import { EdgeMark } from './page-header';
@@ -148,12 +148,12 @@ const Row = ({
 		href={href}
 		aria-current={isCurrent ? 'page' : undefined}
 		className={cn(
-			'group relative flex min-h-16 items-center gap-3 border-b border-line px-(--gutter) py-2 -outline-offset-2 transition-colors hover:bg-subtle',
+			'relative flex min-h-16 items-center gap-3 border-b border-line px-(--gutter) py-2 -outline-offset-2 transition-colors hover:bg-subtle',
 			isCurrent &&
 				'bg-subtle before:absolute before:inset-y-0 before:left-0 before:w-0.5 before:bg-foreground'
 		)}
 	>
-		<Tile className={cn('group-hover:bg-selected', isCurrent && 'bg-selected')}>{icon}</Tile>
+		<RowIcon>{icon}</RowIcon>
 		<span className="grid min-w-0 flex-1 gap-px">
 			<span className={cn('truncate', isCurrent && 'font-semibold')}>{title}</span>
 			<span className="truncate text-sm text-muted">{note}</span>
@@ -185,7 +185,7 @@ export const ListLoader = ({ label }: { label: string }) => (
 				key={width}
 				className="flex min-h-16 items-center gap-3 border-b border-line px-(--gutter)"
 			>
-				<Tile />
+				<RowIconGhost />
 				<span className="grid flex-1 gap-2">
 					<i className="h-2.5 rounded-md bg-selected" style={{ width: `${width}%` }} />
 					<i className="h-2 rounded-md bg-selected" style={{ width: `${width * 0.8}%` }} />

@@ -8,91 +8,93 @@ export type Step = {
 	icon: ReactNode;
 	title: ReactNode;
 	note?: ReactNode;
-	/** The way to this step: it stops here, it is being made, or it can't be reached. */
+	/** It stops here, it is being done, or it is still to come. Without one it was reached. */
 	way?: 'broken' | 'busy' | 'unreachable';
 };
 
-export const Tile = ({ children, className }: { children?: ReactNode; className?: string }) => (
-	<span
-		className={cn(
-			'grid size-9 shrink-0 place-items-center rounded-md bg-subtle text-foreground',
-			className
-		)}
-	>
-		{children}
-	</span>
-);
+/** The line to the next step says how far things came. */
+const LINES = {
+	reached: 'bg-brand',
+	unreachable: 'bg-line',
+	busy: 'bg-brand',
+	broken: 'bg-danger'
+};
 
-/**
- * The way from one thing to the next. The icon, its text and the line share one axis: from left
- * to right, or down where there is no room.
- */
+/** The way from one thing to the next: one line with a dot for each step, from left to right, or
+ * down where there is no room. */
 export function Path({ label, steps }: { label: string; steps: Step[] }) {
 	const { brokenHere } = useTexts().common;
 	return (
-		<ol
-			aria-label={label}
-			className="grid gap-7 @min-[40rem]:auto-cols-fr @min-[40rem]:grid-flow-col @min-[40rem]:gap-0"
-		>
-			{steps.map(({ icon, title, note, way }, index) => (
-				<li
-					key={index}
-					className={cn(
-						'relative grid min-h-11 grid-cols-[2.75rem_minmax(0,1fr)] content-center items-center gap-x-4',
-						'@min-[40rem]:flex @min-[40rem]:flex-col @min-[40rem]:justify-start @min-[40rem]:px-0.5 @min-[40rem]:text-center'
-					)}
-				>
-					{index > 0 && (
+		<ol aria-label={label} className="grid @min-[40rem]:auto-cols-fr @min-[40rem]:grid-flow-col">
+			{steps.map(({ icon, title, note, way }, index) => {
+				const next = steps[index + 1];
+				const line = next && (way === 'unreachable' || way === 'broken' ? 'unreachable' : next.way);
+				return (
+					<li
+						key={index}
+						className={cn(
+							'relative grid grid-cols-[1.25rem_1.75rem_minmax(0,1fr)] content-start gap-x-3 not-last:pb-6',
+							'@min-[40rem]:flex @min-[40rem]:flex-col @min-[40rem]:items-center @min-[40rem]:px-1 @min-[40rem]:pb-0 @min-[40rem]:text-center'
+						)}
+					>
+						{next && (
+							<span
+								aria-hidden="true"
+								className={cn(
+									'absolute top-3.5 left-[calc(0.625rem-1px)] h-full w-0.5',
+									'@min-[40rem]:top-[calc(2.75rem-1px)] @min-[40rem]:left-1/2 @min-[40rem]:h-0.5 @min-[40rem]:w-full',
+									LINES[line ?? 'reached']
+								)}
+							/>
+						)}
 						<span
 							className={cn(
-								'absolute border-muted',
-								'bottom-[calc(100%+0.25rem)] left-[calc(1.375rem-1px)] h-5 border-l-2',
-								'@min-[40rem]:top-[calc(1.375rem-1px)] @min-[40rem]:right-[calc(50%+1.875rem)] @min-[40rem]:bottom-auto @min-[40rem]:left-auto @min-[40rem]:h-0 @min-[40rem]:w-[calc(100%-3.75rem)] @min-[40rem]:border-t-2 @min-[40rem]:border-l-0',
-								way && 'border-dashed border-control',
-								way === 'broken' && 'border-danger'
+								'col-start-2 row-span-2 grid size-7 place-items-center [&>svg]:size-7',
+								way === 'unreachable' && 'text-muted',
+								way === 'busy' && 'text-brand',
+								way === 'broken' && 'text-danger'
 							)}
 						>
-							{(way === 'broken' || way === 'busy') && (
-								<span className="absolute top-1/2 -left-px grid h-6 -translate-1/2 place-items-center bg-background @min-[40rem]:-top-px @min-[40rem]:left-1/2 @min-[40rem]:px-2">
-									{way === 'broken' ? (
-										<>
-											<XCircleIcon size={16} aria-hidden="true" className="text-danger" />
-											<span className="sr-only">{brokenHere}</span>
-										</>
-									) : (
-										<span aria-busy="true">
-											<DotMatrixLoader />
-										</span>
-									)}
+							{icon}
+						</span>
+						<span className="relative z-1 col-start-1 row-start-1 grid h-7 place-items-center @min-[40rem]:h-8">
+							{way === 'broken' ? (
+								<span className="bg-background py-0.5 @min-[40rem]:px-1 @min-[40rem]:py-0">
+									<XCircleIcon size={20} aria-hidden="true" className="text-danger" />
+									<span className="sr-only">{brokenHere}</span>
 								</span>
+							) : way === 'busy' ? (
+								<span
+									aria-busy="true"
+									className="bg-background py-1 text-brand @min-[40rem]:px-1.5 @min-[40rem]:py-0"
+								>
+									<DotMatrixLoader />
+								</span>
+							) : (
+								<i
+									className={cn(
+										'size-3 rounded-md bg-background ring-4 ring-background',
+										way ? 'border-2 border-control' : 'border-6 border-brand'
+									)}
+								/>
 							)}
 						</span>
-					)}
-					<span
-						className={cn(
-							'grid size-11 shrink-0 place-items-center rounded-md border border-control',
-							'@max-[40rem]:row-span-2 @min-[40rem]:mb-3',
-							way === 'unreachable' && 'border-dashed text-muted',
-							way === 'broken' && 'border-danger'
-						)}
-					>
-						{icon}
-					</span>
-					<span
-						className={cn(
-							'block max-w-full font-medium [overflow-wrap:anywhere]',
-							!note && '@max-[40rem]:row-span-2'
-						)}
-					>
-						{title}
-					</span>
-					{note && (
-						<span className="block max-w-full text-sm text-muted [overflow-wrap:anywhere] @min-[40rem]:px-2">
-							{note}
+						<span
+							className={cn(
+								'col-start-3 row-start-1 block max-w-full pt-1 [overflow-wrap:anywhere] @min-[40rem]:pt-1.5',
+								way === 'unreachable' ? 'text-muted' : 'font-medium'
+							)}
+						>
+							{title}
 						</span>
-					)}
-				</li>
-			))}
+						{note && (
+							<span className="col-start-3 row-start-2 block max-w-full text-sm text-muted [overflow-wrap:anywhere] @min-[40rem]:px-1">
+								{note}
+							</span>
+						)}
+					</li>
+				);
+			})}
 		</ol>
 	);
 }

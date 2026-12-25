@@ -6,7 +6,7 @@ import { ADMIN } from './e2e/account';
 
 /**
  * End-to-end tests run against the real app: the Go binary, built from the repository
- * root and serving the embedded dashboard from `out/` and `../front/build/`, so run `make build-front` first
+ * root and serving the embedded dashboard from `out/`, so run `make build-front` first
  * (`make test-e2e` does both). Every run gets a fresh data directory, so a fresh database with
  * the admin account below.
  */

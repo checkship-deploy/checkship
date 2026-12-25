@@ -1,9 +1,11 @@
 import { apps } from './apps/en';
+import { backups } from './backups/en';
 import { overview } from './overview/en';
 
 export const en = {
 	locale: 'en',
 	apps,
+	backups,
 	overview,
 	signIn: {
 		title: 'Sign in',
@@ -668,7 +670,7 @@ export const en = {
 	jobs: {
 		title: 'Jobs',
 		queue: 'The queue',
-		live: 'What checkship is doing now. Updates every 5 seconds.',
+		live: 'What checkship is doing now.',
 		paused: 'Paused. Nothing moves on this page.',
 		pause: 'Pause',
 		resume: 'Resume',
@@ -689,6 +691,7 @@ export const en = {
 			backup_volumes: 'Volume backup',
 			restore_volumes: 'Volume restore',
 			store_backup: 'Copy of a backup',
+			move_backups: 'Move of the backups',
 			configure_storage: 'Backup storage setup',
 			sync_cloudflare: 'Cloudflare update',
 			disconnect_cloudflare: 'Cloudflare removal',
@@ -726,6 +729,7 @@ export const en = {
 		cancelled: (name: string) => `${name} left the queue.`,
 		/** It finished, or started, while the question was open. */
 		gone: 'It is not in the queue any more.',
+		started: 'It has already started, so it can’t be stopped any more.',
 		why: 'Why it failed',
 		whyTarget: (target: string) => `${target} could not be set up, so nothing can run there.`,
 		whyOther: 'checkship got this answer:',
@@ -747,7 +751,7 @@ export const en = {
 		rule: {
 			keepsOrder: 'If it fails, later jobs of its group wait',
 			waits: 'Runs after other jobs on the same resource',
-			cancellable: 'You can cancel it',
+			cancellable: 'You can cancel it while it waits',
 			replaced: 'A newer request replaces it'
 		},
 		details: 'Technical details',

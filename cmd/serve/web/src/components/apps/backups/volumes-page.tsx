@@ -12,6 +12,7 @@ import {
 import { useState } from 'react';
 import { useCurrentApp } from '@/components/apps/current-app';
 import { EnvironmentSwitch } from '@/components/apps/environment';
+import { LeftOut } from '@/components/backups/parts';
 import {
 	DetailHeader,
 	DetailLoader,
@@ -34,6 +35,7 @@ import {
 	backupDays,
 	byTrigger,
 	formatBytes,
+	isCancelled,
 	kept,
 	lastVolumeBackup,
 	roomByDay
@@ -41,7 +43,6 @@ import {
 import { cn } from '@/lib/cn';
 import type { Environment } from '@/lib/queries';
 import { useTexts } from '@/lib/texts';
-import { LeftOut } from './state';
 
 /** After a week a backup is old. */
 const OLD = 7 * 86_400_000;
@@ -85,7 +86,7 @@ function Figures({ backups }: { backups: Backup[] }) {
 	const text = apps.backups.numbers;
 	const percent = usePercent();
 	const { stored, local, last } = kept(backups);
-	const over = backups.filter((one) => !isBackupBusy(one));
+	const over = backups.filter((one) => !isBackupBusy(one) && !isCancelled(one));
 	const failed = over.filter(({ status }) => status === 'failed').length;
 	if (over.length === 0) return null;
 
@@ -260,8 +261,8 @@ function LastDays({ backups }: { backups: Backup[] }) {
 
 /** A square for each day, and what the backups were made for. */
 function LastWeeks({ backups }: { backups: Backup[] }) {
-	const { apps, locale } = useTexts();
-	const { weeks: text, triggers, chart, numbers } = apps.backups;
+	const { apps, backups: words, locale } = useTexts();
+	const { weeks: text, chart, numbers } = apps.backups;
 	const days = backupDays(backups, 91);
 	const format = new Intl.DateTimeFormat(locale, {
 		day: 'numeric',
@@ -314,7 +315,7 @@ function LastWeeks({ backups }: { backups: Backup[] }) {
 					<h3 className="mb-2 font-medium">{text.why}</h3>
 					<Shares
 						items={byTrigger(backups).map(([trigger, count]) => ({
-							name: triggers[trigger],
+							name: words.triggers[trigger],
 							value: count,
 							text: count
 						}))}

@@ -15,9 +15,9 @@
 
 **Dashboard**
 
-- [Next.js](https://nextjs.org) and [React](https://react.dev) for the pages that moved, [Svelte](https://svelte.dev) and [SvelteKit](https://svelte.dev/docs/kit) for the others
-- [Radix UI](https://www.radix-ui.com), [shadcn-svelte](https://www.shadcn-svelte.com) and [Bits UI](https://bits-ui.com) for the components, [TanStack Query](https://tanstack.com/query) to load data, [Tailwind CSS](https://tailwindcss.com) for the styles
-- [Phosphor Icons](https://phosphoricons.com) and [Hugeicons](https://hugeicons.com) for the icons, [Geist](https://vercel.com/font), [Inter](https://rsms.me/inter/) and [Atkinson Hyperlegible Next](https://www.brailleinstitute.org/freefont/) for the type, and [Shiki](https://shiki.style) to highlight code
+- [Next.js](https://nextjs.org) and [React](https://react.dev) for the pages
+- [Radix UI](https://www.radix-ui.com) for the menus and tooltips, [TanStack Query](https://tanstack.com/query) to load data, [Tailwind CSS](https://tailwindcss.com) for the styles
+- [Phosphor Icons](https://phosphoricons.com) for the icons, [Geist](https://vercel.com/font) and [Atkinson Hyperlegible Next](https://www.brailleinstitute.org/freefont/) for the type
 
 **On your targets**
 

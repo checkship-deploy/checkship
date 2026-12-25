@@ -32,8 +32,8 @@ export function TemplateLogo({ template, size = 20 }: { template: Template; size
 export function AppMark({ app }: { app: Pick<App, 'latest_deployments'> }) {
 	const template = templateOfApp(app);
 	return template ? (
-		<TemplateLogo template={template} />
+		<TemplateLogo template={template} size={24} />
 	) : (
-		<ShippingContainerIcon size={20} weight="duotone" aria-hidden="true" className="text-muted" />
+		<ShippingContainerIcon size={24} weight="duotone" aria-hidden="true" className="text-muted" />
 	);
 }

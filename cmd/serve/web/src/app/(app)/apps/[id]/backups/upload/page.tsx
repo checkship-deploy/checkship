@@ -1,3 +1,3 @@
-import { UploadBackup } from '@/components/apps/backups/upload-backup';
+import { UploadBackup } from '@/components/backups/upload-form';
 
 export default UploadBackup;

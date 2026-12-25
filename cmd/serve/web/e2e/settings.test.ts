@@ -67,7 +67,6 @@ test.describe('the shell', () => {
 		await expect(page.locator('.border-r').first()).toHaveCSS('width', '64px');
 		await page.getByRole('link', { name: 'Backups' }).focus();
 		await expect(page.getByRole('tooltip', { name: 'Backups' })).toBeVisible();
-		// The pages in ../front follow.
 		await page.goto('/apps/');
 		await expect(page.getByRole('button', { name: 'Expand sidebar' })).toBeVisible();
 		await page.goto('/settings/');
@@ -354,7 +353,7 @@ test.describe('the account', () => {
 	test('devices are listed and signed out, one or all', async ({ page, browser }) => {
 		await openSignedIn(page, '/settings/');
 		await page.request.delete('/api/v1/sessions');
-		// One on a page of ../front: it has to notice too.
+		// One on another page: it has to notice too.
 		const phone = await otherDevice(browser, '/apps/');
 		await page.reload();
 

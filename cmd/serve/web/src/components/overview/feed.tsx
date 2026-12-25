@@ -22,24 +22,20 @@ import { useTexts } from '@/lib/texts';
 import { groupByDay } from '@/lib/timeline';
 import { useNow } from '@/lib/use-now';
 
-type FeedProps = {
-	deployments: Deployment[];
-	apps: App[];
+type DaySectionsProps<Item> = {
+	/** Newest first. */
+	items: Item[];
+	at: (item: Item) => string;
 	/** A day to go to. */
 	day?: string | null;
-	/** Said instead of the state. */
-	state?: (deployment: Deployment) => ReactNode;
+	children: (item: Item) => ReactNode;
 };
 
-/** Deployments by day. One line runs through the middle of every icon. */
-export function Feed({ deployments, apps, day, state }: FeedProps) {
+/** Things by day. Each row draws its part of the line between the icons. */
+export function DaySections<Item>({ items, at, day, children }: DaySectionsProps<Item>) {
 	const { locale } = useTexts();
-	// What comes in while someone looks is marked for a moment.
-	const [newestAtFirst] = useState(() =>
-		deployments[0] ? Date.parse(deployments[0].requested_at) : 0
-	);
 	const asked = useRef<HTMLHeadingElement>(null);
-	const groups = groupByDay(deployments, ({ requested_at }) => requested_at, locale);
+	const groups = groupByDay(items, at, locale);
 	const isThere = groups.some(({ key }) => key === day);
 
 	useEffect(() => {
@@ -65,21 +61,51 @@ export function Feed({ deployments, apps, day, state }: FeedProps) {
 						{label.replace(/ (?=\S+$)/, '\u00a0')}
 						<span className="font-normal text-muted tabular-nums">{items.length}</span>
 					</h3>
-					<ol>
-						{items.map((deployment) => (
-							<FeedRow
-								key={`${deployment.app_id}:${deployment.deployment_number}`}
-								deployment={deployment}
-								name={apps.find(({ id }) => id === deployment.app_id)?.name}
-								isNew={Date.parse(deployment.requested_at) > newestAtFirst}
-								isAsked={key === day}
-								state={state?.(deployment)}
-							/>
-						))}
-					</ol>
+					<ol>{items.map(children)}</ol>
 				</section>
 			))}
 		</div>
+	);
+}
+
+/** From the middle of the icon above to the middle of this one. */
+export const JOINED = cn(
+	'bg-background',
+	'not-first:before:absolute not-first:before:left-4 not-first:before:border-l not-first:before:border-line',
+	'@max-[40rem]:not-first:before:bottom-[calc(100%-0.625rem)] @max-[40rem]:not-first:before:h-[calc(100%-2rem)]',
+	'@min-[40rem]:not-first:before:bottom-1/2 @min-[40rem]:not-first:before:h-full'
+);
+
+/** The icon covers the line behind it, in the color of its row. */
+export const JOINED_ICON = 'relative z-1 grid size-8 place-items-center bg-inherit [&>svg]:size-5';
+
+type FeedProps = {
+	deployments: Deployment[];
+	apps: App[];
+	/** A day to go to. */
+	day?: string | null;
+	/** Said instead of the state. */
+	state?: (deployment: Deployment) => ReactNode;
+};
+
+/** Deployments by day. One line runs through the middle of every icon. */
+export function Feed({ deployments, apps, day, state }: FeedProps) {
+	// What comes in while someone looks is marked for a moment.
+	const [newestAtFirst] = useState(() =>
+		deployments[0] ? Date.parse(deployments[0].requested_at) : 0
+	);
+	return (
+		<DaySections items={deployments} at={({ requested_at }) => requested_at} day={day}>
+			{(deployment) => (
+				<FeedRow
+					key={`${deployment.app_id}:${deployment.deployment_number}`}
+					deployment={deployment}
+					name={apps.find(({ id }) => id === deployment.app_id)?.name}
+					isNew={Date.parse(deployment.requested_at) > newestAtFirst}
+					state={state?.(deployment)}
+				/>
+			)}
+		</DaySections>
 	);
 }
 
@@ -88,11 +114,10 @@ type FeedRowProps = {
 	/** Unknown once the application was deleted. */
 	name?: string;
 	isNew: boolean;
-	isAsked: boolean;
 	state?: ReactNode;
 };
 
-function FeedRow({ deployment, name, isNew, isAsked, state: shownState }: FeedRowProps) {
+function FeedRow({ deployment, name, isNew, state: shownState }: FeedRowProps) {
 	const { overview, apps, common, locale, deployments } = useTexts();
 	const text = overview.activity;
 	const { app_id, deployment_number: number, environment, state, source } = deployment;
@@ -108,19 +133,11 @@ function FeedRow({ deployment, name, isNew, isAsked, state: shownState }: FeedRo
 				shownState
 					? '@min-[58rem]:grid-cols-[2rem_minmax(0,1fr)_7rem_12rem_5rem_4.75rem_2.75rem]'
 					: '@min-[58rem]:grid-cols-[2rem_minmax(0,1fr)_7rem_7rem_5rem_4.75rem_2.75rem]',
-				// From the middle of the icon above to the middle of this one.
-				'not-first:before:absolute not-first:before:left-4 not-first:before:border-l not-first:before:border-line',
-				'@max-[40rem]:not-first:before:bottom-[calc(100%-0.625rem)] @max-[40rem]:not-first:before:h-[calc(100%-2rem)]',
-				'@min-[40rem]:not-first:before:bottom-1/2 @min-[40rem]:not-first:before:h-full',
+				JOINED,
 				isNew && 'just-came'
 			)}
 		>
-			<span
-				className={cn(
-					'relative z-1 grid size-8 place-items-center rounded-md border border-line bg-background',
-					isAsked && 'border-control'
-				)}
-			>
+			<span className={JOINED_ICON}>
 				<OutcomeIcon outcome={outcome} />
 			</span>
 			<TwoLines
@@ -185,7 +202,8 @@ function FeedRow({ deployment, name, isNew, isAsked, state: shownState }: FeedRo
 	);
 }
 
-const Running = ({ since }: { since: string }) =>
+/** How long something runs already. */
+export const Running = ({ since }: { since: string }) =>
 	formatDuration((useNow(true) - Date.parse(since)) / 1000);
 
 type OlderProps = { count: number; hasMore: boolean; isLoading: boolean; onMore: () => void };

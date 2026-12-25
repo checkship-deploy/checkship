@@ -5,7 +5,6 @@ import { QueueYard } from '@/components/brand/yards';
 import { Key } from '@/components/ui/days-chart';
 import { DetailHeader, DetailSection, Numbers } from '@/components/layout/detail';
 import { EdgeMark } from '@/components/layout/page-header';
-import { DotMatrixLoader } from '@/components/ui/dot-matrix-loader';
 import { Path } from '@/components/ui/path';
 import { formatDuration } from '@/lib/dates';
 import { jobAhead, secondsBetween } from '@/lib/jobs';
@@ -88,10 +87,26 @@ export function QueuePage() {
 						label={text.upNext}
 						steps={[
 							...(running[0]
-								? [{ icon: <DotMatrixLoader />, title: running[0].name, note: text.runningNow }]
+								? [
+										{
+											icon: icon(running[0]),
+											title: running[0].name,
+											note: text.runningNow,
+											way: 'busy' as const
+										}
+									]
 								: []),
-							{ icon: icon(next), title: next.name, note: next.about },
-							...(then ? [{ icon: icon(then), title: then.name, note: text.thenThis }] : [])
+							{ icon: icon(next), title: next.name, note: next.about, way: 'unreachable' as const },
+							...(then
+								? [
+										{
+											icon: icon(then),
+											title: then.name,
+											note: text.thenThis,
+											way: 'unreachable' as const
+										}
+									]
+								: [])
 						]}
 					/>
 				</DetailSection>

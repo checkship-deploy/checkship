@@ -13,7 +13,7 @@ import { useBackups, useVolumes, type Backup } from '@/lib/app-queries';
 import { formatBytes } from '@/lib/backups';
 import { useTexts } from '@/lib/texts';
 import { groupByDay } from '@/lib/timeline';
-import { useBackupState } from './state';
+import { useBackupState } from '@/components/backups/parts';
 
 const STEP = 20;
 

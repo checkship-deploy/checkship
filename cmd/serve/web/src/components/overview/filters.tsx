@@ -43,12 +43,15 @@ type FilterBarProps = {
 	onChange: (change: Partial<Filters>) => void;
 	/** It stays in sight as long as what it changes, and says what the numbers are compared with. */
 	isForNumbers?: boolean;
+	/** It is about all environments. */
+	isRangeOnly?: boolean;
 };
 
 export function FilterBar({
 	filters: { range, environment },
 	onChange,
-	isForNumbers = false
+	isForNumbers = false,
+	isRangeOnly = false
 }: FilterBarProps) {
 	const { overview: text, common, locale } = useTexts();
 	const today = new Date();
@@ -69,15 +72,17 @@ export function FilterBar({
 				value={String(range)}
 				onChange={(value) => onChange({ range: Number(value) as Range })}
 			/>
-			<Select
-				id="overview-environment"
-				label={common.environment}
-				options={[['', text.allEnvironments], ...names]}
-				value={environment}
-				onChange={(environment) => onChange({ environment })}
-				isCompact
-				className="w-52 max-md:flex-[1_1_9rem]"
-			/>
+			{!isRangeOnly && (
+				<Select
+					id="overview-environment"
+					label={common.environment}
+					options={[['', text.allEnvironments], ...names]}
+					value={environment}
+					onChange={(environment) => onChange({ environment })}
+					isCompact
+					className="w-52 max-md:flex-[1_1_9rem]"
+				/>
+			)}
 			<p className="text-sm text-muted max-md:basis-full md:ml-auto">
 				{new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short' }).formatRange(
 					first,

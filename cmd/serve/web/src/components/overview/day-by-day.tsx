@@ -3,7 +3,7 @@
 import { ChartBarIcon } from '@phosphor-icons/react/ssr';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useCounted, useTimed } from '@/components/deployments/daily-chart';
 import { Button } from '@/components/ui/button';
 import {
@@ -12,7 +12,8 @@ import {
 	DaysTable,
 	Key,
 	useChosenDay,
-	useDayName
+	useDayName,
+	type Chart
 } from '@/components/ui/days-chart';
 import { cn } from '@/lib/cn';
 import type { OverviewSummary } from '@/lib/overview-queries';
@@ -28,16 +29,63 @@ export const failuresPath = (
 
 /** How many deployments, and how long they took, above the same days. */
 export function DayByDay({ summary }: { summary: OverviewSummary }) {
-	const { overview, charts } = useTexts();
-	const text = overview.charts;
-	const [isTable, setIsTable] = useState(false);
+	const text = useTexts().overview.charts;
+	const router = useRouter();
 	const counted = useCounted()(summary.series);
 	const timed = useTimed()(summary.series);
+	const pathOf = (index: number) => failuresPath(summary, counted.days[index]);
+	return (
+		<DayRows
+			title={text.title}
+			rows={[
+				{ name: text.count, chart: counted },
+				{ name: text.time, chart: timed, columns: text.columns }
+			]}
+			describe={(index) =>
+				[counted.describe(index), summary.series[index].max_duration && timed.describe(index)]
+					.filter(Boolean)
+					.join(', ')
+			}
+			hint={summary.current.failed > 0 ? text.click : undefined}
+			canOpen={(index) => summary.series[index]?.failed > 0}
+			onOpen={(index) => router.push(pathOf(index))}
+			more={(index) =>
+				summary.series[index].failed > 0 && (
+					<Link
+						href={pathOf(index)}
+						className="inline-flex items-center underline underline-offset-4 pointer-coarse:min-h-11"
+					>
+						{text.seeFailures(summary.series[index].failed)}
+					</Link>
+				)
+			}
+		/>
+	);
+}
+
+type DayRowsProps = {
+	title: string;
+	/** The first one is higher. Its days are those of all. */
+	rows: { name: string; chart: Chart; /** Other names in the table. */ columns?: string[] }[];
+	describe: (index: number) => string;
+	/** What a click does. */
+	hint?: string;
+	canOpen?: (index: number) => boolean;
+	onOpen?: (index: number) => void;
+	/** After the words about a day. */
+	more?: (index: number) => ReactNode;
+};
+
+/** Charts above the same days. One day is chosen in all of them. */
+export function DayRows({ title, rows, ...reading }: DayRowsProps) {
+	const { charts } = useTexts();
+	const [isTable, setIsTable] = useState(false);
+	const { days } = rows[0].chart;
 	return (
 		<Strip>
 			<Block
 				icon={ChartBarIcon}
-				title={text.title}
+				title={title}
 				end={
 					<Button size="compact" onClick={() => setIsTable(!isTable)}>
 						{isTable ? charts.asChart : charts.asTable}
@@ -46,44 +94,33 @@ export function DayByDay({ summary }: { summary: OverviewSummary }) {
 			>
 				{isTable ? (
 					<DaysTable
-						label={text.title}
-						days={counted.days}
-						parts={[
-							...counted.parts,
-							...timed.parts.map((part, index) => ({
+						label={title}
+						days={days}
+						parts={rows.flatMap(({ chart, columns }) =>
+							chart.parts.map((part, index) => ({
 								...part,
-								label: text.columns[index],
-								format: timed.format
+								label: columns?.[index] ?? part.label,
+								format: chart.format
 							}))
-						]}
+						)}
 					/>
 				) : (
-					<Chart key={summary.days} {...{ summary, counted, timed }} />
+					<Rows key={days.length} {...{ title, rows }} {...reading} />
 				)}
 			</Block>
 		</Strip>
 	);
 }
 
-type ChartProps = {
-	summary: OverviewSummary;
-	counted: ReturnType<ReturnType<typeof useCounted>>;
-	timed: ReturnType<ReturnType<typeof useTimed>>;
-};
-
-function Chart({ summary, counted, timed }: ChartProps) {
+function Rows({ title, rows, describe, hint, canOpen, onOpen, more }: DayRowsProps) {
 	const { overview, charts } = useTexts();
 	const text = overview.charts;
-	const router = useRouter();
 	const dayName = useDayName({ weekday: 'short', day: 'numeric', month: 'short' });
-	const { days } = counted;
-	const canOpen = (index: number) => summary.series[index]?.failed > 0;
-	const pathOf = (index: number) => failuresPath(summary, days[index]);
+	const { days } = rows[0].chart;
 	const open = (index: number) => {
-		if (canOpen(index)) router.push(pathOf(index));
+		if (canOpen?.(index)) onOpen?.(index);
 	};
 	const { chosen, setChosen, move } = useChosenDay(days.length, open);
-	const day = chosen === null ? undefined : summary.series[chosen];
 
 	const barWidth =
 		days.length <= 7
@@ -96,15 +133,12 @@ function Chart({ summary, counted, timed }: ChartProps) {
 		<>
 			<div
 				role="group"
-				aria-label={charts.withKeys(text.title)}
+				aria-label={charts.withKeys(title)}
 				tabIndex={0}
 				onKeyDown={move}
 				className="grid gap-5 rounded-md focus-visible:outline-offset-6"
 			>
-				{[
-					{ name: text.count, chart: counted, height: 'h-28' },
-					{ name: text.time, chart: timed, height: 'h-20' }
-				].map(({ name, chart, height }) => (
+				{rows.map(({ name, chart }, index) => (
 					<div key={name} className={row}>
 						<div className="flex flex-wrap justify-between gap-x-4 gap-y-1.5 @min-[48rem]:flex-col @min-[48rem]:justify-start @min-[48rem]:pt-5">
 							<p className="font-medium">{name}</p>
@@ -119,7 +153,7 @@ function Chart({ summary, counted, timed }: ChartProps) {
 							format={chart.format}
 							onChoose={setChosen}
 							onOpen={open}
-							className={height}
+							className={index === 0 ? 'h-28' : 'h-20'}
 							barWidth={barWidth}
 						/>
 					</div>
@@ -132,30 +166,20 @@ function Chart({ summary, counted, timed }: ChartProps) {
 			</div>
 			<div className="mt-3 flex min-h-8 flex-wrap items-center gap-x-3 gap-y-1 text-sm @min-[48rem]:pl-40">
 				<p role="status">
-					{day && chosen !== null ? (
+					{chosen !== null ? (
 						<>
-							<b className="font-semibold">{dayName(day.date)}</b>{' '}
-							{[counted.describe(chosen), day.max_duration && timed.describe(chosen)]
-								.filter(Boolean)
-								.join(', ')}
+							<b className="font-semibold">{dayName(days[chosen])}</b> {describe(chosen)}
 						</>
 					) : (
 						<span className="text-muted">
 							<span className="pointer-coarse:hidden">
-								{text.point} {summary.current.failed > 0 && text.click}
+								{text.point} {hint}
 							</span>
 							<span className="hidden pointer-coarse:inline">{text.tap}</span>
 						</span>
 					)}
 				</p>
-				{day && chosen !== null && day.failed > 0 && (
-					<Link
-						href={pathOf(chosen)}
-						className="inline-flex items-center underline underline-offset-4 pointer-coarse:min-h-11"
-					>
-						{text.seeFailures(day.failed)}
-					</Link>
-				)}
+				{chosen !== null && more?.(chosen)}
 			</div>
 		</>
 	);

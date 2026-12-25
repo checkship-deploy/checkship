@@ -18,7 +18,7 @@ import { ButtonLink } from '@/components/ui/button-link';
 import { DataTable, TwoLines, type Column } from '@/components/ui/data-table';
 import { DateTime } from '@/components/ui/date-time';
 import { RowMenu } from '@/components/ui/menu';
-import { Tile } from '@/components/ui/path';
+import { RowIcon } from '@/components/ui/row-icon';
 import { Select } from '@/components/ui/select-field';
 import { bareUrl } from '@/lib/app-state';
 import { newestOf } from '@/lib/overview';
@@ -184,7 +184,7 @@ function useColumns({ filters, apps, sort, sortBy, lastOf }: ColumnsOf): Column<
 				const app = appOf(id);
 				return (
 					<span className="flex items-center gap-3.5">
-						<Tile>{app && <AppMark app={app} />}</Tile>
+						<RowIcon>{app && <AppMark app={app} />}</RowIcon>
 						<TwoLines note={app && addressNote(app)}>
 							<Link
 								href={`/apps/${id}/`}

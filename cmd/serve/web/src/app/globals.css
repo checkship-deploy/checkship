@@ -406,9 +406,6 @@
 	80% {
 		background: var(--subtle);
 	}
-	100% {
-		background: transparent;
-	}
 }
 
 @keyframes lantern-pass {

@@ -104,7 +104,15 @@ type StepProps = {
 	children: ReactNode;
 };
 
-function Step({ number, at, isDone = false, isBusy = false, title, note, children }: StepProps) {
+export function Step({
+	number,
+	at,
+	isDone = false,
+	isBusy = false,
+	title,
+	note,
+	children
+}: StepProps) {
 	const isNow = number === at;
 	const isLater = !isDone && !isNow;
 	return (
@@ -117,13 +125,13 @@ function Step({ number, at, isDone = false, isBusy = false, title, note, childre
 		>
 			<span
 				className={cn(
-					'grid size-8 place-items-center rounded-md border border-line text-sm tabular-nums',
-					isNow && 'border-foreground font-semibold',
+					'grid size-8 place-items-center font-medium tabular-nums',
+					isNow && 'font-semibold text-brand',
 					isLater && 'text-muted'
 				)}
 			>
 				{isDone ? (
-					<CheckCircleIcon size={18} aria-hidden="true" className="text-success" />
+					<CheckCircleIcon size={20} aria-hidden="true" className="text-success" />
 				) : isBusy ? (
 					<span aria-busy="true">
 						<DotMatrixLoader />

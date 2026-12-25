@@ -4,18 +4,16 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { everyMoment, followStream } from './follow-stream';
 
-export type LiveStatus = 'connecting' | 'live' | 'offline';
-
 /** What the server says something about. Only what is on the screen is asked for again. */
-const TOPICS = ['apps', 'targets', 'jobs', 'dashboard'];
+const TOPICS = ['apps', 'targets', 'jobs', 'dashboard', 'backups', 'backup-storage'];
 
 /**
  * Follows what changes on the server. It only says that something did, so everything on the page is
- * asked for again. Without this connection the page still asks by itself, less often.
+ * asked for again. Without this connection (false) the page still asks by itself, less often.
  */
-export function useLive(): LiveStatus {
+export function useLive(): boolean {
 	const client = useQueryClient();
-	const [status, setStatus] = useState<LiveStatus>('connecting');
+	const [isLive, setIsLive] = useState(false);
 
 	useEffect(() => {
 		let wasLost = false;
@@ -29,7 +27,7 @@ export function useLive(): LiveStatus {
 				return false;
 			},
 			onStatus: (now) => {
-				setStatus(now === 'live' ? 'live' : 'offline');
+				setIsLive(now === 'live');
 				// Nobody said what changed in between.
 				if (now === 'live' && wasLost) refresh.ask();
 				wasLost = now !== 'live';
@@ -42,5 +40,5 @@ export function useLive(): LiveStatus {
 		};
 	}, [client]);
 
-	return status;
+	return isLive;
 }

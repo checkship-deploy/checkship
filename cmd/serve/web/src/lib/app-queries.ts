@@ -2,6 +2,7 @@ import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { api, apiText } from './api';
 import {
 	REFRESH,
+	SIDEBAR_REFRESH,
 	deploymentOutcome,
 	type App,
 	type AppTarget,
@@ -120,15 +121,25 @@ export type Backup = {
 		volumes: { key: string; size: number; files: number }[];
 		skipped?: SkippedMount[];
 	} | null;
-	/** It is on its target, on the storage, or on both. */
+	/** It is on the server of checkship, on the storage, or on both. */
 	local: boolean;
 	stored: boolean;
+	/** The storage that has it. */
+	storage_id: string;
 	store_error?: string | null;
+	/** Where it is while it runs. */
+	step?: 'copying' | 'storing' | null;
+	/** Services that did not start again after the copy. */
+	not_running: string[];
 	error_code?: string | null;
 	requested_at: string;
 	requested_by: { id: string; email: string };
+	started_at?: string | null;
 	finished_at?: string | null;
 };
+
+export type RestoreStep =
+	'checking' | 'saving' | 'stopping' | 'replacing' | 'putting_back' | 'starting';
 
 export type Restore = {
 	id: string;
@@ -137,9 +148,18 @@ export type Restore = {
 	status: BackupStatus;
 	volumes: string[];
 	restored: string[];
+	/** What was there is backed up before it is replaced, in this backup. */
+	snapshot_first: boolean;
+	snapshot_id?: string | null;
+	/** Where it is while it runs, or where it stopped. */
+	step?: RestoreStep | null;
+	/** After a failure that touched the volumes: they are as before, or the application stays stopped. */
+	outcome?: 'put_back' | 'stopped' | null;
+	not_running: string[];
 	error_code?: string | null;
 	requested_at: string;
 	requested_by: { id: string; email: string };
+	started_at?: string | null;
 	finished_at?: string | null;
 };
 
@@ -231,11 +251,14 @@ export const useDeploymentText = (
 		enabled
 	});
 
-export const useVolumes = (app: string, environment: Environment) =>
-	useQuery({
-		queryKey: ['apps', app, 'volumes', environment],
-		queryFn: () => api<Volumes>('GET', `/apps/${app}/volumes?environment=${environment}`)
-	});
+/** Docker on the target answers this, so it is not asked for again with everything else. */
+export const volumesOf = (app: string, environment: Environment) => ({
+	queryKey: ['volumes', app, environment],
+	queryFn: () => api<Volumes>('GET', `/apps/${app}/volumes?environment=${environment}`)
+});
+
+export const useVolumes = (app: string, environment: Environment, enabled = true) =>
+	useQuery({ ...volumesOf(app, environment), enabled });
 
 export const useDomainsCheck = (app: string, environment: Environment, enabled: boolean) =>
 	useQuery({
@@ -253,11 +276,23 @@ export const useBackups = (app: string) =>
 		refetchInterval: REFRESH
 	});
 
+const isMoving = (backups: Backup[] | undefined) => backups?.some(isBackupBusy);
+
+/** Every backup there is, also those of deleted applications, newest first. */
+export const useAllBackups = () =>
+	useQuery({
+		queryKey: ['backups'],
+		queryFn: () => api<Backup[]>('GET', '/backups'),
+		refetchInterval: ({ state }) =>
+			state.status !== 'error' && isMoving(state.data) ? RUNNING_REFRESH : SIDEBAR_REFRESH
+	});
+
 export const useBackup = (id: string) =>
 	useQuery({
 		queryKey: ['backups', id],
 		queryFn: () => api<BackupDetail>('GET', `/backups/${id}`),
-		refetchInterval: REFRESH
+		refetchInterval: ({ state: { data } }) =>
+			data && (isBackupBusy(data) || data.restores.some(isBackupBusy)) ? RUNNING_REFRESH : REFRESH
 	});
 
 /** What an environment ran last, and what its visitors get: that, or the one before that worked. */

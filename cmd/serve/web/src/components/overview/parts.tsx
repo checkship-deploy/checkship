@@ -1,22 +1,15 @@
 'use client';
 
 import type { Icon } from '@phosphor-icons/react';
-import {
-	BroadcastIcon,
-	CheckCircleIcon,
-	TrayIcon,
-	WifiSlashIcon,
-	XCircleIcon
-} from '@phosphor-icons/react/ssr';
+import { CheckCircleIcon, TrayIcon, XCircleIcon } from '@phosphor-icons/react/ssr';
 import type { UseQueryResult } from '@tanstack/react-query';
 import { useId, useState, type ReactNode } from 'react';
 import { EdgeMark } from '@/components/layout/page-header';
 import { DotMatrixLoader } from '@/components/ui/dot-matrix-loader';
 import { cn } from '@/lib/cn';
-import { formatDate, formatDuration } from '@/lib/dates';
+import { formatDate } from '@/lib/dates';
 import { RETRY } from '@/lib/overview-queries';
 import { useTexts } from '@/lib/texts';
-import type { LiveStatus } from '@/lib/use-live';
 import { useNow } from '@/lib/use-now';
 import { usePreferences } from '@/lib/use-preferences';
 
@@ -147,49 +140,6 @@ export const NotLoaded = ({ children, query }: { children: string; query: Asked 
 		</span>
 	</p>
 );
-
-/** Is the page live, and how old is what it shows? */
-export function LiveMark({ status, query }: { status: LiveStatus; query: Asked }) {
-	const text = useTexts().overview.live;
-	const now = useNow(true);
-	const seconds = useCountdown(query);
-	const age = Math.round((now - query.dataUpdatedAt) / 1000);
-	const [icon, name] = {
-		live: [
-			<BroadcastIcon key="live" size={16} aria-hidden="true" className="text-success" />,
-			text.live
-		],
-		connecting: [
-			<span key="connecting" aria-busy="true">
-				<DotMatrixLoader />
-			</span>,
-			text.connecting
-		],
-		offline: [
-			<WifiSlashIcon key="offline" size={16} aria-hidden="true" className="text-warning" />,
-			text.offline
-		]
-	}[status];
-	return (
-		<>
-			<span role="status" className="inline-flex items-center gap-1.5 text-foreground">
-				{icon}
-				{name}
-			</span>
-			{status !== 'connecting' && (
-				<span className="tabular-nums">
-					{status === 'live'
-						? age < 2
-							? text.justNow
-							: text.updated(formatDuration(age, true))
-						: seconds > 0
-							? text.next(seconds)
-							: text.updating}
-				</span>
-			)}
-		</>
-	);
-}
 
 /** "3 minutes ago", or the moment itself, as Appearance says. */
 export function useAge() {

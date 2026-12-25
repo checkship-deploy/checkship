@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { DateTime } from '@/components/ui/date-time';
 import { DOCS, SOURCE } from '@/lib/links';
@@ -17,10 +18,9 @@ export function About({ registeredAt }: { registeredAt: string }) {
 		[text.created, <DateTime key="created" value={registeredAt} />],
 		[
 			text.backups,
-			// Still in ../front, so it needs a full page load.
-			<a key="backups" href="/backups/storage/" className={LINK}>
+			<Link key="backups" href="/backups/storage/" className={LINK}>
 				{text.backupStorage}
-			</a>
+			</Link>
 		],
 		[
 			text.project,

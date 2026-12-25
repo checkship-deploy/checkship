@@ -27,9 +27,6 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-//go:embed all:front/build/*
-var front embed.FS
-
 //go:embed all:web/out/*
 var web embed.FS
 
@@ -213,28 +210,13 @@ func (s *server) Listen() (finalErr error) {
 func (s *server) Logger() log.Logger { return s.logger }
 func (s *server) IsSecure() bool     { return s.options.IsSecure() }
 
-// The dashboard moves from Svelte (front) to Next.js (web), page by page. A file is looked up in
-// each build in turn, so a page that exists in both comes from the first one.
-type dashboardFS []http.FileSystem
-
-func (d dashboardFS) Open(name string) (http.File, error) {
-	for _, build := range d {
-		if file, err := build.Open(name); !os.IsNotExist(err) {
-			return file, err
-		}
-	}
-
-	return nil, fs.ErrNotExist
+// The static export of the Next.js app.
+func embeddedDashboard() fs.FS {
+	build, _ := fs.Sub(web, "web/out")
+	return build
 }
 
-func embeddedDashboard() (next, svelte fs.FS) {
-	next, _ = fs.Sub(web, "web/out")
-	svelte, _ = fs.Sub(front, "front/build")
-
-	return next, svelte
-}
-
-// A page of web with an ID in its address, such as /apps/[id]. The export has it once, with a
+// A page with an ID in its address, such as /apps/[id]. The export has it once, with a
 // stand-in for the ID: apps/__id__/index.html, and the .txt files that links load.
 type idPage struct {
 	pattern string // Of the address, for path.Match: /apps/*/index.html
@@ -294,20 +276,6 @@ func (p idPage) render(build fs.FS, name string) ([]byte, bool) {
 	return []byte(strings.NewReplacer(replacements...).Replace(string(content))), err == nil
 }
 
-// Pages that are still in Svelte and have no file of their own: fallback.html draws them. A line
-// goes when its page moves to web.
-var sveltePages = []string{
-	"/backups",
-	"/backups/storage",
-}
-
-func isSveltePage(name string) bool {
-	return slices.ContainsFunc(sveltePages, func(pattern string) bool {
-		matched, _ := path.Match(pattern, name)
-		return matched
-	})
-}
-
 // Where a page is now that had another address before: bookmarks still have it. Browsers keep what
 // follows the #.
 func formerPage(name string) (string, bool) {
@@ -330,9 +298,9 @@ func formerPage(name string) (string, bool) {
 	}
 }
 
-func serveDashboard(next, svelte fs.FS) gin.HandlerFunc {
-	files := dashboardFS{http.FS(next), http.FS(svelte)}
-	pages := findIDPages(next)
+func serveDashboard(build fs.FS) gin.HandlerFunc {
+	files := http.FS(build)
+	pages := findIDPages(build)
 
 	return func(ctx *gin.Context) {
 		filepath := ctx.Request.URL.Path
@@ -351,15 +319,11 @@ func serveDashboard(next, svelte fs.FS) gin.HandlerFunc {
 		file, err := files.Open(filepath)
 
 		if os.IsNotExist(err) {
-			if serveIDPage(ctx, next, pages, filepath) {
+			if serveIDPage(ctx, build, pages, filepath) {
 				return
 			}
 
-			if isSveltePage(path.Clean(ctx.Request.URL.Path)) {
-				ctx.FileFromFS("/fallback.html", files)
-			} else {
-				serveNotFound(ctx, files)
-			}
+			serveNotFound(ctx, files)
 			return
 		}
 

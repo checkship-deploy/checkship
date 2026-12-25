@@ -40,6 +40,7 @@ export const JOB_ICONS: Record<JobKind, Icon> = {
 	backup_volumes: ArchiveIcon,
 	restore_volumes: ArchiveIcon,
 	store_backup: ArchiveIcon,
+	move_backups: ArchiveIcon,
 	configure_storage: ArchiveIcon,
 	sync_cloudflare: CloudIcon,
 	disconnect_cloudflare: CloudIcon,

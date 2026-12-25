@@ -15,7 +15,7 @@ export const Steps = ({ items }: { items: ReactNode[] }) => (
 export const StepNumber = ({ children }: { children: number }) => (
 	<span
 		aria-hidden="true"
-		className="grid size-6 place-items-center rounded-md border border-control text-xs tabular-nums"
+		className="grid h-6 place-items-center font-medium text-muted tabular-nums"
 	>
 		{children}
 	</span>

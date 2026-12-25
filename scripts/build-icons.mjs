@@ -94,7 +94,6 @@ const files = {
 	'docs/public/logo-light.svg': lockup('', paint(faces, light), `fill="${WORDMARK_COLORS.light}"`),
 	'docs/public/logo-dark.svg': lockup('', paint(faces, dark), `fill="${WORDMARK_COLORS.dark}"`),
 	'docs/public/favicon.svg': mark,
-	'cmd/serve/front/static/favicon.svg': mark,
 	'cmd/serve/web/src/app/icon.svg': mark
 };
 

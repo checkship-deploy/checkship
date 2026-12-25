@@ -10,7 +10,7 @@
 ## 0. TL;DR
 
 - **What it is:** a self-hosted PaaS ("deploy your `compose.yml` to your own servers"). It's an alternative
-  to Heroku, Dokku, CapRover and Coolify. It ships as a **single Go binary** that embeds its **dashboard** (Next.js and SvelteKit pages, see §9),
+  to Heroku, Dokku, CapRover and Coolify. It ships as a **single Go binary** that embeds its **dashboard** (Next.js, see §9),
   stores everything in **SQLite**, and drives **Docker / Docker Compose** (locally or over **SSH**).
   It also deploys a **Traefik v2.11** proxy per target so apps get subdomains and Let's Encrypt certificates automatically.
 - **Architecture:** DDD + CQRS + domain events + an in-process message **bus** + a persistent
@@ -36,8 +36,7 @@
 │   └── serve/                  # `serve` subcommand = HTTP API (gin) + embedded SPA
 │       ├── cmd.go, server.go, middlewares.go
 │       ├── apps.go deployments.go targets.go registries.go jobs.go sessions.go users.go healthcheck.go
-│       ├── web/                # Next.js frontend: the pages that moved (exported to web/out, embedded)
-│       └── front/              # SvelteKit frontend: the pages that did not move yet (built into front/build, embedded)
+│       └── web/                # Next.js frontend (exported to web/out, embedded)
 ├── internal/
 │   ├── auth/                   # bounded context: users
 │   │   ├── domain/ app/ infra/ fixture/
@@ -74,8 +73,7 @@ File counts: ~1318 files, 127 Go test files, 45 dashboard test files.
 | Git | go-git (pure Go clone/checkout; no git binary needed) |
 | SSH | system `ssh` (used by the docker CLI `ssh://` transport) + kevinburke/ssh_config to edit `~/.ssh/config` |
 | Proxy | Traefik `v2.11` (deployed as a compose project on each target) |
-| Frontend, new (`cmd/serve/web`) | Next.js 16 static export, React 19 with the React Compiler, TypeScript 6, Tailwind 4, Phosphor Icons, Geist, Vitest, Playwright |
-| Frontend, old (`cmd/serve/front`) | SvelteKit 1.20 (adapter-static, SPA mode, SSR off), Svelte 3, TypeScript 4.9, CSS modules, Vite 4, Vitest |
+| Frontend (`cmd/serve/web`) | Next.js 16 static export, React 19 with the React Compiler, TypeScript 6, Tailwind 4, Phosphor Icons, Geist, Vitest, Playwright |
 | Docs | VitePress 1.x |
 | Release | semantic-release → bumps `cmd/version/version.go`, builds multi-arch Docker image → GitHub Container Registry `ghcr.io/checkship-deploy/checkship` |
 
@@ -93,11 +91,10 @@ Renaming them breaks the build unless you fork those repos yourself.
 
 ```sh
 make serve-back     # ADMIN_EMAIL=admin@example.com ADMIN_PASSWORD=admin LOG_LEVEL=debug go run main.go serve  (API on :8080)
-make serve-web      # Next.js dev server on :3000 for the pages in cmd/serve/web; everything else comes from serve-back
-make serve-front    # vite dev server for the pages in cmd/serve/front; proxies /api/v1 and the sign-in page to serve-back
+make serve-web      # Next.js dev server on :3000 for cmd/serve/web; the API comes from serve-back
 make serve-docs     # vitepress dev
 make test           # front (vitest) + back (go vet ./... && go test ./... --cover)
-make build          # build-front (npm run build in both -> cmd/serve/web/out and cmd/serve/front/build) then build-back (go build -tags release -ldflags="-s -w" -o checkship)
+make build          # build-front (npm run build -> cmd/serve/web/out) then build-back (go build -tags release -ldflags="-s -w" -o checkship)
 make ts             # prints unix timestamp, used as migration filename prefix
 make outdated       # list direct deps with newer versions
 make prepare-release CHECKSHIP_VERSION=x.y.z   # sed version.go
@@ -105,13 +102,13 @@ make release-docker CHECKSHIP_VERSION=x.y.z    # buildx amd64+arm64 push ghcr.io
 ```
 
 Gotchas:
-- **Build the frontend before the backend.** `cmd/serve/server.go` embeds `web/out` and `front/build`.
-  Only their `.keep` files are committed, so a backend-only build serves no UI (`fallback.html` is missing).
+- **Build the frontend before the backend.** `cmd/serve/server.go` embeds `web/out`.
+  Only its `.keep` file is committed, so a backend-only build serves no UI (every page is a 404).
 - `-tags release` excludes `//go:build !release` files: `pkg/bus/spy`, `internal/*/fixture`.
 - Windows builds need gcc (sqlite3 CGO).
 - VS Code launch config: `.vscode/launch.json` → `checkship:serve` with debug env.
 - `api.http` is a REST-client scratch file covering every endpoint.
-- Dockerfile: `node:18-alpine` builds the front, `golang:1.23-alpine` (+build-base) builds the back, and the
+- Dockerfile: `node:24-alpine` builds the front, `golang:1.23-alpine` (+build-base) builds the back, and the
   runtime is `alpine:3.16` + `openssh-client`. `DATA_PATH=/checkship/data`, CMD `./checkship -c /checkship/data/conf.yml serve`, port 8080.
 - CI (`.github/workflows/ci.yml`) uses `go-version: "1.21"` while go.mod says `go 1.23`. This is a mismatch
   that only works through Go's automatic toolchain download, so bump it.
@@ -160,12 +157,12 @@ $TMPDIR/checkship-archive-*            # uploaded tar.gz archives (never cleaned
 ### 5.1 Component diagram
 
 ```
- Browser (SvelteKit SPA)      CI / curl (Bearer API key)
+ Browser (Next.js export)     CI / curl (Bearer API key)
           │  cookie session            │
           ▼                            ▼
  ┌──────────────────── gin HTTP server (cmd/serve) ────────────────────┐
  │ /api/v1/*  → handlers → bus.Send(Command|Query)                     │
- │ everything else → embedded files (web/out, then front/build)        │
+ │ everything else → embedded files (web/out)                          │
  └───────────────┬─────────────────────────────────────────────────────┘
                  ▼
      ┌──── in-memory Bus (pkg/bus/memory) ──────┐
@@ -509,6 +506,24 @@ only if it changed. All registries are injected as docker auth for every deploym
 5. Streams end with the request or on shutdown: `server.shutdown` is cancelled from `srv.RegisterOnShutdown`, because `Shutdown` waits for
    open requests. `GET /apps/:id/services` (`get_app_services`) returns the container states for the Logs tab's strip.
 
+### 6.15 Backups (docs/reference/backups.md)
+- **Jobs**: `backup_volumes`, `restore_volumes`, `store_backup` (one worker), `move_backups`, `configure_storage`. The first two and
+  `cleanup_app` share the queue group of the environment with its deployments: only one of them touches the volumes at a time.
+- **Copies** (`infra/provider/docker/volumes*.go`): a helper container is created, never started, and its files are streamed as a tar.
+  It runs as root without network, with `no-new-privileges` and five capabilities. It is started only to measure the room left and to empty a volume.
+- **Cut off**: these jobs come back after a restart. The containers a copy stops are written on the backup or restore *before* they
+  are stopped (`Interruptible`), so the next run starts them. Partial files and helpers are removed at start.
+- **Restore** (`app/restore_volumes`): the ID of the safety backup is saved before anything is touched, and a second run never makes another.
+  After a failure with volumes touched, it puts the safety backup back by itself. If that fails too, the outcome is `stopped`: the
+  application must not start, and only a restore of all those volumes ends it (`volumes_half_replaced`).
+- **Archives** (`pkg/volumearchive`): `Check` reads all of an uploaded archive and refuses what could leave its volume, whatever the
+  order of the entries, and what is too large unpacked. What was checked against the SHA-256 is the very file that is restored.
+- **Storages** (`backup_storages`): each backup has the ID of the storage that holds it. `move_backups` brings the others to the one in use
+  and removes a copy only once the new one is there and recorded. A storage used before is forgotten when nothing is left in it.
+  Secrets are read from there, never put in a job: job data is stored as JSON, with secrets masked.
+- **Cancel**: only before it starts (`backup_already_started`). Deleting its job marks the backup or restore as cancelled.
+- `stop_containers` left out means true. Errors of a storage have codes (`storage_*`); what the storage said is only in the logs.
+
 ### 6.14 Custom domains (seelf#5)
 - Model: `domain.Hostname` (`hostname.go`: lowercase, punycode via `x/net/idna`, RFC 1123 labels, ≥2 labels, no scheme, port, path,
   wildcard or IP; only `[a-z0-9.-]`, so it is safe inside Traefik's backtick rules). `ServicesDomains map[service][]Hostname` lives in
@@ -606,26 +621,20 @@ History notes: v1→v2 migration `1706004450_add_target` created a default targe
 
 ---
 
-## 9. Frontend (`cmd/serve/web` and `cmd/serve/front`)
+## 9. Frontend (`cmd/serve/web`)
 
-The dashboard moves from SvelteKit (`front`) to Next.js (`web`), page by page. There is still one Go binary and no Node server.
-
-### 9.1 The new half: `cmd/serve/web`
+Every page is made with Next.js. There is one Go binary and no Node server. The SvelteKit app it replaced is in the git history, up to `4fb9b83`.
 
 - **Static export** (`output: 'export'` in `next.config.ts`): no server actions, cookies, headers, redirects or middleware.
-- **Lookup** (`dashboardFS` in `server.go`): a file comes from `web/out`, then from `front/build`, then `front/build/fallback.html`.
-  So a page moves by existing in `web`.
-  Unknown addresses get the Next.js not-found page with status 404. `sveltePages` in
-  `cmd/serve/server.go` lists the pages Svelte still has: take a line out when its page moves.
+- **Lookup** (`serveDashboard` in `server.go`): files come from `web/out`. Unknown addresses get the not-found page with status 404.
 - **Pages with an ID** (`/apps/[id]`): the export has them once, for a stand-in that Go replaces with the ID from the address
   (`idPage` in `server.go`). In `[id]/layout.tsx` (or in the page, when it is the last part of the address), a server file:
   `export const generateStaticParams = () => [{ id: '__id__' }]`. For `[number]`: `'__number__'`. Read the ID with `useParams()`,
   use `<Link>` as usual. An ID has only letters, digits, `_` and `-`; Go answers 404 to anything else. An ID that doesn't
   exist still gets the page, which shows what the API says.
-- **Between the halves, use a full page load** (`<a>` or `window.location`), never `<Link>` or `goto`. They share the
-  session cookie and the `localStorage` keys `locale`, `mode-watcher-mode`, `checkship:sidebar-collapsed` and
-  `checkship:recent-apps`. Addresses that changed redirect (`formerPage` in `server.go`): `/profile` to `/settings/`,
-  `/targets/:id/edit` to `/targets/:id/settings/`, `/registries/:id/edit` to `/registries/:id/`.
+- **Stored in the browser**: the session cookie and the `localStorage` keys `locale`, `mode-watcher-mode`,
+  `checkship:sidebar-collapsed` and `checkship:recent-apps`. Addresses that changed redirect (`formerPage` in `server.go`):
+  `/profile` to `/settings/`, `/targets/:id/edit` to `/targets/:id/settings/`, `/registries/:id/edit` to `/registries/:id/`.
 - **Appearance and language** (12 choices, `CHOICES`) are set as attributes on `<html>` by `src/lib/preferences.ts`, which runs inline before the first paint. The exported
   HTML is English; for French, the page stays hidden until `useTexts()` has the French texts (2s at most).
 - **Texts**: `src/lib/texts/{en,fr}.ts`. `fr` has the type of `en`, so a missing text fails `npm run check`.
@@ -649,45 +658,18 @@ The dashboard moves from SvelteKit (`front`) to Next.js (`web`), page by page. T
   - Templates: `lib/templates/catalog.ts` and the logos in `web/public/template-logos`.
 - **Overview**: `app/(app)/page.tsx` (`/`) and `app/(app)/failures/page.tsx` (`/failures/`), both in `components/overview/`, one file
   per block. `useLive()` (`lib/use-live.ts`) listens to `GET /api/v1/events` and asks again for what changed; when it can't connect,
-  every query asks on its own every few seconds. There is no refresh button, and "Load older" is the only list button: a block that
+  every query asks on its own every few seconds. Nothing on the page says "Live", on purpose. There is no refresh button, and "Load older" is the only list button: a block that
   can't load says when it tries again. The period, the environment and the day are in the address (`?range=7&environment=staging`).
   Queries are in `lib/overview-queries.ts`, the rules in `lib/overview.ts` (with tests), the texts in `lib/texts/overview/{en,fr}.ts`.
+- **Backups**: `app/(app)/backups/` (`/`, `all/`, `storage/`, `new/`, `upload/`, `[backup]/`, `[backup]/restore/`) and
+  `components/backups/`. The pages under `/apps/[id]/backups/` use the same `one-backup`, `restore-form`, `new-form` and
+  `upload-form`; `useHome()` says which of the two it is, so links stay in it. Rules with tests: `lib/backups.ts` (who needs a backup most,
+  the ruler, places, days) and `lib/storage.ts` (providers, checks of the form, steps of a test). Texts, with one sentence and one
+  advice for each error code: `lib/texts/backups/{en,fr}.ts`. An upload uses XHR (`upload()` in `lib/api.ts`), since `fetch` tells no
+  progress. The browser tests have a made-up month of backups in `e2e/backups-world.ts`.
 - **Settings**: `components/settings/`, one file per section. The ids of the sections are addresses (`/settings/#api-key`).
 - **Design**: `DESIGN.md`. ESLint refuses gradients, shadows, blur and corners other than `rounded-md`.
 - **Tests**: `npm test`; `e2e/` runs against the real Go server (`make test-e2e`).
-
-### 9.2 The old half: `cmd/serve/front`
-
-References to DESIGN.md below are to its previous version: `git show 8304691:DESIGN.md`.
-
-- SPA: `+layout.ts` sets `ssr=false`, `prerender=false`, `trailingSlash='always'`. adapter-static `fallback: 'fallback.html'`.
-  The Go side serves files from the embed FS and falls back to `fallback.html`.
-- Imports: subpath imports `#lib/*` → `src/lib/*` (package.json `imports`); there are no `config.alias` entries.
-- UI: Svelte 5 + SvelteKit 3, shadcn-svelte on Bits UI, Tailwind 4. `DESIGN.md` is the spec; the theme is `src/routes/layout.css`.
-- Lists: there are no tables. Every list is `#lib/components/timeline/` rows (`timeline-row.svelte`) in a
-  `timeline-group.svelte` (grouped by day or state, `lib/timeline.ts`) or a plain `timeline-list.svelte`; DESIGN.md §5 Lists.
-- Cardless (DESIGN.md §1): the workspace is the one container. No grey boxes around sections, notes or settings; use
-  `section-heading.svelte`, `notice.svelte` (tinted only for warning or danger) and `setting-row.svelte`. `bg-sunken` is
-  only for inputs, choice cards, the logs console and error text (row icons are bare since 2026-11-20).
-- Empty states: `empty-state.svelte` with an `illustration` from `illustration.svelte` and a `size` (page, section,
-  compact); never a grey line or a boxed blank slate. DESIGN.md §11.5.
-- Charts: drawn in SVG by `#lib/components/charts/` (column, line, share bar, calendar, metric) with the maths in
-  `#lib/charts.ts`; no chart library. Backups figures are counted in `#lib/backup-stats.ts`. DESIGN.md §11.10.
-- **Data layer** `src/lib/fetcher`: `CacheFetchService`. `get` and `query` share a cache keyed by url+params, with 2s dedupe.
-  `query` returns Svelte stores `{data, error, loading}` with optional polling (`refreshInterval`). Mutations
-  (`post/patch/put/delete`) invalidate their url plus extra keys and call SvelteKit `invalidate`.
-- **Resources** `src/lib/resources/*.ts` are thin typed services per API resource (apps, deployments, targets, registries,
-  jobs, sessions, users, healthcheck). Polling: 5s in general (`POLLING_INTERVAL_MS`).
-- **Auth**: `(main)/+layout.ts` calls `GET /profile`. Any 401, also while polling, goes to `/signin/?redirectTo=...`, a page
-  of `web`, with a full page load (`onUnauthorized` in `lib/fetcher/index.ts`).
-- **Forms**: `lib/form.ts submitter()` provides the loading state and the error mapping (`BadRequestError.fields` from
-  `validation_failed`); confirmations use `#lib/components/confirm-dialog.svelte`.
-- **i18n**: `lib/localization` (en, fr). Typed keys; error codes and job message names are translation keys. The locale is
-  stored in `localStorage['locale']` and changing it reloads the page.
-- **Routes**: `/backups` and `/backups/storage`. Everything else is in `web`; `lib/path.ts` has the addresses.
-- **Design tokens** in `src/routes/layout.css` (DESIGN.md §3 palette, light and dark): CSS variables mapped to Tailwind with
-  `@theme inline`. Tailwind's preflight is the only reset; the old `src/assets/styles.css` and `src/components/` are gone.
-- Tests: `vitest` on `lib` (fetcher cache, charts, timeline, figures), Playwright in `e2e/`.
 
 ---
 
@@ -710,7 +692,7 @@ References to DESIGN.md below are to its previous version: `git show 8304691:DES
   data type in `init()` with the DiscriminatedMappers, and add it to the facade in `infra/mod.go`. Add a JSON body field in `cmd/serve`.
 - **Migration:** `internal/<ctx>/infra/sqlite/migrations/$(make ts)_name.up.sql`. SQLite can't alter constraints, so use the
   temp-table copy pattern seen in existing migrations.
-- Frontend style: tabs, single quotes, width 100 (`.prettierrc`). `npm run check` must pass (CI).
+- Frontend style: tabs, single quotes, width 100 (`.prettierrc`, `npm run format`). `npm run lint` and `npm run check` must pass (CI).
 
 ---
 
@@ -751,7 +733,7 @@ git ls-files | grep -vE 'package-lock|go\.sum|AGENT\.md' | xargs grep -nIi 'seel
 ## 12. Repository, CI and license
 
 - Remote: `origin` = `https://github.com/checkship-deploy/checkship.git` (private). The upstream link to `YuukanOO/seelf` was removed; history is kept.
-- CI (`.github/workflows/ci.yml`) on every push: backend (vet + tests), frontend (check + tests), docs build, docs deploy to GitHub Pages (main only),
+- CI (`.github/workflows/ci.yml`) on every push: backend (vet + tests), web (lint + check + tests + build), docs build, docs deploy to GitHub Pages (main only),
   release (main/next): semantic-release with the built-in `GITHUB_TOKEN`, then a multi-arch image pushed to `ghcr.io/checkship-deploy/checkship`.
   No extra secrets are needed. The original author's CodeClimate coverage upload and Docker Hub login were removed. `.github/FUNDING.yml` was removed.
 - GitHub Pages on a **private** repository requires a paid GitHub plan for the organization. Without it the `deploy-docs` job fails, which doesn't block anything else.
@@ -765,9 +747,8 @@ Since 2026-12-24, the "Loading bay": a letter C, and a container that slides out
 
 - `assets/brand/logo-mark.svg` is the source. Its colours follow `prefers-color-scheme`.
 - `npm run build:icons` (`scripts/build-icons.mjs`, with `@resvg/resvg-js`) writes every other file from it: `logo.svg`,
-  `icon.png` (512px), `icon.ico` (16 to 256), both favicons, `web/src/app/icon.svg` and the docs logos.
-- Two components repeat its shapes: `web/src/components/brand/logo.tsx` (a test compares it with the source) and
-  `front/src/lib/components/logo.svelte`.
+  `icon.png` (512px), `icon.ico` (16 to 256), `web/src/app/icon.svg`, the docs logos and the docs favicon.
+- `web/src/components/brand/logo.tsx` repeats its shapes (a test compares it with the source).
 
 Rules (DESIGN.md §17A):
 1. Solid faces, lit from above. No outline, no background tile, no gradient, no shadow.
@@ -776,7 +757,7 @@ Rules (DESIGN.md §17A):
 4. Sizes (mark height): 52px sign-in, 28px sidebar and docs navigation, 22px top bar on phones.
 
 Where it's used:
-- Dashboard: the two components above, `web/src/app/icon.svg` and `front/static/favicon.svg`.
+- Dashboard: the component above and `web/src/app/icon.svg`.
 - Docs: `docs/public/logo-light.svg`, `logo-dark.svg` (fixed colours per theme), `favicon.svg`.
 - README: `<picture>` with the docs light/dark logos.
 - Docs theme (`docs/.vitepress/theme/custom.css`): the brand colours are the dashboard accent (`#2f5bea`, dark `#7f95ff`).

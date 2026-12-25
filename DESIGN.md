@@ -12,10 +12,9 @@
 **Design Read:** a signed-in tool for people who run their own servers, in a flat, cardless, line-framed style.
 **Dials:** ENERGY 1 (people watch deployments here for hours) / RHYTHM 2 (sign-in, empty, and list screens differ in shape) / MOTION 2 (movement only where it explains something).
 
-**Where this applies.** checkship shares this system with Watchtower, its sibling. The dashboard moves to it page by page, from `cmd/serve/front` (Svelte) to `cmd/serve/web` (Next.js). File paths below are inside `cmd/serve/web`.
+**Where this applies.** checkship shares this system with Watchtower, its sibling. The dashboard is `cmd/serve/web` (Next.js). File paths below are inside `cmd/serve/web`.
 
-- Moved so far: sign-in, the application shell, Settings, targets, registries, jobs, applications, the Overview, page not found, crash page, logo. Backups is left.
-- Pages still in `front` keep the previous design: `git show 8304691:DESIGN.md`.
+- The design before it, for the Svelte dashboard: `git show 8304691:DESIGN.md`.
 - Sections 8 to 10 and the pages in section 22 still describe Watchtower's own pages. Use them as patterns. Each one is replaced when the checkship page like it moves.
 
 ---
@@ -494,8 +493,6 @@ Fixed to the left side of the shell. Expanded width 248px, collapsed width 64px.
 ### Navigation
 
 In this order: Overview, Applications, Targets, Registries, Backups, Jobs, Settings. Only pages that exist are listed. Targets shows a red warning icon while one of them failed.
-
-Pages that are still in `front` are plain links: the browser loads them whole. Both halves list the same places.
 
 ### Bottom section
 
@@ -1196,7 +1193,7 @@ Do not automatically wrap each item in a card.
 
 Targets, registries and jobs. The list stays while one item is open, so there is no table and no way back to look for.
 
-- The list is 304px, with its title and one compact button on top. Its rows are 64px: a 36px tile with an icon, the name, one line about it. A state shows at the end of a row only when it needs attention or is moving.
+- The list is 304px, with its title and one compact button on top. Its rows are 64px: an icon, the name, one line about it. A state shows at the end of a row only when it needs attention or is moving.
 - The first row is everything at once ("All targets", "The queue"). The chosen row has a `subtle` fill, a 2px `foreground` line on its left and heavier text.
 - Arrow keys move between rows. `/` focuses the search where a list can grow long.
 - Below 928px of room, one of both shows: the list with its overview below, or the chosen item. The breadcrumb leads back. The place of the scrollbar is always kept, so a longer page never switches between the two.
@@ -1206,7 +1203,7 @@ Targets, registries and jobs. The list stays while one item is open, so there is
 
 **Drawings.** They are made from the data: one container for each environment on a target, one for each job in the queue. A key explains the colors, and the same facts stand in text.
 
-**Ways.** Where something goes through several places, `Path` draws them in a row, or in a column where there is no room. A way that is broken has a dashed line with the failed icon.
+**Ways.** Where something goes through several places, `Path` draws them in a row, or in a column where there is no room. One line runs through it with a dot for each place, and the failed icon where it is broken ("Timelines", below).
 
 **Saved settings.** `SettingRow`: what is saved, and a compact button that opens its fields in the same place, with Save and Cancel. One is open at a time. Opening moves the focus to the first field; closing returns it to the button. Secrets say that they are saved and are never shown.
 
@@ -1354,13 +1351,17 @@ Recommended icon sizes:
 | ---- | ------------------------ |
 | 14px | Compact inline actions   |
 | 16px | Standard interface icons |
-| 20px | Navigation               |
+| 20px | Navigation, lists by day |
+| 24px | In front of a row        |
+| 28px | Timelines                |
 
 Avoid mixing different icon libraries.
 
 Icons should communicate functionality.
 
 Do not add decorative icons to every heading.
+
+An icon stands on its own: no box, ring or fill around it. In front of a row it is 24px (`RowIcon` in `src/components/ui/row-icon.tsx`), in a timeline 28px. The numbers of steps have no box either. Buttons, form controls and cards to choose from keep their own shape.
 
 ---
 
@@ -1540,7 +1541,7 @@ Avoid cards for individual events.
 
 The page answers three questions, in this order: what is running now, what needs me, and how it went. It keeps itself up to date, so it has no refresh button anywhere.
 
-**Live.** One deployment in large: the one that runs, or else the last one that ended. It has its state, a clock beside its usual time, a bar that fills up to that time, and the last five lines of its log. A failed one says why in the place of two lines. Beside it stand three links: what comes next, the targets, and the job queue. Both blocks keep their height, so nothing below them moves while a deployment comes and goes.
+**Now.** One deployment in large: the one that runs, or else the last one that ended. It has its state, a clock beside its usual time, a bar that fills up to that time, and the last five lines of its log. A failed one says why in the place of two lines. Beside it stand three links: what comes next, the targets, and the job queue. Both blocks keep their height, so nothing below them moves while a deployment comes and goes.
 
 **Needs attention.** Only what somebody can act on: a failed deployment in production, a target that failed, a job that keeps failing. Each is one row over the whole width that says what happened, with its button at the end. With nothing to do, it is one calm line.
 
@@ -1552,7 +1553,7 @@ The page answers three questions, in this order: what is running now, what needs
 
 **Applications and activity.** Each application shows its last 20 deployments: a bar is one deployment, as high as it took long, and a running one grows. From 66rem the days of the activity stand in a column of their own beside their deployments.
 
-**How it stays honest.** The mark beside the title says "Live", or that it is connecting again. A block that can't load keeps its last numbers and says how old they are, or counts down to its next try. Something that just changed is marked for a moment, without moving what somebody is reading. With reduced motion, nothing moves.
+**How it stays honest.** Nothing says that the page is live: it just is. Only when the server doesn't answer does a line say so. A block that can't load keeps its last numbers and says how old they are, or counts down to its next try. Something that just changed is marked for a moment, without moving what somebody is reading. With reduced motion, nothing moves.
 
 **First time.** With no application, the page is the three steps to the first deployment (section 7.4).
 
@@ -1572,11 +1573,31 @@ The page answers three questions, in this order: what is running now, what needs
 
 **Settings of an application.** `SettingRow`s (section 13.4). Variables and domains have pages of their own for each environment, with a bar at the bottom that saves. Nothing typed is lost without a question. Every domain shows its state, and what to do about it in one sentence.
 
-**Backups.** What is on disk, then the backups. Making, uploading and restoring one are pages. A restore shows its steps before it starts, and backs up what is there first unless that is switched off.
+**Backups.** What is on disk, then the backups. Making, uploading and restoring one are pages, the same ones as under Backups (section below).
 
 **Templates.** A list with a search and kinds, then one page with only the fields the project needs. Passwords are made for you. What was chosen is found again on the Overview, under "Sign-in and connection".
 
-**Timelines.** `Path` has one axis: the line runs through the middle of every icon, in a row and in a column, and the text is centred under it. The way to a step is solid once it was reached, dashed until then, and red with the failed icon where it stopped.
+**Timelines.** `Path` is one line with a dot for each step. In a row the icon stands above its dot and the text under it, all on one axis. In a column the dots are on the left. A filled `brand` dot and line were reached, a hollow dot on a `line` colored line is still to come. The loader takes the place of the dot while a step is being done, and the failed icon where it stopped. Never fill a dot for something that did not happen yet.
+
+## Backups
+
+The first page answers one question before all others: if I had to go back now, how much would I lose? The rest is about where the copies are, and what to do about it.
+
+**How far back you can go.** One row for each environment that keeps data, the one that needs a backup most first. A row is a ruler of the last 30 days, with more room for the last ones. A dot is a backup: filled for the newest good one, hollow for the others, hollow and red when it failed. The bar from the filled dot to now is what would be lost. The state beside it says the same in words, so the ruler is never the only way to know. "Back up" asks in the row itself.
+
+**Two places.** Everything about storage comes back to one rule: a copy in one place is a copy that can be lost. So a backup says "In two places", "Only on this server", or "Twice on this server" when the storage runs on the same machine. "If something is lost" says it in sentences: an application, this server, the storage.
+
+**Now.** The backup that runs, beside its usual time, with its way as a `Path`. A restore is the same on the page of its backup.
+
+**One backup.** Its way first, then what it holds, then the ones before and after it on the same ruler. A failed one says what to do before anything else.
+
+**Restore, new, upload.** One form beside "What happens" or "Where it goes", which follows the choices. What replaces data asks in place, with the focus on Cancel. Without a safety backup, the name of the application has to be typed.
+
+**After a failed restore** the page says which of three things is true: nothing was replaced, it was put back, or the application stays stopped. Never only "failed".
+
+**Storage.** What is set, in `SettingRow`s. The editor opens in the row. A test shows its four steps and where it stops. Copies that still have to move from another storage have a block of their own until none is left.
+
+The pages under one application are the same components beside the list of that application. There, Deploy is the primary button, so Restore is not.
 
 ## Settings
 

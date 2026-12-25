@@ -291,12 +291,12 @@ function DeleteTarget({ target, isOpen, onOpen, onClose }: DeleteTargetProps) {
 								</ul>
 							)}
 							{hasBackups && (
-								<a
+								<Link
 									href="/backups/storage/"
 									className="justify-self-start underline underline-offset-4"
 								>
 									{text.backupStorage}
-								</a>
+								</Link>
 							)}
 							<div>
 								<Button size="compact" autoFocus onClick={onClose}>

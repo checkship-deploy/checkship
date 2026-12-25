@@ -195,7 +195,8 @@ function Reached({ target, uses }: { target: Target; uses: Use[] }) {
 	const apps: Step = {
 		icon: icon(SquaresFourIcon),
 		title: common.applications(uses.length),
-		note: uses.length > 0 ? uses.map(({ app }) => app.name).join(', ') : reached.noApps
+		note: uses.length > 0 ? uses.map(({ app }) => app.name).join(', ') : reached.noApps,
+		way: uses.length > 0 ? after : 'unreachable'
 	};
 	const visitors: Step = { icon: icon(UserCircleIcon), title: reached.visitors };
 
@@ -241,7 +242,7 @@ function Reached({ target, uses }: { target: Target; uses: Use[] }) {
 										]
 									: []),
 								{ icon: icon(GlobeIcon), title: reached.proxy, note: reached.byProxy, way: after },
-								{ ...apps, way: after }
+								apps
 							]
 						: [
 								visitors,

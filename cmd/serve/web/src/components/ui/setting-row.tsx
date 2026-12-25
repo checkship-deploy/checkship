@@ -2,6 +2,7 @@
 
 import type { Icon } from '@phosphor-icons/react';
 import { useEffect, useRef, type ReactNode, type SubmitEvent } from 'react';
+import { cn } from '@/lib/cn';
 import { useTexts } from '@/lib/texts';
 import { Button } from './button';
 import { ButtonLink } from './button-link';
@@ -18,6 +19,10 @@ type SettingRowProps = {
 	/** Where it belongs, when the same setting is on the page more than once. */
 	place?: string;
 	isDanger?: boolean;
+	/** The most important button of the page. */
+	isPrimary?: boolean;
+	/** Its fields need more room. */
+	isWide?: boolean;
 	isOpen?: boolean;
 	onOpen?: () => void;
 	onClose?: () => void;
@@ -34,6 +39,8 @@ export function SettingRow({
 	href,
 	place,
 	isDanger,
+	isPrimary,
+	isWide,
 	isOpen = false,
 	onOpen,
 	onClose,
@@ -71,7 +78,10 @@ export function SettingRow({
 				className="grid gap-3 border-line py-3.5 not-first:border-t"
 			>
 				{name}
-				<div ref={fields} className="grid max-w-lg gap-5 pb-2 md:ml-8">
+				<div
+					ref={fields}
+					className={cn('grid gap-5 pb-2 md:ml-8', isWide ? 'max-w-3xl' : 'max-w-lg')}
+				>
 					{children}
 				</div>
 			</div>
@@ -93,7 +103,7 @@ export function SettingRow({
 				<Button
 					ref={opener}
 					size="compact"
-					variant={isDanger ? 'danger' : 'secondary'}
+					variant={isDanger ? 'danger' : isPrimary ? 'primary' : 'secondary'}
 					aria-label={`${button ?? change}: ${label}`}
 					onClick={onOpen}
 				>

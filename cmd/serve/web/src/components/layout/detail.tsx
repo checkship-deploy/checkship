@@ -154,7 +154,15 @@ export const Numbers = ({ cells }: { cells: NumberCell[] }) => (
 
 type TabsProps = {
 	label: string;
-	tabs: { href: string; icon: Icon; label: string; count?: number; isCurrent: boolean }[];
+	tabs: {
+		href: string;
+		icon: Icon;
+		label: string;
+		count?: number;
+		/** Something is wrong there. */
+		mark?: ReactNode;
+		isCurrent: boolean;
+	}[];
 };
 
 /** The pages of one thing. Where they don't fit they scroll, with the open one in view. */
@@ -176,7 +184,7 @@ export function Tabs({ label, tabs }: TabsProps) {
 				aria-label={label}
 				className="relative -mb-px flex gap-6 overflow-x-auto px-(--gutter) [scrollbar-width:none]"
 			>
-				{tabs.map(({ href, icon: Icon, label, count, isCurrent }) => (
+				{tabs.map(({ href, icon: Icon, label, count, mark, isCurrent }) => (
 					<Link
 						key={href}
 						href={href}
@@ -191,6 +199,7 @@ export function Tabs({ label, tabs }: TabsProps) {
 						<Icon size={18} weight="duotone" aria-hidden="true" />
 						{label}
 						{count ? <span className="font-normal text-muted tabular-nums">{count}</span> : null}
+						{mark}
 					</Link>
 				))}
 			</nav>

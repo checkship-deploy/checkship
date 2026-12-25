@@ -12,18 +12,14 @@ import { Changing } from './parts';
 /** How something compares with the period before. The arrow only repeats the words. */
 type Words = { up: (value: string) => string; down: Words['up'] };
 
-/** The four numbers of the period. */
-export function PeriodNumbers({ summary }: { summary: OverviewSummary }) {
+export function useCompare() {
 	const text = useTexts().overview.numbers;
-	const percent = usePercent();
-	const { current, previous, days, environment } = summary;
-
-	const compare = (
+	return function compare(
 		now: number | null,
 		before: number | null,
 		say: (difference: number) => string,
 		{ up, down }: Words
-	): ReactNode => {
+	): ReactNode {
 		if (now === null || before === null) return text.noBefore;
 		const difference = Math.round(now - before);
 		const [Icon, words] =
@@ -39,8 +35,17 @@ export function PeriodNumbers({ summary }: { summary: OverviewSummary }) {
 			</span>
 		);
 	};
+}
 
-	const inPercent = (rate: number | null) => (rate === null ? null : Math.round(rate * 100));
+export const inPercent = (rate: number | null) => (rate === null ? null : Math.round(rate * 100));
+
+/** The four numbers of the period. */
+export function PeriodNumbers({ summary }: { summary: OverviewSummary }) {
+	const text = useTexts().overview.numbers;
+	const percent = usePercent();
+	const compare = useCompare();
+	const { current, previous, days, environment } = summary;
+
 	const time = { up: text.slower, down: text.faster };
 	const recovery = current.median_recovery;
 	return (

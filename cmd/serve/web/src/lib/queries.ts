@@ -205,19 +205,46 @@ export const useCloudflare = (target: string, enabled: boolean) =>
 	});
 
 /** Where backups are kept: only on their target, in a storage checkship runs, or in one of yours. */
+export type StorageMode = 'local' | 'builtin' | 'external';
 export type BackupStorage = {
-	mode: 'local' | 'builtin' | 'external';
-	target_id?: string;
-	/** Of a storage of yours. */
-	bucket?: string;
+	/** Empty when they are only kept on the server of checkship. */
+	id: string;
+	mode: StorageMode;
+	target_id?: string | null;
+	/** Of a storage of yours. The secret is masked by the server. */
+	endpoint: string;
+	region: string;
+	bucket: string;
+	prefix: string;
+	access_key: string;
+	use_ssl: boolean;
+	path_style: boolean;
+	/** The copy on the server of checkship stays once the storage has it. */
+	keep_local: boolean;
 	status: 'ready' | 'configuring' | 'failed';
-	error_code?: string;
+	error_code?: string | null;
+	/** Why it doesn't work now, though it is set up. New backups wait meanwhile. */
+	problem?: string | null;
+	/** Used before. What is still there is on its way to the new place. */
+	former: {
+		id: string;
+		mode: StorageMode;
+		target_id?: string | null;
+		copies: number;
+		error_code?: string | null;
+	}[];
+	image: string;
+	helper_image: string;
+	/** Bytes. */
+	max_upload_size: number;
 };
 
 export const useBackupStorage = () =>
 	useQuery({
 		queryKey: ['backup-storage'],
-		queryFn: () => api<BackupStorage>('GET', '/backup-storage')
+		queryFn: () => api<BackupStorage>('GET', '/backup-storage'),
+		refetchInterval: ({ state: { data } }) =>
+			data && (data.status === 'configuring' || data.former.length > 0) ? REFRESH : SIDEBAR_REFRESH
 	});
 
 /** The target that keeps the backups, when checkship runs their storage itself. */
@@ -336,7 +363,7 @@ function toIds(saved: string): unknown[] {
 	}
 }
 
-/** The applications opened last, which the pages in ../front read too. */
+/** The applications opened last. */
 export function useRecentApps(apps: App[], most = 3): App[] {
 	const saved = useSyncExternalStore(onRecentChange, savedRecent, () => '[]');
 	return toIds(saved)

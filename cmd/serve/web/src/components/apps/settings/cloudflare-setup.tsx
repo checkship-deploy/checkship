@@ -292,7 +292,7 @@ const Outside = ({ href, children }: { href: string; children: ReactNode }) => {
 	const { newTab } = useTexts().common;
 	return (
 		<ButtonLink
-			isOld
+			isOutside
 			href={href}
 			target="_blank"
 			rel="noopener"

@@ -1,8 +1,5 @@
-serve-web: # Launch the Next.js dev server (pages that moved), the others come from serve-back
+serve-web: # Launch the Next.js dev server, the API comes from serve-back
 	cd cmd/serve/web && npm i && npm run dev
-
-serve-front: # Launch the Svelte dev server (pages that did not move yet)
-	cd cmd/serve/front && npm i && npm run dev
 
 serve-docs: # Launch the docs dev server
 	npm i && npm run docs:dev
@@ -12,11 +9,9 @@ serve-back: # Launch the backend API and creates an admin user if needed
 
 test-front: # Launch the frontend tests
 	cd cmd/serve/web && npm i && npm test
-	cd cmd/serve/front && npm i && npm test
 
 test-e2e: build-front # Launch the end-to-end tests (runs the Go server, drives Chromium)
 	cd cmd/serve/web && npx playwright install chromium && npm run test:e2e
-	cd cmd/serve/front && npx playwright install chromium && npm run test:e2e
 
 test-back: # Launch the backend tests
 	go vet ./...
@@ -32,7 +27,6 @@ outdated: # Print direct dependencies and their latest version
 
 build-front: # Build the frontend
 	cd cmd/serve/web && npm i && npm run build
-	cd cmd/serve/front && npm i && npm run build
 
 build-back: # Build the backend
 	go build -tags release -ldflags="-s -w" -o checkship

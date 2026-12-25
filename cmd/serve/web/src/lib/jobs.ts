@@ -11,17 +11,30 @@ export const JOB_KINDS = [
 	'backup_volumes',
 	'restore_volumes',
 	'store_backup',
+	'move_backups',
 	'configure_storage',
 	'sync_cloudflare',
 	'disconnect_cloudflare'
 ] as const;
 export type JobKind = (typeof JOB_KINDS)[number] | 'other';
 
-export const JOB_RULES = { keepsOrder: 1, waits: 2, cancellable: 4, replaced: 8 } as const;
+export const JOB_RULES = {
+	keepsOrder: 1,
+	waits: 2,
+	cancellable: 4,
+	replaced: 8,
+	notOnceStarted: 16
+} as const;
 export type JobRule = keyof typeof JOB_RULES;
 
 export const hasRule = ({ policy }: Pick<Job, 'policy'>, rule: JobRule) =>
 	(policy & JOB_RULES[rule]) !== 0;
+
+/** Someone can still take it out of the queue. Some can't be stopped half way, once they began. */
+export const canCancel = (job: Job) =>
+	hasRule(job, 'cancellable') &&
+	!job.retrieved &&
+	!(hasRule(job, 'notOnceStarted') && Boolean(job.error_code));
 
 export type JobSubject = {
 	kind: JobKind;
