@@ -38,7 +38,7 @@ export function DailyChart({ summary, isError, hasTime = false }: DailyChartProp
 	);
 }
 
-function useCounted() {
+export function useCounted() {
 	const { deployments: text } = useTexts();
 	return (days: Day[]): Chart => {
 		const other = days.map(({ other }) => other);
@@ -66,7 +66,7 @@ function useCounted() {
 	};
 }
 
-function useTimed() {
+export function useTimed() {
 	const { deployments: text } = useTexts();
 	return (days: Day[]): Chart => {
 		const usual = days.map((day) => day.median_duration ?? 0);

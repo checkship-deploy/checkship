@@ -10,12 +10,6 @@ export default {
 			"Il semblerait que l'application que vous recherchez n'existe pas. Retournez à la",
 		'app.not_found.cta': "page d'accueil",
 		'app.blankslate': `Aucune application pour le moment. <br />Les applications représentent les <strong>services que vous souhaitez déployer</strong> sur votre infrastructure. Commencez par <a href="${routes.createApp}">en créer une !</a>`,
-		'app.new': 'Nouvelle application',
-		'app.new.menu': 'Créer une application',
-		'app.new.scratch': 'De zéro',
-		'app.new.scratch.hint': 'Nom, source, cibles et variables',
-		'app.new.template': 'À partir d’un modèle',
-		'app.new.template.hint': 'Applications prêtes à l’emploi, déployées en une étape',
 		'app.edit': "Modifier l'application",
 		'app.delete.confirm': (name: string) => `Voulez-vous vraiment supprimer l'application ${name} ?
 
@@ -63,7 +57,6 @@ Cette action est IRRÉVERSIBLE et supprimera TOUTES LES DONNÉES associées sur 
 		'target.new': 'Nouvelle cible',
 		'target.delete': 'Supprimer la cible',
 		'target.delete.failed': 'Erreur de suppression',
-		'target.reconfigure': 'Reconfigurer',
 		'target.reconfigure.failed': 'Erreur de reconfiguration',
 		'target.failed': 'La configuration de la cible a échouée',
 		'target.ready': 'La configuration de la cible a réussie',
@@ -291,20 +284,9 @@ Vous devriez probablement essayer de rendre la cible accessible avant de la supp
 		'registries.empty.title': 'Ajoutez un registre privé',
 		'registries.empty.description':
 			'Ajoutez-en un quand vos images sont dans un registre privé qui demande des identifiants.',
-		'status.pending': 'En attente',
-		'status.running': 'En cours',
-		'status.failed': 'Échec',
-		'status.succeeded': 'Réussi',
-		'status.configuring': 'Configuration',
-		'status.ready': 'Prête',
-		// Annulation d'un déploiement (seelf#7)
-		'status.cancelled': 'Annulé',
 		deployment_cancelled: 'Annulé',
 		deployment_not_cancellable: 'Ce déploiement est déjà terminé, il ne peut plus être annulé.',
 		'deployment.source.kind': 'Type',
-		'deployment.source.git': 'Git',
-		'deployment.source.raw': 'Fichier compose',
-		'deployment.source.archive': 'Archive',
 		'target.delete.description': (name: string) =>
 			`Les ressources de ses applications sont supprimées de l'hôte. Saisissez ${name} pour confirmer.`,
 		'target.delete.type_name': 'Nom de la cible',
@@ -401,8 +383,6 @@ Vous devriez probablement essayer de rendre la cible accessible avant de la supp
 		'dropzone.or': 'ou',
 		'dropzone.browse': 'parcourez',
 		'dropzone.release': 'Relâchez pour ajouter le fichier',
-		'pagination.previous': 'Page précédente',
-		'pagination.next': 'Page suivante',
 		'errors.title': "Une erreur s'est produite",
 		'errors.description':
 			"checkship n'a pas pu charger cette page. Réessayez ; les logs du serveur ont les détails.",
@@ -422,7 +402,6 @@ Vous devriez probablement essayer de rendre la cible accessible avant de la supp
 		// Tâches v4 et profil v4 (DESIGN.md §11.9)
 		'jobs.live': 'En direct · mise à jour toutes les 5 s',
 		'jobs.paused': 'Mises à jour en pause',
-		'jobs.retry_note': 'Les tâches en échec réessaient seules toutes les 15 secondes',
 		'jobs.pause': 'Mettre en pause',
 		'jobs.resume': 'Reprendre',
 		'jobs.filter.state': 'État',
@@ -451,8 +430,6 @@ Vous devriez probablement essayer de rendre la cible accessible avant de la supp
 		'jobs.policy.wait.help': 's’exécute après les autres tâches sur la même ressource',
 		'jobs.policy.cancellable.help': 'vous pouvez la retirer de la file',
 		'jobs.policy.mergeable.help': 'une demande plus récente la met à jour au lieu d’en ajouter une',
-		'jobs.open.deployment': 'Ouvrir le déploiement',
-		'jobs.open.app': 'Ouvrir l’application',
 		'jobs.open.target': 'Ouvrir la cible',
 		'jobs.empty.filtered.title': 'Aucune tâche dans cet état',
 		'jobs.empty.filtered.description': 'Choisissez Tous les états pour voir toute la file.',
@@ -460,24 +437,9 @@ Vous devriez probablement essayer de rendre la cible accessible avant de la supp
 			`${label} quitte la file et ne s’exécutera pas. Ce qui est déjà fait reste.`,
 		// Tableau de bord (DESIGN.md §11.10)
 		'breadcrumb.overview': "Vue d'ensemble",
-		'dashboard.live': 'En direct',
-		'dashboard.connecting': 'Connexion…',
-		'dashboard.offline': 'Reconnexion… mise à jour toutes les 30 s',
 		'dashboard.range': (days: number) => `${days} derniers jours`,
 		'dashboard.range.label': 'Période',
-		'dashboard.environment.all': 'Tous les environnements',
-		'dashboard.environment.label': 'Environnement',
-		'dashboard.status.apps': (count: number) =>
-			count === 1 ? '1 application' : `${count} applications`,
-		'dashboard.status.targets': (count: number) => (count === 1 ? '1 cible' : `${count} cibles`),
-		'dashboard.status.deployments': (count: number, days: number) =>
-			`${count === 1 ? '1 déploiement' : `${count} déploiements`} sur les ${days} derniers jours`,
-		'dashboard.kpi.deployments': 'Déploiements',
 		'dashboard.kpi.success': 'Taux de réussite',
-		'dashboard.kpi.duration': 'Durée médiane de déploiement',
-		'dashboard.kpi.recover': 'Temps de rétablissement',
-		'dashboard.kpi.recover.none': 'Aucun échec à rétablir sur cette période',
-		'dashboard.strip.label': (days: number) => `Chiffres clés, ${days} derniers jours`,
 		'dashboard.strip.first': 'Pas de période précédente à comparer',
 		'dashboard.strip.previous_count': (count: number, days: number) =>
 			`${count} sur les ${days} jours précédents`,
@@ -486,7 +448,6 @@ Vous devriez probablement essayer de rendre la cible accessible avant de la supp
 			`${before} avant · ${count === 1 ? '1 rétablissement' : `${count} rétablissements`} en ${environment.toLowerCase()}`,
 		'dashboard.strip.recoveries': (count: number, environment: string) =>
 			`${count === 1 ? '1 rétablissement' : `${count} rétablissements`} en ${environment.toLowerCase()}`,
-		'dashboard.deploys.title': 'Déploiements par jour',
 		'dashboard.deploys.hint': 'Cliquez sur une barre avec des échecs pour les lister.',
 		'dashboard.deploys.unit': 'déploiements',
 		'dashboard.deploys.summary': (days: number, succeeded: number, failed: number, other: number) =>
@@ -496,72 +457,21 @@ Vous devriez probablement essayer de rendre la cible accessible avant de la supp
 		'dashboard.series.failed': 'En échec',
 		'dashboard.series.other': 'En cours',
 		'dashboard.empty.range': 'Aucun déploiement',
-		'dashboard.empty.range.title': (days: number) =>
-			`Aucun déploiement sur les ${days} derniers jours`,
-		'dashboard.attention': 'À surveiller',
-		'dashboard.attention.count': (count: number) =>
-			count === 1 ? '1 élément' : `${count} éléments`,
-		'dashboard.attention.deployment': (app: string, number: number) =>
-			`${app} #${number} a échoué en production`,
-		'dashboard.attention.target': (name: string) => `La configuration de ${name} a échoué`,
-		'dashboard.attention.jobs': (count: number) =>
-			count === 1 ? '1 tâche échoue encore' : `${count} tâches échouent encore`,
-		'dashboard.attention.open': 'Ouvrir',
-		'dashboard.attention.none':
-			'Rien à signaler : déploiements en production, cibles et tâches vont bien.',
-		'dashboard.infra': 'Infrastructure',
-		'dashboard.infra.queue': 'File des tâches',
-		'dashboard.infra.ready': 'prêtes',
-		'dashboard.infra.configuring': 'en configuration',
-		'dashboard.infra.failed': 'en échec',
-		'dashboard.infra.running': 'en cours',
-		'dashboard.infra.pending': 'en attente',
-		'dashboard.infra.retrying': 'en nouvel essai',
-		'dashboard.infra.none': 'Aucune',
-		'dashboard.activity': 'Activité',
-		'dashboard.activity.new': (count: number) =>
-			count === 1 ? '1 nouveau déploiement' : `${count} nouveaux déploiements`,
-		'dashboard.activity.showing': (count: number) => `${count} affichés`,
 		'dashboard.activity.empty': 'Aucun déploiement pour le moment.',
-		'dashboard.load_more': 'Charger la suite',
-		'dashboard.apps.sort': 'Trier les applications',
-		'dashboard.apps.sort.deploys': 'Plus de déploiements',
-		'dashboard.apps.sort.failures': "Plus d'échecs",
-		'dashboard.apps.sort.recent': 'Plus récentes',
 		'dashboard.apps.application': 'Application',
 		'dashboard.apps.deploys': 'Déploiements',
 		'dashboard.apps.success': 'Réussite',
 		'dashboard.apps.last': 'Dernier',
 		'dashboard.apps.ok': (percent: number) => `${percent} % ok`,
-		'dashboard.apps.page': (total: number, page: number, pages: number) =>
-			`${total === 1 ? '1 application' : `${total} applications`} · page ${page} sur ${pages}`,
 		'dashboard.apps.empty': 'Aucune application pour le moment.',
 		'dashboard.duration': 'Durée',
-		'dashboard.duration.median': 'Médiane',
-		'dashboard.duration.slowest': 'La plus lente',
 		'dashboard.duration.summary': (median: string) =>
 			`Durée des déploiements par jour, médiane ${median}`,
-		'dashboard.duration.empty':
-			'Les durées apparaissent quand des déploiements se terminent sur cette période.',
-		'dashboard.environments': 'Par environnement',
 		'dashboard.failures': 'Échecs',
 		'dashboard.failures.in': (days: number) => `en ${days} jours`,
-		'dashboard.failures.see': 'Voir les échecs',
-		'dashboard.failures.title': 'Déploiements en échec',
-		'dashboard.failures.description': (days: number, environment: string) =>
-			`${days} derniers jours · ${environment.toLowerCase()} · plus récents d'abord`,
-		'dashboard.failures.none': 'Aucun déploiement en échec sur cette période.',
-		'dashboard.failures.jobs': 'Ouvrir les tâches',
 		'dashboard.tile.error': 'Impossible de charger cette tuile',
 		'dashboard.tile.error.help': 'Le reste de la page fonctionne toujours.',
 		'dashboard.retry': 'Réessayer',
-		'dashboard.first.title': 'Votre premier déploiement',
-		'dashboard.first.description':
-			'Trois étapes, puis cette page se remplit avec vos déploiements.',
-		'dashboard.first.target': 'Ajouter une cible, où tournent les applications',
-		'dashboard.first.app': 'Créer une application',
-		'dashboard.first.deploy': 'La déployer',
-		'dashboard.first.go': 'Commencer',
 		'targets.section.general': 'Son nom, et l’URL où ses services sont exposés.',
 		'targets.section.provider':
 			'Où checkship lance les conteneurs : cette machine, ou un serveur via SSH.',
@@ -648,10 +558,6 @@ Vous devriez probablement essayer de rendre la cible accessible avant de la supp
 		'targets.danger.in_use': (n: number, apps: string) =>
 			`${n === 1 ? '1 environnement déploie' : `${n} environnements déploient`} encore ici : ${apps}. Déplacez-${n === 1 ? 'le' : 'les'} d'abord.`,
 		'targets.danger.free': 'Rien ne déploie ici ; elle demande le nom.',
-		'dashboard.deploys.label.target': (target: string, days: number) =>
-			`Déploiements vers ${target} par jour sur les ${days} derniers jours`,
-		'dashboard.time.label.target': (target: string, days: number) =>
-			`Durée de déploiement sur ${target} par jour sur les ${days} derniers jours`,
 		'targets.overview.figures': (name: string) => `${name}, 30 derniers jours`,
 		'targets.overview.apps': 'Applications',
 		'targets.overview.envs': (n: number) =>
@@ -678,11 +584,6 @@ Vous devriez probablement essayer de rendre la cible accessible avant de la supp
 		'targets.share.deploys': 'Déploiements par cible',
 		'settings.index': 'Sur cette page',
 		'steps.current': 'en cours',
-		'dashboard.deploys.note.plain': 'Empilés · par jour',
-		'dashboard.deploys.label.app': (app: string, days: number) =>
-			`Déploiements de ${app} par jour sur les ${days} derniers jours`,
-		'dashboard.time.label.app': (app: string, days: number) =>
-			`Durée de déploiement de ${app} par jour sur les ${days} derniers jours`,
 		'charts.last_days': (days: number) => `${days} derniers jours`,
 		'backups.figures.label': (days: number) => `Chiffres des sauvegardes, ${days} derniers jours`,
 		'backups.kpi.count': 'Sauvegardes',
@@ -710,25 +611,9 @@ Vous devriez probablement essayer de rendre la cible accessible avant de la supp
 		'backups.calendar.label': 'Sauvegardes réussies par jour sur les 13 dernières semaines',
 		'charts.days': (days: number) => `${days} jours`,
 		'charts.share': 'Part',
-		'charts.deployments': (n: number) => (n === 1 ? '1 déploiement' : `${n} déploiements`),
 		'charts.backups': (n: number) => (n === 1 ? '1 sauvegarde' : `${n} sauvegardes`),
-		'dashboard.deploys.note': 'Empilés · cliquez un jour avec des échecs',
-		'dashboard.deploys.label': (days: number) =>
-			`Déploiements par jour sur les ${days} derniers jours`,
-		'dashboard.deploys.hint_day': 'Cliquez pour lister les échecs',
-		'dashboard.time.title': 'Durée de déploiement',
-		'dashboard.time.note': 'Médiane par jour · les trous sont des jours sans déploiement',
-		'dashboard.time.label': (days: number) =>
-			`Durée de déploiement par jour sur les ${days} derniers jours`,
-		'dashboard.time.none': 'Aucun déploiement',
-		'dashboard.env.note': 'Part des déploiements',
-		'dashboard.env.success': (rate: string) => `${rate} réussis`,
-		'dashboard.errors.title': 'Pourquoi les déploiements ont échoué',
-		'dashboard.errors.note': (n: number) => (n === 1 ? '1 échec' : `${n} échecs`),
-		'dashboard.errors.code': 'Erreur',
 		'dashboard.calendar': 'Calendrier des déploiements',
 		'dashboard.calendar.note': '13 dernières semaines',
-		'dashboard.calendar.label': 'Déploiements par jour sur les 13 dernières semaines',
 		'charts.calendar.summary': (label: string, current: number, longest: number) =>
 			`${label}. Série en cours ${current} ${current === 1 ? 'jour' : 'jours'}, la plus longue ${longest}.`,
 		'charts.calendar.streak': (current: number, longest: number) =>
@@ -743,36 +628,16 @@ Vous devriez probablement essayer de rendre la cible accessible avant de la supp
 			`${n} ${n === 1 ? 'point' : 'points'} de plus que les ${days} jours précédents`,
 		'change.lower': (n: number, days: number) =>
 			`${n} ${n === 1 ? 'point' : 'points'} de moins que les ${days} jours précédents`,
-		'change.faster': (amount: string, days: number) =>
-			`${amount} plus rapide que les ${days} jours précédents`,
-		'change.slower': (amount: string, days: number) =>
-			`${amount} plus lent que les ${days} jours précédents`,
 		'empty.docs.targets': 'Fonctionnement des cibles',
 		'empty.docs.registries': 'Fonctionnement des registres',
 		'empty.docs.backups': 'Fonctionnement des sauvegardes',
 		'targets.no_match.title': 'Aucune cible ne correspond',
 		'targets.no_match.description': 'Essayez un autre nom ou un autre état.',
-		'dashboard.activity.empty.title': 'Aucun déploiement pour le moment',
-		'dashboard.activity.empty.description':
-			'Les déploiements de toutes les applications apparaissent ici pendant leur exécution.',
-		'dashboard.apps.empty.title': 'Aucune application pour le moment',
-		'dashboard.attention.none.title': 'Tout va bien',
-		'dashboard.failures.none.title': 'Aucun échec',
-		'dashboard.duration.empty.title': 'Pas encore de durées',
 		'targets.apps.none.title': 'Aucune application ici',
 		'backups.details.no_restores.title': 'Jamais restaurée',
 		'targets.row.apps': (count: number) =>
 			count === 0 ? 'Aucune application' : count === 1 ? '1 application' : `${count} applications`,
 		'targets.row.configured': (date: string) => `Configurée le ${date}`,
-		'dashboard.apps.row.deploys': (count: number) =>
-			count === 1 ? '1 déploiement' : `${count} déploiements`,
-		'dashboard.apps.row.failed': (count: number) =>
-			count === 1 ? '1 en échec' : `${count} en échec`,
-		'dashboard.apps.row.last': (when: string) => `dernier ${when}`,
-		'dashboard.apps.row.success': (rate: string) => `${rate} de réussite`,
-		'list.so_far': (duration: string) => `depuis ${duration}`,
-		'deployment.row.label': (number: number, environment: string, state: string, when: string) =>
-			`Déploiement ${number}, ${environment}, ${state}, ${when}`,
 		// Cibles et registres v4 (DESIGN.md §11.8)
 		'targets.kind.local': 'Cette machine · moteur Docker',
 		'targets.count': (n: number) => (n === 1 ? '1 cible' : `${n} cibles`),
@@ -932,13 +797,9 @@ Vous devriez probablement essayer de rendre la cible accessible avant de la supp
 			`Sur chaque cible, pour chaque déploiement qui tire une image de ${name}. Un changement s'applique au prochain déploiement.`,
 		'targets.filter': 'Filtrer les cibles',
 		'table.menu': (name: string) => `Actions pour ${name}`,
-		'menu.open': 'Ouvrir',
 		'menu.open_url': "Ouvrir l'URL",
-		'menu.deploy': 'Déployer',
-		'menu.logs': 'Journaux',
 		'menu.edit': 'Modifier',
 		'menu.delete': 'Supprimer',
-		'column.environment': 'Environnement',
 		'column.state': 'État',
 		copy: 'Copier',
 		copied: 'Copié dans le presse-papiers',

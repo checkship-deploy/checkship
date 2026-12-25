@@ -1,9 +1,5 @@
 import { POLLING_INTERVAL_MS } from '#lib/config.ts';
-import fetcher, {
-	type FetchOptions,
-	type FetchService,
-	type QueryResult
-} from '#lib/fetcher/index.ts';
+import fetcher, { type FetchService, type QueryResult } from '#lib/fetcher/index.ts';
 import type { ByUserData } from '#lib/resources/users.ts';
 
 export enum TargetStatus {
@@ -39,13 +35,7 @@ export type Target = {
 	created_by: ByUserData;
 };
 
-export type GetTargetsFilters = {
-	active_only?: boolean;
-};
-
 export interface TargetsService {
-	reconfigure(id: string): Promise<void>;
-	fetchAll(filters?: GetTargetsFilters, options?: FetchOptions): Promise<Target[]>;
 	queryAll(): QueryResult<Target[]>;
 }
 
@@ -58,19 +48,6 @@ export class RemoteTargetsService implements TargetsService {
 		private readonly _fetcher: FetchService,
 		private readonly _options: Options
 	) {}
-
-	reconfigure(id: string): Promise<void> {
-		return this._fetcher.post(`/api/v1/targets/${id}/reconfigure`, undefined, {
-			invalidate: [`/api/v1/targets/${id}`, '/api/v1/targets']
-		});
-	}
-
-	fetchAll(filters?: GetTargetsFilters, options?: FetchOptions): Promise<Target[]> {
-		return this._fetcher.get('/api/v1/targets', {
-			...options,
-			params: filters
-		});
-	}
 
 	queryAll(): QueryResult<Target[]> {
 		return this._fetcher.query('/api/v1/targets', {

@@ -1,3 +1,4 @@
+import { ArrowDownIcon } from '@phosphor-icons/react/ssr';
 import type { ReactNode } from 'react';
 import { EdgeMark } from '@/components/layout/page-header';
 import { cn } from '@/lib/cn';
@@ -8,6 +9,10 @@ export type Column<Row> = {
 	isActions?: boolean;
 	/** Left out where there is little room. */
 	isWide?: boolean;
+	/** Left out where each row is a block. */
+	isTableOnly?: boolean;
+	/** Its name puts the rows in the order of this column, highest first. */
+	sort?: { isOn: boolean; onSort: () => void };
 	/** Without one it takes what the others leave. */
 	width?: string;
 	cell: (row: Row) => ReactNode;
@@ -44,18 +49,37 @@ export function DataTable<Row>({
 			>
 				<thead className="@max-[48rem]:sr-only">
 					<tr className="text-left text-sm text-muted">
-						{columns.map(({ label, isActions, isWide, width }) => (
+						{columns.map(({ label, isActions, isWide, width, sort }) => (
 							<th
 								key={label}
 								scope="col"
 								style={{ width }}
+								aria-sort={sort?.isOn ? 'descending' : undefined}
 								className={cn(
 									'h-9 border-b border-line px-3 font-normal whitespace-nowrap first:pl-(--gutter) last:pr-(--gutter)',
 									hasTopLine && 'border-t',
 									isWide && '@max-[64rem]:hidden'
 								)}
 							>
-								<span className={cn(isActions && 'sr-only')}>{label}</span>
+								{sort ? (
+									<button
+										type="button"
+										onClick={sort.onSort}
+										className={cn(
+											'-mx-1.5 inline-flex h-7 items-center gap-1.5 rounded-md px-1.5 hover:text-foreground',
+											sort.isOn && 'font-medium text-foreground'
+										)}
+									>
+										{label}
+										<ArrowDownIcon
+											size={14}
+											aria-hidden="true"
+											className={cn(!sort.isOn && 'invisible')}
+										/>
+									</button>
+								) : (
+									<span className={cn(isActions && 'sr-only')}>{label}</span>
+								)}
 							</th>
 						))}
 					</tr>
@@ -90,7 +114,7 @@ export function DataTable<Row>({
 								>
 									{first.cell(row)}
 								</th>
-								{others.map(({ label, isActions, isWide, cell }) => (
+								{others.map(({ label, isActions, isWide, isTableOnly, cell }) => (
 									<td
 										key={label}
 										className={cn(
@@ -98,7 +122,8 @@ export function DataTable<Row>({
 											isActions
 												? 'text-right @max-[48rem]:col-start-2 @max-[48rem]:row-start-1'
 												: '@max-[48rem]:col-span-2 empty:@max-[48rem]:hidden',
-											isWide && '@max-[64rem]:hidden'
+											isWide && '@max-[64rem]:hidden',
+											isTableOnly && '@max-[48rem]:hidden'
 										)}
 									>
 										{cell(row)}
@@ -115,9 +140,20 @@ export function DataTable<Row>({
 }
 
 /** Two lines in one cell. */
-export const TwoLines = ({ children, note }: { children: ReactNode; note: ReactNode }) => (
+type TwoLinesProps = {
+	children: ReactNode;
+	note: ReactNode;
+	/** On a narrow screen, the note takes the lines it needs. */
+	canWrap?: boolean;
+};
+
+export const TwoLines = ({ children, note, canWrap = false }: TwoLinesProps) => (
 	<span className="grid min-w-0 gap-px">
 		<span className="truncate">{children}</span>
-		<span className="truncate text-sm text-muted">{note}</span>
+		<span
+			className={cn('truncate text-sm text-muted', canWrap && '@max-[40rem]:whitespace-normal')}
+		>
+			{note}
+		</span>
 	</span>
 );

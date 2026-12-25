@@ -464,8 +464,8 @@ In staging it would be `sandbox-staging...`.
 - The deploy job calls `running.Track` first thing. The trigger only deletes unclaimed jobs, so a running job keeps its group lock until
   the worker has stopped: the next deployment of that app+env never overlaps a cancelled one.
 - A cancelled deployment is stored as Failed but is **not a failure**: `get_dashboard.outcome` counts it as "other" (no error code, no
-  duration, no recovery window), the activity feed's Failed filter leaves it out, and the UI uses `isCancelled`/`isFailure`
-  (`#lib/status.ts`) for the grey Cancelled badge, the `stopped` timeline step and the deploy strip. DESIGN.md §11.4/§11.5/§11.7.
+  duration, no recovery window), the activity feed's Failed filter leaves it out, and the UI uses `deploymentOutcome`
+  (`web/src/lib/queries.ts`) for the grey Cancelled badge, the `stopped` timeline step and the deploy strip. DESIGN.md §11.4/§11.5/§11.7.
 
 ### 6.8 Exposing checkship itself (`EXPOSED_ON`, `expose_checkship_container`)
 `EXPOSED_ON=http://checkship@docker.localhost`: the user part is the **container name**, the rest is the default local target url.
@@ -614,7 +614,7 @@ The dashboard moves from SvelteKit (`front`) to Next.js (`web`), page by page. T
 
 - **Static export** (`output: 'export'` in `next.config.ts`): no server actions, cookies, headers, redirects or middleware.
 - **Lookup** (`dashboardFS` in `server.go`): a file comes from `web/out`, then from `front/build`, then `front/build/fallback.html`.
-  So a page moves by existing in `web`. Don't add `src/app/page.tsx` before the overview moves: it would replace `/`.
+  So a page moves by existing in `web`.
   Unknown addresses get the Next.js not-found page with status 404. `sveltePages` in
   `cmd/serve/server.go` lists the pages Svelte still has: take a line out when its page moves.
 - **Pages with an ID** (`/apps/[id]`): the export has them once, for a stand-in that Go replaces with the ID from the address
@@ -637,7 +637,7 @@ The dashboard moves from SvelteKit (`front`) to Next.js (`web`), page by page. T
 - **Targets, registries, jobs**: `app/(app)/{targets,registries,jobs}/layout.tsx` loads the list and draws it in `Panes`; the
   pages beside it show one item (`components/{targets,registries,jobs}`). The rules (state of a target, checks of a form,
   which registry a URL is, what a job is about) are in `lib/{targets,registries,jobs}.ts`, with tests. They ask the server
-  again every few seconds: they don't use the live events yet. The data of a job is shown with secrets replaced by `***`.
+  again every few seconds. The data of a job is shown with secrets replaced by `***`.
 - **Applications**: `app/(app)/apps/` and `components/apps/` (`settings`, `deployments`, `backups`, `templates`). `app-page.tsx` loads
   the application once and gives it to its pages with `useCurrentApp()`; it draws the header, the tabs and the Deploy menu, and asks
   the server again every few seconds. Queries are in `lib/app-queries.ts`. The rules have no React and have tests: `lib/app-state.ts`
@@ -647,6 +647,11 @@ The dashboard moves from SvelteKit (`front`) to Next.js (`web`), page by page. T
     deployment of an environment. The types say `| null`, and a default such as `{ vars = {} }` doesn't replace a null.
   - Saving variables or domains redeploys that environment at once when it was deployed before.
   - Templates: `lib/templates/catalog.ts` and the logos in `web/public/template-logos`.
+- **Overview**: `app/(app)/page.tsx` (`/`) and `app/(app)/failures/page.tsx` (`/failures/`), both in `components/overview/`, one file
+  per block. `useLive()` (`lib/use-live.ts`) listens to `GET /api/v1/events` and asks again for what changed; when it can't connect,
+  every query asks on its own every few seconds. There is no refresh button, and "Load older" is the only list button: a block that
+  can't load says when it tries again. The period, the environment and the day are in the address (`?range=7&environment=staging`).
+  Queries are in `lib/overview-queries.ts`, the rules in `lib/overview.ts` (with tests), the texts in `lib/texts/overview/{en,fr}.ts`.
 - **Settings**: `components/settings/`, one file per section. The ids of the sections are addresses (`/settings/#api-key`).
 - **Design**: `DESIGN.md`. ESLint refuses gradients, shadows, blur and corners other than `rounded-md`.
 - **Tests**: `npm test`; `e2e/` runs against the real Go server (`make test-e2e`).
@@ -679,10 +684,10 @@ References to DESIGN.md below are to its previous version: `git show 8304691:DES
   `validation_failed`); confirmations use `#lib/components/confirm-dialog.svelte`.
 - **i18n**: `lib/localization` (en, fr). Typed keys; error codes and job message names are translation keys. The locale is
   stored in `localStorage['locale']` and changing it reloads the page.
-- **Routes**: the overview (`(main)/`), `/backups` and `/backups/storage`. Everything else is in `web`; `lib/path.ts` has the addresses.
+- **Routes**: `/backups` and `/backups/storage`. Everything else is in `web`; `lib/path.ts` has the addresses.
 - **Design tokens** in `src/routes/layout.css` (DESIGN.md §3 palette, light and dark): CSS variables mapped to Tailwind with
   `@theme inline`. Tailwind's preflight is the only reset; the old `src/assets/styles.css` and `src/components/` are gone.
-- Tests: `vitest` on `lib` (fetcher cache, charts, timeline, dashboard), Playwright in `e2e/`.
+- Tests: `vitest` on `lib` (fetcher cache, charts, timeline, figures), Playwright in `e2e/`.
 
 ---
 

@@ -1,0 +1,193 @@
+import type { overview as en } from './en';
+
+const many = (count: number, one: string, more: string) => `${count} ${count < 2 ? one : more}`;
+
+export const overview: typeof en = {
+	targets: (count) => many(count, 'cible', 'cibles'),
+	live: {
+		live: 'En direct',
+		connecting: 'Connexion',
+		offline: 'Pas en direct',
+		updated: (age) => `à jour il y a ${age}`,
+		justNow: 'à jour à l’instant',
+		next: (seconds) => `prochaine mise à jour dans ${seconds} s`,
+		updating: 'mise à jour en cours'
+	},
+	tryingIn: (seconds) => `Nouvel essai dans ${seconds} s.`,
+	tryingNow: 'Nouvel essai en cours...',
+	loading: 'Chargement de la vue d’ensemble...',
+	failed: 'La vue d’ensemble n’a pas pu se charger',
+	failedReason: 'checkship n’a pas répondu. Vos applications continuent de tourner.',
+	stale: (age) => `**checkship ne répond pas.** Voici ce qu’il disait il y a ${age}.`,
+	now: {
+		title: 'En direct',
+		around: 'File et cibles',
+		deploying: 'Déploiement en cours',
+		andMore: (count) => `En cours, et ${count} de plus`,
+		starts: 'Démarre dans un instant',
+		quiet: 'Rien en cours. Voici le dernier.',
+		of: (usual) => `sur environ ${usual}`,
+		usually: (usual) => `d’habitude ${usual}`,
+		waits: 'Attend son tour. Son journal s’affiche ici.',
+		log: 'La fin de son journal'
+	},
+	attention: {
+		title: 'À surveiller',
+		failed: (name, number) => `**${name}** n° ${number} a échoué en production`,
+		onItsWay: (number) => `Le n° ${number} arrive.`,
+		seeWhy: 'Voir pourquoi',
+		target: (name) => `**${name}** n’a pas pu être configurée`,
+		targetNote: 'Les déploiements vers cette cible échouent.',
+		setUp: 'Reconfigurer',
+		sending: 'Envoi...',
+		details: 'Détails',
+		settingUp: (name) => `**${name}** se configure`,
+		settingUpNote: 'Cela prend une ou deux minutes.',
+		jobs: (count) => many(count, 'tâche échoue encore', 'tâches échouent encore'),
+		jobsNote: 'checkship réessaie tout seul.',
+		seeJobs: 'Voir les tâches',
+		showAll: (count) => `Voir les ${count}`,
+		none: 'Rien à surveiller',
+		noneNote: 'La production marche partout et toutes les cibles sont prêtes.'
+	},
+	ground: {
+		next: (name, number) => `Ensuite : ${name} n° ${number}`,
+		andMore: (count) => `et ${count} après`,
+		nothingWaits: 'Rien n’attend',
+		nothingWaitsNote: 'Le prochain déploiement s’affiche ici.',
+		ready: (count) => many(count, 'prête', 'prêtes'),
+		settingUp: (count) => `${count} en configuration`,
+		failed: (count) => `${count} en échec`,
+		none: 'Aucune',
+		jobs: (count) => many(count, 'tâche dans la file', 'tâches dans la file'),
+		noJobs: 'La file des tâches est vide',
+		noJobsNote: 'Les sauvegardes et nettoyages y passent aussi.',
+		running: (count) => `${count} en cours`,
+		waiting: (count) => `${count} en attente`,
+		again: (count) => `${count} à réessayer`
+	},
+	period: 'Période',
+	days: (count) => `${count} jours`,
+	allEnvironments: 'Tous les environnements',
+	notLoaded: 'Les chiffres n’ont pas pu se charger. Le reste de la page est à jour.',
+	compared: (days) => `par rapport aux ${days} jours d’avant`,
+	ofAll: (all) => `sur ${all}`,
+	numbers: {
+		deployments: (count) => (count < 2 ? 'déploiement' : 'déploiements'),
+		worked: 'réussis',
+		usual: 'durée habituelle',
+		recovery: 'd’un échec à un succès',
+		noRecovery: 'échec à réparer',
+		none: 'Aucun',
+		inProduction: 'En production',
+		inStaging: 'En staging',
+		points: (count) => many(count, 'point', 'points'),
+		same: 'Comme avant',
+		more: (value) => `${value} de plus qu’avant`,
+		fewer: (value) => `${value} de moins qu’avant`,
+		higher: (value) => `${value} de plus qu’avant`,
+		lower: (value) => `${value} de moins qu’avant`,
+		slower: (value) => `${value} de plus qu’avant`,
+		faster: (value) => `${value} de moins qu’avant`,
+		noBefore: 'Rien à comparer'
+	},
+	charts: {
+		title: 'Jour par jour',
+		count: 'Déploiements',
+		time: 'Durée',
+		columns: ['Durée habituelle', 'La plus lente'],
+		point: 'Pointez un jour pour le lire.',
+		click: 'Cliquez sur un jour avec des échecs pour les voir.',
+		tap: 'Touchez un jour pour le lire.',
+		seeFailures: (count) => `Voir ${many(count, 'échec', 'échecs')}`
+	},
+	why: {
+		title: 'Raisons des échecs',
+		see: (count) => (count === 1 ? 'Le voir' : `Voir les ${count}`),
+		failures: ' échecs',
+		others: 'Autres raisons',
+		othersNote: 'Chacun dit pourquoi sur sa page.',
+		none: 'Aucun échec',
+		noneNote: (days) => `Ces ${days} derniers jours.`
+	},
+	environments: {
+		title: 'Par environnement',
+		worked: (share, failed) => `${share} réussis` + (failed > 0 ? `, ${failed} en échec` : ''),
+		noneEnded: 'Aucun n’est fini'
+	},
+	nothing: {
+		title: (days, environment) =>
+			`Aucun déploiement${environment && ` en ${environment}`} ces ${days} derniers jours`,
+		latest: (name, number, age) => `Le dernier était ${name} n° ${number}, ${age}.`,
+		never: 'Il n’y en a pas eu avant non plus.',
+		show: (days) => `Voir ${days} jours`
+	},
+	apps: {
+		notLoaded: 'Les applications n’ont pas pu se charger. Le reste de la page est à jour.',
+		sort: 'Trier',
+		sorts: {
+			deploys: 'Plus de déploiements',
+			failures: 'Plus d’échecs',
+			recent: 'Les plus récentes'
+		},
+		lastOnes: (count) => `${count} derniers`,
+		rate: (share) => `${share} réussis`,
+		deployments: 'Déploiements',
+		worked: 'Réussis',
+		failed: 'En échec',
+		latest: 'Dernier',
+		never: 'Pas encore déployée',
+		none: 'Aucun sur la période',
+		short: (count, failed) =>
+			many(count, 'déploiement', 'déploiements') + (failed > 0 ? `, ${failed} en échec` : ''),
+		open: 'Ouvrir',
+		pages: (from, to, all) => `${from} à ${to} sur ${all}`,
+		previous: 'Précédent'
+	},
+	activity: {
+		title: 'Activité',
+		notLoaded: 'L’activité n’a pas pu se charger. Le reste de la page est à jour.',
+		none: 'Pas encore de déploiement ici. Ils s’affichent dès qu’ils démarrent.',
+		shown: (count) => many(count, 'affiché', 'affichés'),
+		older: 'Charger les précédents',
+		loadingOlder: 'Chargement...',
+		all: 'C’est tout.',
+		openDeployment: 'Ouvrir le déploiement',
+		openApp: 'Ouvrir l’application'
+	},
+	failures: {
+		title: 'Déploiements en échec',
+		loading: 'Chargement des échecs...',
+		failed: 'Les échecs n’ont pas pu se charger',
+		count: (count) => many(count, 'échec', 'échecs'),
+		broken: (count) => `${count} toujours en panne`,
+		allWork: 'tout remarche',
+		isBroken: 'Toujours en panne',
+		works: 'Réparé',
+		worksSince: (number) => `Réparé depuis le n° ${number}`,
+		onItsWay: (number) => `Le n° ${number} arrive`,
+		none: 'Aucun échec',
+		noneIn: (days) => `Aucun déploiement en échec ces ${days} derniers jours.`,
+		back: 'Retour à la vue d’ensemble'
+	},
+	first: {
+		title: 'Votre premier déploiement',
+		reason: 'Trois étapes, puis cette page montre comment vont vos déploiements.',
+		add: 'Ajoutez une cible',
+		addNote: 'La machine où tournent vos applications : celle-ci, ou un serveur par SSH.',
+		newTarget: 'Nouvelle cible',
+		settingUp: (name) => `**${name}** se configure`,
+		settingUpNote: 'Une ou deux minutes. Inutile d’attendre ici.',
+		broken: (name) => `**${name}** n’a pas pu être configurée`,
+		brokenNote: 'Sa page dit ce qui ne va pas et comment le corriger.',
+		ready: (name) => `**${name}** est prête`,
+		readyNote: 'Vos applications y tournent.',
+		create: 'Créez une application',
+		createNote: 'Votre code, ou un modèle prêt à l’emploi.',
+		created: (name) => `**${name}** est créée`,
+		createdNote: 'Elle a un nom et une cible.',
+		deploy: 'Déployez-la',
+		deployNote: 'Son journal montre chaque étape en direct.',
+		deployIt: (name) => `Déployer ${name}`
+	}
+};

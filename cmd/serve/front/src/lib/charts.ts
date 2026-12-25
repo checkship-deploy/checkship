@@ -4,7 +4,6 @@
  * so it is unit-tested; the parts in `#lib/components/charts/` draw with it.
  */
 import l from '#lib/localization/index.ts';
-import { formatSeconds } from '#lib/dashboard.ts';
 
 /** The top of a scale: 1, 2, 2.5 or 5 × 10ⁿ, so gridlines read 20 and 10, never 17 and 8.5. */
 export function niceCeil(value: number): number {
@@ -20,14 +19,6 @@ export function niceBytesCeil(bytes: number): number {
 	let unit = 1;
 	while (bytes / unit >= 1024 && unit < 1024 ** 4) unit *= 1024;
 	return niceCeil(bytes / unit) * unit;
-}
-
-/** A nice top for seconds: seconds up to two minutes, then minutes, then hours. */
-export function niceSecondsCeil(seconds: number): number {
-	if (!(seconds > 0)) return 1;
-	if (seconds <= 120) return niceCeil(seconds);
-	if (seconds <= 7200) return niceCeil(seconds / 60) * 60;
-	return niceCeil(seconds / 3600) * 3600;
 }
 
 export type Point = [x: number, y: number];
@@ -172,22 +163,6 @@ export function rateChange(current: number | null, previous: number | null, days
 	return points > 0
 		? { text: l.translate('change.higher', [points, days]), direction: 'up', good: true }
 		: { text: l.translate('change.lower', [-points, days]), direction: 'down', good: false };
-}
-
-/** A duration in seconds, shorter is better: "6 s faster than the previous 30 days". */
-export function durationChange(
-	current: number | null,
-	previous: number | null,
-	days: number
-): Change {
-	if (current == null || previous == null)
-		return { text: l.translate('change.none', [days]), direction: 'none' };
-	const diff = Math.round(current - previous);
-	if (diff === 0) return { text: l.translate('change.same', [days]), direction: 'same' };
-	const amount = formatSeconds(Math.abs(diff));
-	return diff < 0
-		? { text: l.translate('change.faster', [amount, days]), direction: 'down', good: true }
-		: { text: l.translate('change.slower', [amount, days]), direction: 'up', good: false };
 }
 
 /** One series of a chart: which field, its name, its colour (a token, never a literal). */

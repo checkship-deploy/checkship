@@ -25,7 +25,7 @@ A deployment that is **pending** or **running** can be cancelled with the **Canc
 - **Pending:** the deployment is cancelled at once and never runs. Its job leaves the [Jobs](/reference/jobs) page, and the deployments queued after it run as usual.
 - **Running:** the deployment stops wherever it is: fetching the source (Git clone, archive extraction), pulling or building images, or starting the containers. It ends within a few seconds, and its log ends with `[WARN] deployment cancelled, stopping`. The next deployment of the same environment only starts once it has really stopped, so two never overlap.
 
-A cancelled deployment shows as **Cancelled**, in grey. It is stored as failed with the error code `deployment_cancelled`, but it is not counted as a failure: the Overview figures, **Needs attention** and the **Failures** drawer leave it out. The **Failed** filter of the Deployments tab still lists it, with its Cancelled badge.
+A cancelled deployment shows as **Cancelled**, in grey. It is stored as failed with the error code `deployment_cancelled`, but it is not counted as a failure: the Overview figures, **Needs attention** and the **Failed deployments** page leave it out. The **Failed** filter of the Deployments tab still lists it, with its Cancelled badge.
 
 Images already pulled or built stay in Docker's cache, so the next deployment doesn't download them again.
 

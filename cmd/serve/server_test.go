@@ -20,12 +20,12 @@ func Test_ServeDashboard(t *testing.T) {
 	next := fstest.MapFS{
 		".keep":                   file(""),
 		"404.html":                file("next not found"),
+		"index.html":              file("next dashboard"),
 		"signin/index.html":       file("next sign-in"),
 		"_next/static/chunk.js":   file("next script"),
 		"_next/static/font.woff2": file("next font"),
 	}
 	svelte := fstest.MapFS{
-		"index.html":        file("svelte dashboard"),
 		"fallback.html":     file("svelte fallback"),
 		"signin/index.html": file("svelte sign-in"),
 		"_app/start.js":     file("svelte script"),
@@ -47,7 +47,7 @@ func Test_ServeDashboard(t *testing.T) {
 	}{
 		{"/signin/", "next sign-in", ""},
 		{"/signin/?redirectTo=%2Fapps%2F", "next sign-in", ""},
-		{"/", "svelte dashboard", ""},
+		{"/", "next dashboard", ""},
 		{"/backups", "svelte fallback", ""},
 		{"/backups/storage/", "svelte fallback", ""},
 		{"/_next/static/chunk.js", "next script", forever},

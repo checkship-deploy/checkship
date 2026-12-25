@@ -9,6 +9,8 @@ type SelectProps<Value extends string> = {
 	options: readonly (readonly [value: Value, label: string])[];
 	value: Value;
 	onChange: (value: Value) => void;
+	/** As high as the compact buttons beside it. */
+	isCompact?: boolean;
 	className?: string;
 };
 
@@ -19,7 +21,10 @@ export const Select = <Value extends string>({
 	...props
 }: SelectProps<Value>) => <Menu {...props} aria-label={label} className={className} />;
 
-type SelectFieldProps<Value extends string> = Omit<SelectProps<Value>, 'className'> & {
+type SelectFieldProps<Value extends string> = Omit<
+	SelectProps<Value>,
+	'className' | 'isCompact'
+> & {
 	problem?: string;
 	hint?: ReactNode;
 };
@@ -41,6 +46,7 @@ function Menu<Value extends string>({
 	options,
 	value,
 	onChange,
+	isCompact = false,
 	className,
 	...props
 }: Omit<SelectProps<Value>, 'label'> & { 'aria-label'?: string }) {
@@ -50,7 +56,11 @@ function Menu<Value extends string>({
 				{...props}
 				value={value}
 				onChange={(event) => onChange(event.target.value as Value)}
-				className={cn(FIELD, 'h-11 appearance-none truncate pr-9 pl-3')}
+				className={cn(
+					FIELD,
+					'appearance-none truncate pr-9 pl-3',
+					isCompact ? 'h-9 py-0 pointer-coarse:h-11' : 'h-11'
+				)}
 			>
 				{options.map(([value, label]) => (
 					<option key={value} value={value} className="bg-background text-foreground">
@@ -61,7 +71,7 @@ function Menu<Value extends string>({
 			<CaretDownIcon
 				size={16}
 				aria-hidden="true"
-				className="pointer-events-none absolute top-3.5 right-3 text-muted"
+				className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-muted"
 			/>
 		</span>
 	);

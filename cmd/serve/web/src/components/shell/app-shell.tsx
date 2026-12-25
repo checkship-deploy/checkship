@@ -7,6 +7,7 @@ import {
 	SidebarSimpleIcon,
 	XIcon
 } from '@phosphor-icons/react/ssr';
+import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useState, type ReactNode } from 'react';
 import { Logo } from '@/components/brand/logo';
@@ -48,9 +49,11 @@ export function AppShell({ crumb, children }: { crumb: ReactNode; children: Reac
 			className="min-h-svh overflow-y-clip transition-[grid-template-columns] duration-200 ease-out md:grid md:grid-cols-[var(--sidebar-width)_minmax(0,1fr)]"
 		>
 			<div className="sticky top-0 z-10 flex h-dvh flex-col border-r border-line bg-sidebar max-md:hidden">
-				<div className="relative flex h-14 shrink-0 items-center gap-2.5 border-b border-line px-4 text-md font-semibold">
-					<Logo size={28} />
-					<span className={cn(isCollapsed && 'sr-only')}>checkship</span>
+				<div className="relative flex h-14 shrink-0 items-center border-b border-line px-4 text-md font-semibold">
+					<Link href="/" className="flex min-h-11 items-center gap-2.5 rounded-md">
+						<Logo size={28} />
+						<span className={cn(isCollapsed && 'sr-only')}>checkship</span>
+					</Link>
 					<Cross className="-right-[7px] -bottom-[7px]" />
 				</div>
 				<Navigation isCollapsed={isCollapsed} className="flex-1 content-start overflow-y-auto" />

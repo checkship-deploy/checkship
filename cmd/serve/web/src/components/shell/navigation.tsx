@@ -27,7 +27,7 @@ import {
 import { useTexts } from '@/lib/texts';
 
 /** The other pages are still in ../front, so they need a full page load. */
-const MOVED = ['/apps/', '/targets/', '/registries/', '/jobs/', '/settings/'];
+const MOVED = ['/', '/apps/', '/targets/', '/registries/', '/jobs/', '/settings/'];
 
 export const NAV_ITEM =
 	'relative flex h-11 shrink-0 items-center gap-3 rounded-md px-3 text-muted transition-colors hover:bg-subtle hover:text-foreground';

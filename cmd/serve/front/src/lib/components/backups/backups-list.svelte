@@ -26,7 +26,6 @@
 	import StatusBadge from '#lib/components/status-badge.svelte';
 	import TimelineGroup from '#lib/components/timeline/timeline-group.svelte';
 	import TimelineRow, { type TimelineTone } from '#lib/components/timeline/timeline-row.svelte';
-	import { clock } from '#lib/deployment-row.ts';
 	import { groupByDay } from '#lib/timeline.ts';
 	import RowMenuGroup from '#lib/components/table/row-menu-group.svelte';
 	import RowMenuItem from '#lib/components/table/row-menu-item.svelte';
@@ -54,6 +53,10 @@
 	};
 
 	let { backups, showApp = false, label, onrestore, ondetails, selected }: Props = $props();
+
+	/** "14:32", in the viewer's time zone. The day is the group's heading. */
+	const clock = (value: DateValue) =>
+		new Date(value).toLocaleTimeString(l.locale(), { hour: '2-digit', minute: '2-digit' });
 
 	/** The tile: a stored backup is a check, one kept only here (upload failed) a warning. */
 	function tileOf(backup: Backup): { icon: IconData; tone: TimelineTone; spin: boolean } {

@@ -144,7 +144,7 @@ export type Period = Count & {
 };
 export type Summary = { current: Period; previous: Period; series: Day[] };
 
-const SIDEBAR_REFRESH = 10_000;
+export const SIDEBAR_REFRESH = 10_000;
 export const REFRESH = 5_000;
 
 export const useProfile = () =>
@@ -168,16 +168,18 @@ export const useApps = () =>
 	});
 
 /** The last ones of an application, newest first. */
-export const useLastDeployments = (app: string, environment?: Environment, count = 10) =>
-	useQuery({
-		queryKey: ['apps', app, 'deployments', 'last', environment, count],
-		queryFn: async () => {
-			const only = environment ? `&environment=${environment}` : '';
-			const path = `/apps/${app}/deployments?page=1&per_page=${count}${only}`;
-			return (await api<{ data: Deployment[] }>('GET', path)).data;
-		},
-		refetchInterval: SIDEBAR_REFRESH
-	});
+export const lastDeployments = (app: string, environment?: Environment, count = 10) => ({
+	queryKey: ['apps', app, 'deployments', 'last', environment, count],
+	queryFn: async () => {
+		const only = environment ? `&environment=${environment}` : '';
+		const path = `/apps/${app}/deployments?page=1&per_page=${count}${only}`;
+		return (await api<{ data: Deployment[] }>('GET', path)).data;
+	},
+	refetchInterval: SIDEBAR_REFRESH
+});
+
+export const useLastDeployments = (app: string, environment?: Environment, count?: number) =>
+	useQuery(lastDeployments(app, environment, count));
 
 const targets = {
 	queryKey: ['targets'],

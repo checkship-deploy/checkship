@@ -1,10 +1,12 @@
 import type { Texts } from './en';
 
 import { apps } from './apps/fr';
+import { overview } from './overview/fr';
 
 export const fr: Texts = {
 	locale: 'fr',
 	apps,
+	overview,
 	signIn: {
 		title: 'Connexion',
 		heading: 'Connexion à checkship',

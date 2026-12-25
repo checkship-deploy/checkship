@@ -7,7 +7,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 const ADMIN = { email: 'admin@example.com', password: 'admin' };
 
-async function signIn(page: Page, path = '/') {
+async function signIn(page: Page, path = '/backups/') {
 	await page.goto(`/signin/?redirectTo=${encodeURIComponent(path)}`);
 	await page.getByLabel('Email').fill(ADMIN.email);
 	await page.getByLabel('Password', { exact: true }).fill(ADMIN.password);
@@ -85,11 +85,11 @@ test.describe('desktop shell', () => {
 		await expect(main).toHaveCSS('border-top-left-radius', '6px');
 		await expectNoLines(page, 'header, aside, main, nav');
 
-		await expect(page.locator('aside').getByRole('link', { name: 'Overview' })).toHaveAttribute(
+		await expect(page.locator('aside').getByRole('link', { name: 'Backups' })).toHaveAttribute(
 			'aria-current',
 			'page'
 		);
-		await shot(page, 'overview-shell');
+		await shot(page, 'backups-shell');
 	});
 
 	test('the sidebar collapses to icons and remembers it', async ({ page }) => {
@@ -113,7 +113,7 @@ test.describe('desktop shell', () => {
 			'aria-checked',
 			'true'
 		);
-		await shot(page, 'applications-light');
+		await shot(page, 'backups-light');
 
 		await page.reload();
 		await expect(page.locator('html')).not.toHaveClass(/dark/);
@@ -138,10 +138,22 @@ test.describe('desktop shell', () => {
 		await expect(page.getByRole('button', { name: 'Language: English' })).toBeVisible();
 	});
 
+	test('the Overview, a page of ../web, opens from the sidebar and the logo', async ({ page }) => {
+		await signIn(page);
+		const overview = page.getByRole('heading', { level: 1, name: 'Your first deployment' });
+		await page.locator('aside').getByRole('link', { name: 'Overview' }).click();
+		await expect(page).toHaveURL(/\d\/$/);
+		await expect(overview).toBeVisible();
+		await page.goBack();
+		await page.getByRole('banner').getByRole('link', { name: 'checkship' }).click();
+		await expect(page).toHaveURL(/\d\/$/);
+		await expect(overview).toBeVisible();
+	});
+
 	test('Settings, a page of ../web, opens from the sidebar and the account menu', async ({
 		page
 	}) => {
-		await signIn(page, '/backups/');
+		await signIn(page);
 		await page.locator('aside').getByRole('link', { name: 'Settings' }).click();
 		await expect(page).toHaveURL(/\/settings\/$/);
 		await page.goBack();
@@ -188,7 +200,7 @@ test.describe('pages', () => {
 		await expect(page).toHaveURL(/\/apps\/$/);
 		await page.goto(`/apps/${id}/`);
 		await expect(page.getByRole('heading', { level: 1, name: 'e2e-app' })).toBeVisible();
-		await page.goto('/');
+		await page.goto('/backups/');
 		await expect(page.getByText('Recent', { exact: true })).toBeVisible();
 		await page.locator('aside').getByRole('link', { name: 'e2e-app' }).click();
 		await expect(page).toHaveURL(new RegExp(`/apps/${id}/$`));
@@ -200,7 +212,7 @@ test.describe('pages', () => {
 		const main = (await page.locator('main').boundingBox())!;
 		const title = (await page.getByRole('heading', { level: 1 }).boundingBox())!;
 		const action = (await page
-			.getByRole('button', { name: 'New application' })
+			.getByRole('button', { name: 'Upload backup' })
 			.first()
 			.boundingBox())!;
 		const scrollbar = await page

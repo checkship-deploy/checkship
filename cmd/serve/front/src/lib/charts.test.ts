@@ -2,12 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
 	calendarWeeks,
 	countChange,
-	durationChange,
 	heatLevel,
 	monotonePath,
 	niceBytesCeil,
 	niceCeil,
-	niceSecondsCeil,
 	rateChange,
 	runs,
 	streaks,
@@ -29,12 +27,6 @@ describe('nice scales in their unit', () => {
 	it('rounds bytes in the unit they are shown in', () => {
 		expect(niceBytesCeil(700)).toBe(1000);
 		expect(niceBytesCeil(18.6 * 1024 ** 3)).toBe(20 * 1024 ** 3);
-	});
-
-	it('rounds seconds, then minutes, then hours', () => {
-		expect(niceSecondsCeil(47)).toBe(50);
-		expect(niceSecondsCeil(260)).toBe(300);
-		expect(niceSecondsCeil(3 * 3600 + 5)).toBe(5 * 3600);
 	});
 });
 
@@ -104,10 +96,8 @@ describe('changes in words', () => {
 		expect(countChange(3, 3, 7).text).toBe('Same as the previous 7 days');
 	});
 
-	it('compares rates in points and durations by speed', () => {
+	it('compares rates in points', () => {
 		expect(rateChange(0.93, 0.92, 30).text).toBe('1 point higher than the previous 30 days');
 		expect(rateChange(null, 0.9, 30).direction).toBe('none');
-		expect(durationChange(52, 58, 30)).toMatchObject({ direction: 'down', good: true });
-		expect(durationChange(52, 58, 30).text).toBe('6 s faster than the previous 30 days');
 	});
 });

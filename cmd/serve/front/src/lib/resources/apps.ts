@@ -1,8 +1,4 @@
-import fetcher, {
-	type FetchOptions,
-	type FetchService,
-	type QueryResult
-} from '#lib/fetcher/index.ts';
+import fetcher, { type FetchService, type QueryResult } from '#lib/fetcher/index.ts';
 import { POLLING_INTERVAL_MS } from '#lib/config.ts';
 import type { ByUserData } from '#lib/resources/users.ts';
 import type { Deployment } from '#lib/resources/deployments.ts';
@@ -30,7 +26,6 @@ export type TargetSummary = {
 };
 
 export interface AppsService {
-	fetchAll(options?: FetchOptions): Promise<App[]>;
 	queryAll(): QueryResult<App[]>;
 }
 
@@ -46,10 +41,6 @@ export class RemoteAppsService implements AppsService {
 
 	queryAll(): QueryResult<App[]> {
 		return this._fetcher.query('/api/v1/apps', { refreshInterval: this._options.pollingInterval });
-	}
-
-	fetchAll(options?: FetchOptions): Promise<App[]> {
-		return this._fetcher.get('/api/v1/apps', options);
 	}
 }
 

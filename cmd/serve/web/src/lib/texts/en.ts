@@ -1,8 +1,10 @@
 import { apps } from './apps/en';
+import { overview } from './overview/en';
 
 export const en = {
 	locale: 'en',
 	apps,
+	overview,
 	signIn: {
 		title: 'Sign in',
 		heading: 'Sign in to checkship',

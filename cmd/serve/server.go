@@ -294,7 +294,6 @@ func (p idPage) render(build fs.FS, name string) ([]byte, bool) {
 // Pages that are still in Svelte and have no file of their own: fallback.html draws them. A line
 // goes when its page moves to web.
 var sveltePages = []string{
-	"/",
 	"/backups",
 	"/backups/storage",
 }

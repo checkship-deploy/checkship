@@ -1,7 +1,7 @@
 'use client';
 
 import { EmptyState } from '@/components/states/empty-state';
-import { buttonStyles } from '@/components/ui/button-styles';
+import { ButtonLink } from '@/components/ui/button-link';
 import { useTexts } from '@/lib/texts';
 
 export default function NotFound() {
@@ -15,10 +15,9 @@ export default function NotFound() {
 				title={text.title}
 				description={text.description}
 				action={
-					// Not a <Link>: the overview is still in ../front, so it needs a full page load.
-					<a href="/" className={buttonStyles({ variant: 'primary' })}>
+					<ButtonLink variant="primary" href="/">
 						{text.action}
-					</a>
+					</ButtonLink>
 				}
 			/>
 		</main>

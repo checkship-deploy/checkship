@@ -49,7 +49,7 @@ import { Outcome } from './outcome';
 import { RemoveApp } from './remove-app';
 
 /** Where an application answers: a web address, or the one of a database. */
-function addressOf(app: App) {
+export function addressOf(app: App) {
 	const template = templateOfApp(app);
 	const found = ENVIRONMENTS.map((name) => {
 		const deployment = app.latest_deployments[name] as DeploymentDetail | undefined;

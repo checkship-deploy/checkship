@@ -46,21 +46,31 @@ export async function api<T = void>(method: string, path: string, body?: unknown
 	);
 }
 
-/** The log of a deployment is plain text. */
-export async function apiText(path: string): Promise<string> {
-	const response = await request('GET', path);
+/** The log of a deployment is plain text. `lastBytes` asks only for its end. */
+export async function apiText(path: string, lastBytes?: number): Promise<string> {
+	const response = await request('GET', path, undefined, lastBytes);
+	// Nothing was written yet, so it has no end.
+	if (lastBytes && response.status === 416) return '';
 	if (!response.ok) throw new ApiError(response.status === 404 ? 'not_found' : 'failed');
 	return response.text();
 }
 
-async function request(method: string, path: string, body?: unknown): Promise<Response> {
+async function request(
+	method: string,
+	path: string,
+	body?: unknown,
+	lastBytes?: number
+): Promise<Response> {
 	// The browser writes the header of a form with a file itself.
 	const isForm = body instanceof FormData;
+	const headers: Record<string, string> = {};
+	if (body && !isForm) headers['Content-Type'] = 'application/json';
+	if (lastBytes) headers.Range = `bytes=-${lastBytes}`;
 	let response: Response;
 	try {
 		response = await fetch(`/api/v1${path}`, {
 			method,
-			headers: body && !isForm ? { 'Content-Type': 'application/json' } : undefined,
+			headers,
 			body: isForm ? body : body ? JSON.stringify(body) : undefined
 		});
 	} catch {

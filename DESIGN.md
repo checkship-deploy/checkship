@@ -14,7 +14,7 @@
 
 **Where this applies.** checkship shares this system with Watchtower, its sibling. The dashboard moves to it page by page, from `cmd/serve/front` (Svelte) to `cmd/serve/web` (Next.js). File paths below are inside `cmd/serve/web`.
 
-- Moved so far: sign-in, the application shell, Settings, targets, registries, jobs, applications, page not found, crash page, logo. The overview and Backups are left.
+- Moved so far: sign-in, the application shell, Settings, targets, registries, jobs, applications, the Overview, page not found, crash page, logo. Backups is left.
 - Pages still in `front` keep the previous design: `git show 8304691:DESIGN.md`.
 - Sections 8 to 10 and the pages in section 22 still describe Watchtower's own pages. Use them as patterns. Each one is replaced when the checkship page like it moves.
 
@@ -1535,6 +1535,26 @@ Use a chronological list.
 Group events by date when useful.
 
 Avoid cards for individual events.
+
+## Overview
+
+The page answers three questions, in this order: what is running now, what needs me, and how it went. It keeps itself up to date, so it has no refresh button anywhere.
+
+**Live.** One deployment in large: the one that runs, or else the last one that ended. It has its state, a clock beside its usual time, a bar that fills up to that time, and the last five lines of its log. A failed one says why in the place of two lines. Beside it stand three links: what comes next, the targets, and the job queue. Both blocks keep their height, so nothing below them moves while a deployment comes and goes.
+
+**Needs attention.** Only what somebody can act on: a failed deployment in production, a target that failed, a job that keeps failing. Each is one row over the whole width that says what happened, with its button at the end. With nothing to do, it is one calm line.
+
+**The period.** 7, 30 or 90 days and one environment, both in the address. They change the numbers, the chart, the reasons, the applications and the activity, and nothing above them. The filters stay at the top of the window as far as the applications, and say what the numbers are compared with, so each number only says "more than before".
+
+**Day by day.** One block with two rows above the same days: how many deployments, and how long they took. Pointing at a day, touching it or the arrow keys mark it in both rows, and one line reads it out. A day with failures leads to the page that lists them. The same block is also a table.
+
+**Bars are parts of a whole.** Why deployments failed and how each environment went are bars out of all of them, with "5 of 7" beside them. A full bar is always everything, never just the largest. Failed is hollow, here and everywhere else on the page.
+
+**Applications and activity.** Each application shows its last 20 deployments: a bar is one deployment, as high as it took long, and a running one grows. From 66rem the days of the activity stand in a column of their own beside their deployments.
+
+**How it stays honest.** The mark beside the title says "Live", or that it is connecting again. A block that can't load keeps its last numbers and says how old they are, or counts down to its next try. Something that just changed is marked for a moment, without moving what somebody is reading. With reduced motion, nothing moves.
+
+**First time.** With no application, the page is the three steps to the first deployment (section 7.4).
 
 ## Applications
 
