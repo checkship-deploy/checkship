@@ -8,7 +8,9 @@ On a Linux server (x86_64 or arm64), run:
 curl -fsSL https://raw.githubusercontent.com/checkship-deploy/checkship/main/install.sh | sudo sh
 ```
 
-It installs Docker and its Compose plugin if they are missing, asks for the email and password of the first account, starts **checkship**, waits until it answers, then prepares the server for your applications: once it is done, [This machine](/reference/targets) is ready to deploy to. Each step is shown as it runs, and the end gives the address of the dashboard, such as `http://203.0.113.7:8080`, the one of your applications, and the ports to open.
+It installs Docker and its Compose plugin if they are missing, asks for the email and password of the first account, starts **checkship**, waits until it answers, then prepares the server for your applications and [their backups](#backups): once it is done, [This machine](/reference/targets) is ready to deploy to. Each step is shown as it runs, and the end gives the address of the dashboard, such as `http://203.0.113.7:8080`, the one of your applications, and the ports to open.
+
+It also makes sure that Docker starts with the server, and warns when Docker is too old or the disk almost full. A new server often updates itself in the background, which blocks other installations: the installer waits for it.
 
 ::: warning
 Whoever signs in to the dashboard controls Docker on the server, and port `8080` is not encrypted. In the firewall of your provider (the *security group* on AWS), open it to your own IP address only, or use a domain.
@@ -31,6 +33,18 @@ Every application gets a name in front of a root address, which an IP address al
 For https and your own names, use a domain, below, or change the address at any time in **Targets › This machine › Settings**. On a computer where only you open the applications, `--address http://docker.localhost` needs no outside service, but those addresses open on that very computer only.
 
 An address you set is never replaced when you run the installer again. A server that had no address before keeps none, because you may route the traffic yourself: set one in the dashboard, or run the command with `--address`.
+
+### The storage of your backups {#backups}
+
+The last step waits for the [built-in backup storage](/reference/backups#builtin), an S3 server that **checkship** runs next to your applications. It says **Ready** once a file was written there and read back, so the first backup works right away.
+
+If it says that the storage doesn't work yet, the reason is on the same line. **checkship** is installed all the same and keeps trying. Backups stay in its data folder until then, and are sent afterwards. If you chose another storage, or this server only, the installer checks that one and changes nothing.
+
+This storage is on the same server as your applications: to survive the loss of the server, [choose another place](/reference/backups#storage).
+
+### If the port of the dashboard is taken {#dashboard-port}
+
+The installer stops before it starts **checkship** and says which program uses port `8080`. Run it again with another one, such as `--port 8081`.
 
 ### If port 80 is taken {#port-80}
 

@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"github.com/checkship-deploy/checkship/cmd/backupstorage"
 	"github.com/checkship-deploy/checkship/cmd/config"
 	"github.com/checkship-deploy/checkship/cmd/localtarget"
 	"github.com/checkship-deploy/checkship/cmd/resetpassword"
@@ -40,6 +41,7 @@ func Root() *cobra.Command {
 	rootCmd.AddCommand(serve.Root(conf, logger))
 	rootCmd.AddCommand(resetpassword.Root(conf, logger))
 	rootCmd.AddCommand(localtarget.Root(conf, logger))
+	rootCmd.AddCommand(backupstorage.Root(conf, logger))
 
 	return rootCmd
 }
