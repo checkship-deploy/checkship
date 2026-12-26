@@ -11,6 +11,10 @@ describe('domains', () => {
 		expect(problem('https://www.example.com')).toBe('notAName');
 		expect(problem('Shop.Example.com')).toBe('twice');
 		expect(problem('shop.apps.example.net')).toBe('ofTarget');
+		const others = { web: ['staging.example.com'] };
+		expect(domainProblem('staging.example.com', 'web', domains, undefined, others)).toBe(
+			'elsewhere'
+		);
 	});
 
 	test('have a limit for a service and for an environment', () => {
@@ -44,6 +48,16 @@ describe('domains', () => {
 			'b.example.com': { problem: 'used', app: 'blog' },
 			'': { problem: 'needsProxy', app: undefined }
 		});
+	});
+
+	test('that both environments have are found from either side', () => {
+		const field = 'staging.domains.api.v2.1';
+		const error = { fields: { [field]: 'domain_duplicated' }, detail: { [field]: {} } };
+		const other = { web: ['b.example.com'] };
+		const found = { 'b.example.com': { problem: 'elsewhere' } };
+		expect(refusedDomains(error, 'staging', domains, other)).toEqual(found);
+		expect(refusedDomains(error, 'production', other, domains)).toEqual(found);
+		expect(refusedDomains(error, 'production', { web: ['c.example.com'] }, domains)).toEqual({});
 	});
 
 	test('are only sent for services that have some', () => {

@@ -226,6 +226,8 @@ export const apps = {
 			ip: 'An IP address is not a domain.',
 			invalid: 'This is not a valid domain name.',
 			twice: 'It is already in this list.',
+			elsewhere:
+				'The other environment of this application has it. Remove it there and save, then add it here.',
 			tooMany: 'That is too many: 20 for a service, 50 for an environment.',
 			ofTarget:
 				'Names under the address of the target are given by checkship. Use a domain outside of it.',

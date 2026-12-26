@@ -25,6 +25,7 @@ type (
 		Environment domain.Environment
 		Target      domain.TargetID
 		Raw         map[string][]string
+		Kept        map[domain.Hostname]bool // Already served by this environment on this target
 	}
 
 	// Detail of a domain_already_used error: which application has it.
@@ -36,6 +37,7 @@ type (
 		field    string
 		hostname domain.Hostname
 		env      domain.Environment
+		isKept   bool
 	}
 )
 
@@ -50,6 +52,9 @@ func (o DomainOwner) Error() string { return o.App }
 // MaxDomainsPerEnvironment per environment; no domain twice in the application; a target with
 // checkship's proxy; nothing inside the target's own domain or equal to checkship's own
 // address; nothing another application already serves.
+//
+// The rules on the target and on checkship's address only apply to domains being added: those
+// addresses can change later, and a domain saved before must not block every other change.
 func BuildDomains(
 	ctx context.Context,
 	rules DomainsRules,
@@ -106,7 +111,7 @@ func BuildDomains(
 
 				seen[hostname] = true
 				parsed[service] = append(parsed[service], hostname)
-				entries = append(entries, domainEntry{field: key, hostname: hostname, env: input.Environment})
+				entries = append(entries, domainEntry{field: key, hostname: hostname, env: input.Environment, isKept: input.Kept[hostname]})
 			}
 		}
 
@@ -127,7 +132,9 @@ func BuildDomains(
 
 	// The target serves its own subdomains, and a manual proxy can't route anything
 	for _, input := range inputs {
-		if len(result[input.Environment]) == 0 {
+		if !slices.ContainsFunc(entries, func(entry domainEntry) bool {
+			return entry.env == input.Environment && !entry.isKept
+		}) {
 			continue
 		}
 
@@ -149,7 +156,7 @@ func BuildDomains(
 		}
 
 		for _, entry := range entries {
-			if entry.env == input.Environment && entry.hostname.IsUnder(url.Hostname()) {
+			if entry.env == input.Environment && !entry.isKept && entry.hostname.IsUnder(url.Hostname()) {
 				errs[entry.field] = domain.ErrDomainReservedByTarget
 			}
 		}
@@ -158,7 +165,7 @@ func BuildDomains(
 	// checkship's own address: an application must not capture the dashboard
 	if reserved, isSet := rules.Reserved.TryGet(); isSet {
 		for _, entry := range entries {
-			if string(entry.hostname) == reserved.Hostname() {
+			if !entry.isKept && string(entry.hostname) == reserved.Hostname() {
 				errs[entry.field] = domain.ErrDomainReserved
 			}
 		}

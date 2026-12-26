@@ -198,6 +198,47 @@ func Test_CustomDomains(t *testing.T) {
 		assert.Nil(t, err)
 	})
 
+	t.Run("should not let a saved domain block other changes when the target's address changes", func(t *testing.T) {
+		w := arrange(t, monad.None[domain.Url]())
+		id, err := w.create(create_app.Command{
+			Name:       "shop",
+			Production: env(w.automatic, map[string][]string{"web": {"shop.example.net", "www.example.net"}}),
+			Staging:    env(w.automatic, map[string][]string{"web": {"staging.example.net"}}),
+		})
+		assert.Nil(t, err)
+
+		target := must.Panic(w.db.TargetsStore.GetByID(w.ctx, w.automatic.ID()))
+		assert.Nil(t, target.ExposeServicesAutomatically(domain.NewTargetUrlRequirement(must.Panic(domain.UrlFrom("https://example.net")), true)))
+		assert.Nil(t, w.db.TargetsStore.Write(w.ctx, &target))
+
+		change := func(domains map[string][]string) monad.Maybe[update_app.EnvironmentConfig] {
+			conf := update_app.EnvironmentConfig{Target: string(w.automatic.ID())}
+			if domains != nil {
+				conf.Domains.Set(domains)
+			}
+			return monad.Value(conf)
+		}
+
+		// Its variables can be saved, and its domains removed one at a time
+		_, err = w.update(update_app.Command{ID: id, Production: change(nil)})
+		assert.Nil(t, err)
+		_, err = w.update(update_app.Command{ID: id, Production: change(map[string][]string{"web": {"shop.example.net"}})})
+		assert.Nil(t, err)
+		app := must.Panic(w.db.AppsStore.GetByID(w.ctx, domain.AppID(id)))
+		assert.DeepEqual(t, domain.ServicesDomains{"web": {"shop.example.net"}}, app.Config(domain.Production).Domains().MustGet())
+		assert.DeepEqual(t, domain.ServicesDomains{"web": {"staging.example.net"}}, app.Config(domain.Staging).Domains().MustGet())
+
+		// A new one is still refused, and so is one of the other environment
+		_, err = w.update(update_app.Command{ID: id, Production: change(map[string][]string{"web": {"shop.example.net", "new.example.net"}})})
+		assert.ValidationError(t, validate.FieldErrors{
+			"production.domains.web.1": domain.ErrDomainReservedByTarget,
+		}, err)
+		_, err = w.update(update_app.Command{ID: id, Production: change(map[string][]string{"web": {"staging.example.net"}})})
+		assert.ValidationError(t, validate.FieldErrors{
+			"staging.domains.web.0": domain.ErrDomainDuplicated,
+		}, err)
+	})
+
 	t.Run("should re-check kept domains when the target changes to a manual proxy", func(t *testing.T) {
 		w := arrange(t, monad.None[domain.Url]())
 		id, err := w.create(create_app.Command{

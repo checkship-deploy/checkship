@@ -34,7 +34,7 @@ Open the application's **Settings**, and press **Open** next to **Domains** unde
 - Add as many as you need (up to 20 per service). Use **Another service** for a service that hasn't been deployed yet.
 - Internationalized names (`bücher.example`) are accepted, stored in their ASCII form (`xn--bcher-kva.example`) and shown in both.
 
-The page refuses, with the reason, a name another application already uses (and names it), a name inside the target's own domain (checkship already serves those), checkship's own address, wildcards, IP addresses and anything that isn't a hostname.
+The page refuses, with the reason, a name another application already uses (and names it), a name the other environment of this application has, a name inside the target's own domain (checkship already serves those), checkship's own address, wildcards, IP addresses and anything that isn't a hostname. A domain you saved before keeps working when the address of the target or of checkship changes, and never blocks other changes: only new names are checked against those.
 
 ### 2. Point DNS at the target {#dns}
 
