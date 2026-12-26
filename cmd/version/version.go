@@ -4,7 +4,7 @@ import (
 	"runtime/debug"
 )
 
-var version = "2.20.1"
+var version = "2.20.2"
 
 // Retrieve the currentVersion version with additional vcs info if any.
 func Current() string {
