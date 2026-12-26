@@ -1,10 +1,10 @@
 import { createServer } from 'node:http';
 import { pathToFileURL } from 'node:url';
 
-export const VERSION = 1;
+export const VERSION = 2;
 
 export const answer = (env = process.env) => ({
-	app: 'ci-demo',
+	app: 'broken',
 	version: VERSION,
 	environment: env.DEMO_ENV ?? 'none'
 });
