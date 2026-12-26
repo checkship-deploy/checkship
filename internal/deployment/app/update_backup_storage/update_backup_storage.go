@@ -236,7 +236,10 @@ func EnsureHandler(
 		if settings.Saved() {
 			if settings.Mode() != domain.BackupStorageBuiltin {
 				// An explicit local or external choice always wins. Goes on with what was cut off.
-				return bus.Unit, move_backups.Queue(ctx, scheduler)
+				return bus.Unit, errors.Join(
+					joinLocalTarget(ctx, targets, localProvider),
+					move_backups.Queue(ctx, scheduler),
+				)
 			}
 
 			// Re-run setup at each start: besides recovering a failed gateway, this
@@ -296,6 +299,23 @@ func EnsureHandler(
 	}
 }
 
+// An S3 storage may be an application on this server, only reachable on the
+// network of its target. An upgrade recreates the container of checkship
+// without that network, so it joins it again at each start.
+func joinLocalTarget(ctx context.Context, targets domain.TargetsReader, provider LocalProvider) error {
+	local, err := targets.GetLocalTarget(ctx)
+
+	if errors.Is(err, apperr.ErrNotFound) {
+		return nil
+	}
+
+	if err != nil {
+		return err
+	}
+
+	return provider.JoinLocal(ctx, local)
+}
+
 func queueSetup(ctx context.Context, scheduler bus.Scheduler, version time.Time) error {
 	return scheduler.Queue(ctx, configure_storage.Command{
 		Version: version,
@@ -306,4 +326,7 @@ func queueSetup(ctx context.Context, scheduler bus.Scheduler, version time.Time)
 // remote host or credentials.
 type LocalProvider interface {
 	PrepareLocal(context.Context) (domain.ProviderConfig, error)
+	// Connects the container checkship runs in, if any, to the network of the
+	// applications of a target on this machine.
+	JoinLocal(context.Context, domain.Target) error
 }

@@ -108,13 +108,17 @@ func (s *service) Fetch(ctx context.Context, deploymentCtx domain.DeploymentCont
 
 	logger.Stepf("cloning branch %s at %s from %s using token: %t", data.Branch, data.Hash, vcs.Url(), vcs.Token().HasValue())
 
+	progress := &progressLines{out: logger}
+
 	r, err := git.PlainCloneContext(ctx, deploymentCtx.BuildDirectory(), false, &git.CloneOptions{
 		Auth:          getAuthMethod(vcs),
 		SingleBranch:  true,
 		ReferenceName: plumbing.NewBranchReferenceName(data.Branch),
 		URL:           vcs.Url().String(),
-		Progress:      logger,
+		Progress:      progress,
 	})
+
+	progress.Flush()
 
 	if err != nil {
 		logger.Error(err)

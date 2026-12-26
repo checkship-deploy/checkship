@@ -134,9 +134,9 @@ func Server(options ServerOptions, logger log.Logger) (ServerRoot, error) {
 	}
 
 	// Install built-in backup storage on the local target, creating the target if needed.
-	// Saved built-in configurations are also requeued to restore their Docker network access.
+	// A saved storage gets its Docker network access back, which an upgrade removes.
 	if _, err := bus.Send(s.bus, domain.WithUserID(context.Background(), domain.UserID(uid)), update_backup_storage.EnsureCommand{}); err != nil {
-		s.logger.Warnw("could not set up the built-in backup storage, backups stay in the data folder", "error", err)
+		s.logger.Warnw("could not prepare the backup storage, new backups stay in the data folder until it answers", "error", err)
 	}
 
 	// Every job type is known once the handlers are registered (bus.Register fills

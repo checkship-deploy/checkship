@@ -54,6 +54,7 @@ type (
 	Docker interface {
 		provider.Provider
 		expose_checkship_container.LocalProvider
+		JoinLocal(context.Context, domain.Target) error
 		domain.TunnelConnector
 	}
 
@@ -211,6 +212,27 @@ func (d *docker) RemoveConfiguration(_ context.Context, target domain.Target) er
 
 func (d *docker) PrepareLocal(context.Context) (domain.ProviderConfig, error) {
 	return Data{}, nil
+}
+
+func (d *docker) JoinLocal(ctx context.Context, target domain.Target) error {
+	// Without a url, a target has no proxy, so no network shared by its applications
+	if !target.Url().HasValue() || !runsInContainer() {
+		return nil
+	}
+
+	client, err := d.connect(ctx, nil, target)
+
+	if err != nil {
+		return err
+	}
+
+	defer client.Close()
+
+	if !localDockerSocket(client.api.DaemonHost()) {
+		return nil
+	}
+
+	return joinNetwork(ctx, client, targetPublicNetworkName(target.ID()))
 }
 
 func (d *docker) Expose(ctx context.Context, target domain.Target, container string) error {
