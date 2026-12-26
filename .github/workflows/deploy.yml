@@ -1,0 +1,85 @@
+name: Deploy with checkship
+
+on:
+  push:
+    branches: [test/ci-deploy]
+
+permissions:
+  contents: read
+
+env:
+  CHECKSHIP_IMAGE: ghcr.io/checkship-deploy/checkship:2.20.2
+
+jobs:
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node --test
+
+  deploy:
+    name: Deploy
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start checkship
+        run: ci/start-checkship.sh
+
+      - name: Deploy this commit to staging
+        run: ci/deploy.sh staging "$GITHUB_REF_NAME" "$GITHUB_SHA"
+      - name: Staging answers with this version
+        run: ci/expect.sh ci-demo-staging staging
+
+      - name: Promote staging to production
+        run: |
+          api="$CHECKSHIP_URL/api/v1/apps/$CHECKSHIP_APP/deployments"
+          auth="Authorization: Bearer $CHECKSHIP_API_KEY"
+          number=$(curl -sS --fail-with-body -X POST -H "$auth" "$api/1/promote" | jq -r .deployment_number)
+          for _ in $(seq 100); do
+            status=$(curl -sS -H "$auth" "$api/$number" | jq .state.status)
+            [ "$status" = 3 ] && exit 0; [ "$status" = 2 ] && break; sleep 2
+          done
+          curl -sS -H "$auth" "$api/$number/logs"; exit 1
+      - name: Production answers with this version
+        run: ci/expect.sh ci-demo production
+
+      - name: A wrong API key is refused
+        run: |
+          if CHECKSHIP_API_KEY=wrong ci/deploy.sh staging "$GITHUB_REF_NAME" "$GITHUB_SHA"; then exit 1; fi
+      - name: A branch that does not exist is refused
+        run: |
+          if ci/deploy.sh staging no-such-branch "$GITHUB_SHA"; then exit 1; fi
+      - name: A commit that does not exist fails the pipeline
+        run: |
+          if ci/deploy.sh staging "$GITHUB_REF_NAME" 1234567890123456789012345678901234567890; then exit 1; fi
+      - name: After these failures, both still answer
+        run: |
+          ci/expect.sh ci-demo-staging staging
+          ci/expect.sh ci-demo production
+
+      - name: A newer push cancels the deployment that waits
+        run: |
+          api="$CHECKSHIP_URL/api/v1/apps/$CHECKSHIP_APP/deployments"
+          auth="Authorization: Bearer $CHECKSHIP_API_KEY"
+          body=$(jq -n --arg b "$GITHUB_REF_NAME" --arg h "$GITHUB_SHA" '{environment: "staging", git: {branch: $b, hash: $h}}')
+          queue() { curl -sS --fail-with-body -H "$auth" -H 'Content-Type: application/json' -d "$body" "$api" | jq -r .deployment_number; }
+          first=$(queue); older=$(queue)
+          curl -sS --fail-with-body -o /dev/null -X POST -H "$auth" "$api/$older/cancel"
+          for _ in $(seq 60); do
+            a=$(curl -sS -H "$auth" "$api/$first" | jq .state.status)
+            b=$(curl -sS -H "$auth" "$api/$older" | jq -r .state.error_code)
+            [ "$a" -ge 2 ] && [ "$b" = deployment_cancelled ] && break; sleep 2
+          done
+          echo "#$first: $a, #$older: $b"
+          [ "$a" = 3 ] && [ "$b" = deployment_cancelled ]
+
+      - name: What checkship logged
+        if: failure()
+        run: docker logs checkship 2>&1 | tail -80; docker ps -a
