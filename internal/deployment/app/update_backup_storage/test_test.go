@@ -46,6 +46,15 @@ func Test_TestStorage(t *testing.T) {
 		assert.Equal(t, "other", c.seen[0].Bucket)
 	})
 
+	t.Run("should check the address of a pasted URL without its scheme and path", func(t *testing.T) {
+		c := &checker{}
+		_, err := update_backup_storage.TestHandler(store, c)(ctx.Context, update_backup_storage.TestCommand{
+			External: update_backup_storage.ExternalBody{Endpoint: " https://s3.example.test:9000/other/", Bucket: "other", AccessKey: "key", SecretKey: "new"},
+		})
+		assert.Nil(t, err)
+		assert.Equal(t, "s3.example.test:9000", c.seen[0].Endpoint)
+	})
+
 	t.Run("should ask for the secret of another key", func(t *testing.T) {
 		c := &checker{}
 		assert.NotNil(t, test(c, "other-key", ""))

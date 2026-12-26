@@ -20,6 +20,7 @@ import { SelectField } from '@/components/ui/select-field';
 import { PasswordField, TextField } from '@/components/ui/text-field';
 import { TickBox } from '@/components/ui/tick-box';
 import { api, ApiError } from '@/lib/api';
+import { isOnThisServer } from '@/lib/backups';
 import {
 	useApps,
 	useTargets,
@@ -36,6 +37,7 @@ import {
 	providerOf,
 	TEST_STEPS,
 	testStop,
+	withEndpoint,
 	withProvider,
 	type StorageDraft,
 	type StorageField
@@ -125,7 +127,7 @@ export function StorageEditor({ storage, copies, place, onClose }: StorageEditor
 			])
 		);
 
-	const { problems, setProblems, isBusy, submit, forget } = useSubmit<StorageField>({
+	const { problems, setProblems, showProblems, isBusy, submit, forget } = useSubmit<StorageField>({
 		check,
 		send: async () => {
 			setTest(undefined);
@@ -150,18 +152,18 @@ export function StorageEditor({ storage, copies, place, onClose }: StorageEditor
 		setTest(undefined);
 		forget(...fields);
 	};
-	const run = async () => {
+	const run = async (form: HTMLFormElement) => {
 		if (test?.state === 'busy' || isBusy) return;
 		const found = check();
-		setProblems(found);
-		if (Object.keys(found).length > 0) return;
+		if (Object.keys(found).length > 0) return showProblems(form, found);
+		setProblems({});
 		const busy: Test = { state: 'busy' };
 		setTest(busy);
 		const answer: Test = await api('POST', '/backup-storage/test', { external: externalOf(draft) })
 			.then((): Test => ({ state: 'works' }))
 			.catch((error: ApiError): Test => {
 				const isTest = testStop(error.code) !== undefined;
-				if (!isTest) setProblems(explain(error));
+				if (!isTest) showProblems(form, explain(error));
 				return { state: 'failed', code: isTest ? error.code : '' };
 			});
 		// An answer to a test from before a change is about something else.
@@ -229,6 +231,7 @@ export function StorageEditor({ storage, copies, place, onClose }: StorageEditor
 					/>
 					<TextField
 						{...field('endpoint')}
+						onChange={({ target }) => change(withEndpoint(draft, target.value), 'endpoint')}
 						label={text.endpoint}
 						hint={text.endpointHint}
 						placeholder={provider.endpoint}
@@ -269,6 +272,11 @@ export function StorageEditor({ storage, copies, place, onClose }: StorageEditor
 				</div>
 			)}
 			{mode === 'external' && test && <TestResult test={test} />}
+			{mode === 'external' && isOnThisServer(draft.endpoint, targets, apps) && (
+				<div role="status" className="max-w-[75ch]">
+					<Hint>{text.sameMachine}</Hint>
+				</div>
+			)}
 			{copies > 0 && isOtherPlace(draft, storage) && (
 				<div className="max-w-[75ch]">
 					{mode === 'local' ? (
@@ -297,7 +305,7 @@ export function StorageEditor({ storage, copies, place, onClose }: StorageEditor
 						icon={<PlugsConnectedIcon size={16} aria-hidden="true" />}
 						isLoading={test?.state === 'busy'}
 						loadingLabel={text.testing}
-						onClick={() => void run()}
+						onClick={({ currentTarget }) => void run(currentTarget.form!)}
 					>
 						{text.test}
 					</Button>

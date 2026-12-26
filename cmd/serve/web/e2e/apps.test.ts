@@ -203,6 +203,14 @@ test('an application of your own: wrong fields, then its page and its first depl
 	await main(page).getByRole('button', { name: 'Redeploy', exact: true }).click();
 	const question = main(page).getByRole('group', { name: /Deploys #1 again to staging/ });
 	await expect(question.getByRole('button', { name: 'Not now' })).toBeFocused();
+	// The question has a background of its own: the button that says yes is still read there.
+	const [ink, paper] = await page.evaluate(() => {
+		const { color, backgroundColor } = getComputedStyle(document.body);
+		return [color, backgroundColor];
+	});
+	const yes = question.getByRole('button', { name: 'Redeploy' });
+	await expect(yes).toHaveCSS('background-color', ink);
+	await expect(yes).toHaveCSS('color', paper);
 	await page.keyboard.press('Escape');
 	await expect(question).toHaveCount(0);
 	expect(errors).toEqual([]);

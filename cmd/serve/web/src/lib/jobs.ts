@@ -90,18 +90,25 @@ export function jobState(job: Job): JobState {
 	return job.error_code ? 'failed' : 'waiting';
 }
 
-/** The job that has to finish before this one, if it is in the list. */
-export function jobAhead(job: Job, jobs: Job[]): Job | undefined {
-	if (jobState(job) !== 'waiting') return undefined;
-	const others = jobs.filter(({ id }) => id !== job.id);
-	return (
-		others.find((other) => other.retrieved && other.group === job.group) ??
-		(hasRule(job, 'waits')
-			? others.find(
-					(other) => other.resource_id === job.resource_id && other.queued_at <= job.queued_at
-				)
-			: undefined)
-	);
+/** The jobs of the list that have to finish before this one, the next to finish first. */
+export function jobsAhead(job: Job, jobs: Job[]): Job[] {
+	if (jobState(job) !== 'waiting') return [];
+	const queued = ({ queued_at }: Job) => Date.parse(queued_at);
+	return jobs
+		.filter((other) => {
+			if (other.id === job.id) return false;
+			if (other.group === job.group) {
+				// One that failed lets the others pass until its next try, unless it keeps the order.
+				const holds = !other.error_code || hasRule(other, 'keepsOrder');
+				if (other.retrieved || (holds && queued(other) < queued(job))) return true;
+			}
+			return (
+				hasRule(job, 'waits') &&
+				other.resource_id === job.resource_id &&
+				queued(other) <= queued(job)
+			);
+		})
+		.sort((a, b) => Number(b.retrieved) - Number(a.retrieved) || queued(a) - queued(b));
 }
 
 /** Between two moments, never below zero: the clock of the server can be a little ahead. */

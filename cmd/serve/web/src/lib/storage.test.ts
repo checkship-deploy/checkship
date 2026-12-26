@@ -7,6 +7,7 @@ import {
 	PROVIDERS,
 	providerOf,
 	testStop,
+	withEndpoint,
 	withProvider,
 	type StorageDraft
 } from './storage';
@@ -57,6 +58,24 @@ describe('withProvider', () => {
 
 	it('keeps a region that was typed', () => {
 		expect(withProvider({ ...draft, region: 'paris' }, 'aws').region).toBe('paris');
+	});
+});
+
+describe('withEndpoint', () => {
+	it('takes the host and the protocol of a pasted URL', () => {
+		expect(withEndpoint(draft, ' http://rustfs.example.com:9000/copies ')).toMatchObject({
+			endpoint: 'rustfs.example.com:9000',
+			useSsl: false
+		});
+		expect(withEndpoint({ ...draft, useSsl: false }, 'HTTPS://s3.example.com')).toMatchObject({
+			endpoint: 's3.example.com',
+			useSsl: true
+		});
+	});
+
+	it('leaves the rest as it is typed', () => {
+		for (const endpoint of ['s3.example.com:9000', 'http:/', 's3.example.com/'])
+			expect(withEndpoint(draft, endpoint)).toEqual({ ...draft, endpoint });
 	});
 });
 

@@ -586,6 +586,8 @@ export const backups: BackupTexts = {
 		noTargets: 'Aucune cible n’est prête.',
 		sameServer:
 			'**Cette cible est ce serveur.** S’il est perdu, vos applications et toutes les copies le sont ensemble.',
+		sameMachine:
+			'**Ce stockage tourne sur ce serveur.** S’il est perdu, vos applications et toutes les copies le sont ensemble.',
 		sameTarget: (value, target) =>
 			`**${many(value, 'application garde aussi ses données', 'applications gardent aussi leurs données')} sur ${target}.** Si cette machine est perdue, les données et leurs copies le sont ensemble.`,
 		apart: 'Aucune application n’y tourne : une perte n’emporte pas les deux.',
@@ -631,7 +633,7 @@ export const backups: BackupTexts = {
 			server: 'Ce serveur est perdu',
 			serverDown: 'Ce qui est dans le stockage survit, mais il est injoignable.',
 			serverSame:
-				'Le stockage y tourne aussi : toutes les sauvegardes sont perdues avec lui. Choisissez une autre cible ou un stockage S3.',
+				'Le stockage y tourne aussi : toutes les sauvegardes sont perdues avec lui. Choisissez une autre cible ou un stockage S3 ailleurs.',
 			serverSurvive: (value, place, missing) =>
 				`${copies(value)} dans ${place} ${value < 2 ? 'survit' : 'survivent'}.${missing > 0 ? ` ${missing} ${missing < 2 ? 'serait perdue' : 'seraient perdues'}.` : ''}`,
 			serverAll: 'Toutes les sauvegardes sont perdues avec lui.',

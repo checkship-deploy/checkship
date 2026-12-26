@@ -17,7 +17,7 @@ import { isBackupBusy, type Backup } from '@/lib/app-queries';
 import { copiesOf, isCancelled, isGood, nearStorage, usualSeconds, volumesIn } from '@/lib/backups';
 import { cn } from '@/lib/cn';
 import { formatDuration } from '@/lib/dates';
-import { useBackupStorage, useTargets } from '@/lib/queries';
+import { useApps, useBackupStorage, useTargets } from '@/lib/queries';
 import { useTexts } from '@/lib/texts';
 import { useNow } from '@/lib/use-now';
 import { MARKS, State, useBackupState, useSize } from './parts';
@@ -169,11 +169,12 @@ function Where({ backups }: { backups: Backup[] }) {
 	const size = useSize();
 	const { data: storage } = useBackupStorage();
 	const { data: targets } = useTargets();
+	const { data: apps } = useApps();
 	if (!storage) return <Ghosts count={3} className="h-11" />;
 
 	const { here, stored, single } = copiesOf(backups);
 	const isDown = storage.status === 'failed' || storage.problem;
-	const isNear = nearStorage(storage, targets) !== undefined;
+	const isNear = nearStorage(storage, targets, apps) !== undefined;
 	const target = targets?.find(({ id }) => id === storage.target_id)?.name ?? '…';
 	return (
 		<ul className="-my-2 grid flex-1 auto-rows-fr">

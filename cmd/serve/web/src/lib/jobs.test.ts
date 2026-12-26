@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { hasRule, jobAhead, jobState, jobSubject, prettyData, secondsBetween } from './jobs';
+import { hasRule, jobsAhead, jobState, jobSubject, prettyData, secondsBetween } from './jobs';
 import type { App, Job } from './queries';
 
 const APP = '2xZkQp9aBcDeFgHiJkLmNoPqRsT';
@@ -81,16 +81,29 @@ test('the state is running, failed or waiting', () => {
 
 test('a job waits for the one that runs in its group', () => {
 	const running = job({ id: 'j0', retrieved: true });
-	expect(jobAhead(job(), [running, job()])).toBe(running);
-	expect(jobAhead(job(), [{ ...running, group: 'other' }, job()])).toBeUndefined();
+	expect(jobsAhead(job(), [running, job()])).toEqual([running]);
+	expect(jobsAhead(job(), [{ ...running, group: 'other' }, job()])).toEqual([]);
+});
+
+test('and for the ones that wait there since before', () => {
+	const at = (id: string, time: string, changes: Partial<Job> = {}) =>
+		job({ id, queued_at: `2026-12-24T${time}Z`, ...changes });
+	const running = at('a', '09:59:58', { retrieved: true });
+	const list = [at('d', '10:00:01'), at('c', '09:59:59.5'), at('b', '09:59:59'), running, job()];
+	expect(jobsAhead(job(), list).map(({ id }) => id)).toEqual(['a', 'b', 'c']);
+	expect(jobsAhead(running, list)).toEqual([]);
+
+	const failed = at('b', '09:59:59', { error_code: 'boom' });
+	expect(jobsAhead(job(), [failed])).toEqual([failed]);
+	expect(jobsAhead(job(), [{ ...failed, policy: 4 }])).toEqual([]);
 });
 
 test('only a job with that rule waits for earlier ones on its resource', () => {
 	const earlier = job({ id: 'j0', group: 'other', queued_at: '2026-12-24T09:00:00Z' });
 	const later = { ...earlier, queued_at: '2026-12-24T11:00:00Z' };
-	expect(jobAhead(job({ policy: 2 }), [earlier])).toBe(earlier);
-	expect(jobAhead(job({ policy: 2 }), [later])).toBeUndefined();
-	expect(jobAhead(job({ policy: 1 }), [earlier])).toBeUndefined();
+	expect(jobsAhead(job({ policy: 2 }), [earlier])).toEqual([earlier]);
+	expect(jobsAhead(job({ policy: 2 }), [later])).toEqual([]);
+	expect(jobsAhead(job({ policy: 1 }), [earlier])).toEqual([]);
 });
 
 test('rules are bits', () => {
