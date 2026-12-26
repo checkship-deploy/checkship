@@ -63,7 +63,7 @@ Choose **Tunnel** (marked "recommended here" for an `http://` target) or **DNS r
 3. **DNS records set:** a proxied `CNAME` per domain, pointing at `<tunnel id>.cfargotunnel.com` (tunnel mode) or at the service's default address (DNS mode).
 4. **Connector running:** a `cloudflared` container named `checkship-tunnel-<target id>` on the target, next to the proxy, restarted automatically. The tunnel's own token goes in through its environment, not its command line.
 
-Then **https://your.domain is live** appears with a green checkmark. Cloudflare may take a minute to answer everywhere. From then on the domain shows **Behind Cloudflare**, which is expected: the check can't see past Cloudflare's proxy.
+Then **https://your.domain is live** appears with a green checkmark. Cloudflare may take a minute to answer everywhere. From then on the domain shows **Behind Cloudflare**, which is expected, or **Unreachable through Cloudflare** when the tunnel or the target is down.
 
 ### A record of yours is in the way {#conflict}
 
@@ -131,7 +131,7 @@ For a server with a public address and an `https://` target:
 1. Add the domain in checkship; the page shows the record to create.
 2. In Cloudflare, **DNS › Records › Add record**: a `CNAME` to the service's default address for a subdomain, or `A`/`AAAA` with the target's addresses for the bare domain (Cloudflare also flattens a CNAME there).
 3. Proxied or DNS only both work; see [SSL/TLS settings](#ssl).
-4. Save the domains in checkship. Let's Encrypt issues the certificate on the first visit.
+4. Save the domains in checkship. Let's Encrypt usually issues the certificate within a minute.
 
 ## Troubleshooting {#troubleshooting}
 

@@ -46,27 +46,33 @@ Domains are set **per environment and per service**, in **Settings › Domains**
 2. **Point its DNS at the target**, at your DNS provider. The Domains page lists the record to create:
    - a **CNAME** to the service's default address for a subdomain (`shop.acme.com CNAME shop.apps.acme.com`);
    - **A / AAAA** records with the target's addresses for a bare domain (`acme.com`), which can't have a CNAME.
-3. **Save.** The environment is redeployed with the domain. On an `https` target, Let's Encrypt issues its certificate on the first visit.
+3. **Save.** The environment is redeployed with the domain. On an `https` target, the proxy then asks Let's Encrypt for its certificate, usually within a minute.
 
 ::: tip Point DNS before saving
-Let's Encrypt allows only **5 failed validations per domain per hour**, with no way around it. A domain saved before its DNS points at the target fails its certificate request until DNS is fixed, so check the status first.
+Let's Encrypt allows only **5 failed validations per domain per hour**, with no way around it. A domain saved before its DNS points at the target fails its certificate request, and the proxy [doesn't ask again by itself](/guide/custom-domains#retry), so the page asks before saving one.
 :::
 
 ### Statuses
 
-The page checks each saved domain (**Check again** refreshes it):
+The page checks each domain as soon as it is added, saved or not, and again every 15 seconds until it works. It asks the domain's own nameservers, so a change shows at once:
 
 | Status | What it means |
 | --- | --- |
 | Points here | DNS sends visitors to this target: an address in common with the default address, or a CNAME to it |
+| Points partly elsewhere | Some of its addresses are the target's, others aren't. Let's Encrypt may ask any of them: delete the others |
 | Points to another server | DNS sends them to other addresses (shown). Fix the record |
 | No DNS record | The name doesn't exist yet |
-| Behind Cloudflare | Every address is Cloudflare's: the record is proxied, so the check can't see past it (see below) |
-| CAA blocks the certificate | A CAA record on the domain (or a parent) only allows other certificate authorities. Add `CAA 0 issue "letsencrypt.org"` |
-| Certificate not ready | HTTPS isn't issued yet: the proxy answers with its own certificate. Visit the domain once, then check again |
+| Behind Cloudflare | Every address is Cloudflare's: the record is proxied (see below) |
+| Unreachable through Cloudflare | Cloudflare answers visitors with an error: the tunnel or the target is down |
+| CAA blocks the certificate | CAA records on the domain (or a parent) only allow other certificate authorities, or Let's Encrypt by another way than `http-01`. Add `CAA 0 issue "letsencrypt.org"` |
+| CAA allows one account | A CAA record has an `accounturi`, maybe not the one of this target |
+| No answer on port 80 | Let's Encrypt checks domains on port 80 only |
+| No answer on port 443 | Nothing answers there for HTTPS |
+| Certificate not ready | HTTPS isn't issued yet: the proxy answers with its own certificate. See [When the certificate doesn't come](/guide/custom-domains#retry) |
+| Certificate not renewed | It ends in less than 14 days, while the proxy renews it 30 days before |
 | Works, with HTTPS | A valid certificate, with its issuer and expiry date |
 
-The check only resolves DNS (A, AAAA, CNAME and CAA records) and, for a domain pointing at the target, opens a TLS handshake to port 443 of the **target's own address** to read its certificate. It never connects anywhere else and sends no HTTP request.
+The check asks DNS servers on public addresses. For a domain pointing at the target, it opens ports 80 and 443 of the **target's own address**, to read the certificate, without an HTTP request. For a domain behind Cloudflare, it sends one `HEAD /` to an address of Cloudflare's published ranges and follows no redirect. It never connects anywhere else. It runs on checkship's server, so it can't tell whether a firewall stops visitors from outside.
 
 ### Behind Cloudflare
 

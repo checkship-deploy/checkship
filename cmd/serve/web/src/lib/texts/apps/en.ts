@@ -211,6 +211,13 @@ export const apps = {
 		saveOnly: 'Save domains',
 		saving: (environment: string) =>
 			`Saving redeploys ${environment}. Check DNS first: Let’s Encrypt allows 5 failed tries per domain per hour.`,
+		/** Saving before a name is ready. */
+		early: {
+			question: (names: string[]) =>
+				`**${names.join(', ')}** ${names.length === 1 ? 'isn’t' : 'aren’t'} ready for a certificate: the reason is above. If you save now, Let’s Encrypt will probably refuse, and checkship’s proxy doesn’t ask again by itself once it is fixed.`,
+			confirm: 'Save anyway',
+			keep: 'Fix it first'
+		},
 		/** What is wrong with a name, as typed or as the server says. */
 		problems: {
 			required: 'Enter a domain, such as shop.example.com.',
@@ -241,28 +248,53 @@ export const apps = {
 			behind_cloudflare: 'Behind Cloudflare',
 			no_record: 'No DNS record',
 			points_elsewhere: 'Points to another server',
+			points_partly: 'Points partly elsewhere',
 			unknown: 'DNS not checked',
 			default_certificate: 'Certificate not ready',
+			certificate_expiring: 'Certificate not renewed',
 			caa_blocks: 'CAA blocks the certificate',
-			unreachable: 'No answer on port 443'
+			caa_account: 'CAA allows one account',
+			port_closed: 'No answer on port 80',
+			unreachable: 'No answer on port 443',
+			cloudflare_unreachable: 'Unreachable through Cloudflare'
 		},
 		hints: {
-			unchecked: 'It is checked once you save.',
+			unchecked: 'It is checked as soon as you add it.',
 			points_here: 'Visitors reach this target. Ready to save.',
 			certificate_ok: 'The certificate comes from Let’s Encrypt and renews itself.',
 			behind_cloudflare:
 				'Expected with Cloudflare. If you set its record by hand, use the mode Full (strict) there.',
-			no_record: 'Create the record below, then check again.',
-			points_elsewhere: 'Change the record as below, then check again.',
+			no_record: 'Create the record below. It is checked again every 15 seconds.',
+			points_elsewhere: 'Change the record as below. It is checked again every 15 seconds.',
+			points_partly:
+				'Some of its records lead to another server. Delete those: Let’s Encrypt may ask any of them.',
 			unknown: 'DNS did not answer. Check again in a moment.',
-			default_certificate: 'Visit it once, then check again.',
+			default_certificate:
+				'It takes about a minute after you save. If DNS or a port was wrong then, fix it and restart the proxy of the target: visiting the domain doesn’t ask again.',
+			certificate_expiring:
+				'It should have been renewed 30 days before its end. Check that port 80 is open and that DNS leads only here.',
 			caa_blocks: 'A CAA record allows only other authorities. Add one for letsencrypt.org.',
-			unreachable: 'Open the port in the firewall of the target.'
+			caa_account:
+				'A CAA record names one account at Let’s Encrypt. If it isn’t the one of this target, remove accounturi from it.',
+			port_closed: 'Let’s Encrypt asks on port 80 only. Open it in the firewall of the target.',
+			unreachable: 'Open the port in the firewall of the target.',
+			cloudflare_unreachable:
+				'Cloudflare answers visitors with an error. Check that the tunnel runs, or that the target is on and its ports are open.'
 		},
 		elsewhere: (found: string, here: string) =>
 			`DNS says ${found}, this target is ${here}. Change the record as below.`,
+		partly: (others: string) =>
+			`${others} isn’t this target. Delete that record: Let’s Encrypt may ask any of them.`,
 		caaAllows: (issuers: string) =>
 			`A CAA record allows only ${issuers}. Add one for letsencrypt.org.`,
+		caaMethods: (methods: string) =>
+			`A CAA record allows Let’s Encrypt only by ${methods}. Add http-01 to its validationmethods.`,
+		certificate: (issuer: string, until: string) =>
+			`Certificate${issuer && ` from ${issuer}`}, until ${until}. It renews itself.`,
+		expiring: (until: string) =>
+			`It ends on ${until} and should have been renewed by now. Check that port 80 is open and that DNS leads only here.`,
+		propagating: (time: string) =>
+			`DNS has changed. Some visitors may still get the old answer for up to ${time}.`,
 		records: {
 			title: 'Create these at your DNS provider',
 			name: 'Name',
@@ -279,8 +311,10 @@ export const apps = {
 			steps: (environment: string) => [
 				'Add the domain under the service that should answer it.',
 				'Create the record shown here at your DNS provider. The state turns to Points here.',
-				`Save. ${environment} is redeployed with it, and HTTPS comes on the first visit.`
-			]
+				`Save. ${environment} is redeployed with it, and HTTPS comes about a minute later.`
+			],
+			fromHere:
+				'checkship asks the nameservers of the domain itself, so a change shows at once. It connects from its own server: a firewall that only stops the outside doesn’t show here, so open the domain once from another network too.'
 		}
 	},
 	cloudflare: {

@@ -25,6 +25,7 @@ import { CopyButton } from '@/components/ui/copy-button';
 import { DotMatrixLoader } from '@/components/ui/dot-matrix-loader';
 import { IconButton } from '@/components/ui/icon-button';
 import { Notice } from '@/components/ui/notice';
+import { Question } from '@/components/ui/question';
 import { Rich } from '@/components/ui/rich';
 import { Steps } from '@/components/ui/steps';
 import { aboutField, FIELD } from '@/components/ui/text-field';
@@ -49,6 +50,7 @@ import {
 import {
 	STATES,
 	domainStates,
+	notReady,
 	parseHostname,
 	recordsFor,
 	unicodeOf,
@@ -59,7 +61,7 @@ import { parseAddress } from '@/lib/targets';
 import { useTexts } from '@/lib/texts';
 import { useSubmit } from '@/lib/use-submit';
 import { CloudflareSetup } from './cloudflare-setup';
-import { DomainState, useDomainHint } from './domain-state';
+import { DomainState, Propagating, useDomainHint } from './domain-state';
 import { SaveBar } from './save-bar';
 import { SubHeader } from './sub-header';
 import { useSaveEnvironment } from './use-save';
@@ -92,7 +94,12 @@ export function DomainsPage() {
 }
 
 /** States where a record has to be made. */
-const NEEDS_RECORD: State['key'][] = ['unchecked', 'no_record', 'points_elsewhere'];
+const NEEDS_RECORD: State['key'][] = [
+	'unchecked',
+	'no_record',
+	'points_elsewhere',
+	'points_partly'
+];
 
 function Domains({ environment }: { environment: Environment }) {
 	const { apps, common } = useTexts();
@@ -111,9 +118,9 @@ function Domains({ environment }: { environment: Environment }) {
 	const [removed, setRemoved] = useState<string>();
 	const [refused, setRefused] = useState<Record<string, Refusal>>({});
 	const [wantsCloudflare, setWantsCloudflare] = useState<boolean>();
+	/** New domains that Let's Encrypt would refuse if they were saved now. */
+	const [early, setEarly] = useState<string[]>([]);
 
-	const hasSaved = Object.keys(saved).length > 0;
-	const check = useDomainsCheck(app.id, environment, hasSaved);
 	const { data: cloudflare } = useCloudflare(target.id, true);
 
 	// What failed may not say what it was made of, so the one that runs goes first.
@@ -122,6 +129,7 @@ function Domains({ environment }: { environment: Environment }) {
 	const known = webServices(shown);
 	const services = [...new Set([...known, ...extra, ...Object.keys(domains)])];
 	const names = Object.values(domains).flat();
+	const check = useDomainsCheck(app.id, environment, names, true);
 	const isChanged = JSON.stringify(filled(domains)) !== JSON.stringify(filled(saved));
 	const statusOf = (hostname: string) =>
 		check.data?.domains.find((one) => one.hostname === hostname);
@@ -157,6 +165,7 @@ function Domains({ environment }: { environment: Environment }) {
 	const change = (service: string, list: string[]) => {
 		setDomains({ ...domains, [service]: list });
 		setProblems({});
+		setEarly([]);
 	};
 	const drop = (service: string, hostname: string) => {
 		change(
@@ -182,14 +191,23 @@ function Domains({ environment }: { environment: Environment }) {
 		return whole ? text.problems[whole.problem] : notSaved(error);
 	};
 
+	const finish = async () => {
+		const deployment = await send();
+		if (deployment) return openDeployment(deployment);
+		const settings = `/apps/${app.id}/edit/`;
+		note(apps.settings.saved, settings);
+		router.push(settings);
+	};
 	const { problems, setProblems, isBusy, submit } = useSubmit<never>({
 		check: () => ({}),
 		send: async () => {
-			const deployment = await send();
-			if (deployment) return openDeployment(deployment);
-			const settings = `/apps/${app.id}/edit/`;
-			note(apps.settings.saved, settings);
-			router.push(settings);
+			// A name added a moment ago can still be on its way.
+			const { data } = names.every(statusOf)
+				? check
+				: await check.refetch({ cancelRefetch: false });
+			const found = data ? notReady(data).filter((name) => names.includes(name)) : [];
+			if (found.length > 0) return setEarly(found);
+			return finish();
 		},
 		explain: (error) => ({ form: explain(error) })
 	});
@@ -208,7 +226,7 @@ function Domains({ environment }: { environment: Environment }) {
 
 	return (
 		<>
-			<DetailSection icon={GlobeIcon} title={text.which} end={hasSaved && checkAgain}>
+			<DetailSection icon={GlobeIcon} title={text.which} end={names.length > 0 && checkAgain}>
 				<div className="grid gap-5">
 					{known.length === 0 && <Notice kind="warning">{text.neverDeployed}</Notice>}
 					{check.isError && !check.isFetching && <Notice kind="warning">{text.checkFailed}</Notice>}
@@ -243,7 +261,7 @@ function Domains({ environment }: { environment: Environment }) {
 												isMain={index === 0 && place === 0}
 												refusal={refused[hostname]}
 												check={check.data}
-												isChecking={check.isFetching && saved[service]?.includes(hostname)}
+												isChecking={check.isFetching && !statusOf(hostname)}
 												hasRecords={!hasCloudflare}
 												onRemove={() => drop(service, hostname)}
 											/>
@@ -341,6 +359,7 @@ function Domains({ environment }: { environment: Environment }) {
 			)}
 			<FoldSection title={text.how.title}>
 				<Steps items={text.how.steps(common.environments[environment])} />
+				<p className="mb-5 max-w-[75ch] text-muted">{text.how.fromHere}</p>
 				<dl className="grid">
 					{STATES.map((state) => (
 						<div
@@ -370,6 +389,26 @@ function Domains({ environment }: { environment: Environment }) {
 				isBusy={isBusy}
 				isDisabled={!isChanged}
 				note={last && text.saving(common.environments[environment].toLowerCase())}
+				question={
+					early.length > 0 && (
+						<Question
+							text={<Rich>{text.early.question(early.map(unicodeOf))}</Rich>}
+							confirm={text.early.confirm}
+							confirming={common.saving}
+							keep={text.early.keep}
+							onConfirm={async () => {
+								try {
+									await finish();
+								} catch (error) {
+									if (!(error instanceof ApiError)) throw error;
+									setEarly([]);
+									setProblems({ form: explain(error) });
+								}
+							}}
+							onCancel={() => setEarly([])}
+						/>
+					)
+				}
 				onSubmit={submit}
 			/>
 		</>
@@ -408,7 +447,7 @@ function Domain(props: DomainProps) {
 	const states = domainStates(status, check?.https ?? false);
 	const readable = unicodeOf(hostname);
 	const hints = states
-		.filter(({ key }) => hasRecords || !NEEDS_RECORD.includes(key))
+		.filter(({ key }) => hasRecords || key === 'points_partly' || !NEEDS_RECORD.includes(key))
 		.map((state) => hintOf(state, status, check?.expected.addresses ?? []))
 		.filter(Boolean);
 	return (
@@ -433,6 +472,11 @@ function Domain(props: DomainProps) {
 							{hint}
 						</p>
 					))
+				)}
+				{!refusal && Boolean(status?.propagating) && (
+					<p className="mt-0.5 text-sm text-muted">
+						<Propagating seconds={status?.propagating ?? 0} />
+					</p>
 				)}
 			</div>
 			<div className="grid gap-1 @max-[40rem]:col-start-1 @max-[40rem]:row-start-2">

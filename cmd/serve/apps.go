@@ -83,8 +83,9 @@ func (s *server) getAppByIDHandler() gin.HandlerFunc {
 	})
 }
 
-// DNS, CAA and certificate status of an environment's custom domains (seelf#5). Only the
-// domains saved on the application are checked, a few checks at a time per user.
+// DNS, CAA and certificate status of an environment's custom domains (seelf#5), a few checks at a
+// time per user: the saved ones, or those of ?hostname=, given as many times as needed, so a name
+// can be checked before it is saved.
 func (s *server) checkAppDomainsHandler() gin.HandlerFunc {
 	return http.Send(s, func(ctx *gin.Context) error {
 		uid, _ := domain.CurrentUser(ctx.Request.Context()).TryGet()
@@ -100,6 +101,7 @@ func (s *server) checkAppDomainsHandler() gin.HandlerFunc {
 		result, err := bus.Send(s.bus, ctx.Request.Context(), check_app_domains.Query{
 			AppID:       ctx.Param("id"),
 			Environment: environmentOrProduction(ctx.Query("environment")),
+			Hostnames:   ctx.QueryArray("hostname"),
 		})
 
 		if err != nil {

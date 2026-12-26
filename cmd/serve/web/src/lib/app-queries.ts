@@ -1,5 +1,6 @@
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
-import { api, apiText } from './api';
+import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { ApiError, api, apiText } from './api';
+import { isSettled } from './hostname';
 import {
 	REFRESH,
 	SIDEBAR_REFRESH,
@@ -71,16 +72,33 @@ export type AppChange = Partial<Record<Environment, SentEnvironment>> & {
 };
 
 export type DomainStatus = {
+	/** Empty when the name isn't saved. */
 	service: string;
 	hostname: string;
 	unicode: string;
-	dns: 'points_here' | 'behind_cloudflare' | 'points_elsewhere' | 'no_record' | 'unknown';
+	dns:
+		| 'points_here'
+		| 'behind_cloudflare'
+		| 'points_partly'
+		| 'points_elsewhere'
+		| 'no_record'
+		| 'unknown';
 	addresses: string[];
+	/** For how many seconds some visitors may still get an older answer. */
+	propagating?: number;
 	caa: 'caa_ok' | 'caa_blocks' | 'caa_unknown';
 	caa_issuers?: string[];
+	/** The only ways Let's Encrypt may prove the name, when the one of checkship isn't among them. */
+	caa_methods?: string[];
+	/** Only one account at Let's Encrypt may ask, maybe not the one of checkship. */
+	caa_account?: boolean;
+	/** Port 80 of the target, where Let's Encrypt asks. */
+	http_port?: 'open' | 'closed';
+	/** Behind Cloudflare: whether Cloudflare reaches the target. */
+	edge?: 'ok' | 'unreachable' | 'unknown';
 	/** Cloudflare answers for its zone, so checkship can set it up there. */
 	cloudflare_dns?: boolean;
-	certificate?: 'certificate_ok' | 'default_certificate' | 'unreachable';
+	certificate?: 'certificate_ok' | 'certificate_expiring' | 'default_certificate' | 'unreachable';
 	issuer?: string;
 	expires_at?: string;
 };
@@ -170,6 +188,8 @@ export type Volumes = { target: string; volumes: Volume[]; skipped: SkippedMount
 
 /** How often a deployment that runs is asked for. */
 const RUNNING_REFRESH = 2_500;
+/** A DNS record is changed by hand elsewhere, so there is no hurry. */
+const DOMAINS_REFRESH = 15_000;
 
 export const isUnfinished = ({ state }: Deployment) =>
 	['running', 'waiting'].includes(deploymentOutcome(state));
@@ -260,14 +280,39 @@ export const volumesOf = (app: string, environment: Environment) => ({
 export const useVolumes = (app: string, environment: Environment, enabled = true) =>
 	useQuery({ ...volumesOf(app, environment), enabled });
 
-export const useDomainsCheck = (app: string, environment: Environment, enabled: boolean) =>
-	useQuery({
-		queryKey: ['apps', app, 'domains', environment],
-		queryFn: () =>
-			api<DomainsCheck>('GET', `/apps/${app}/domains/check?environment=${environment}`),
-		staleTime: 60_000,
-		enabled
+/**
+ * Checks these names, saved or not. Live, it asks again until each of them works, but not while the
+ * page is hidden.
+ */
+export const useDomainsCheck = (
+	app: string,
+	environment: Environment,
+	names: string[],
+	isLive = false
+) => {
+	const asked = [...names].sort();
+	const query = new URLSearchParams([
+		['environment', environment],
+		...asked.map((name) => ['hostname', name])
+	]);
+	return useQuery({
+		// Not under 'apps': what waits for those to be fresh must not wait for DNS.
+		queryKey: ['domains', app, environment, asked],
+		// Names added one after the other: only the last check counts.
+		queryFn: ({ signal }) =>
+			api<DomainsCheck>('GET', `/apps/${app}/domains/check?${query}`, undefined, signal),
+		// The server takes a few checks at a time.
+		retry: (count, error) =>
+			count < (error instanceof ApiError && error.code === 'too_many_streams' ? 8 : 1),
+		retryDelay: 1_000,
+		staleTime: DOMAINS_REFRESH,
+		enabled: names.length > 0,
+		// What is known of the other names stays while a new one is checked.
+		placeholderData: keepPreviousData,
+		refetchInterval: ({ state: { data } }) =>
+			isLive && !(data && isSettled(data)) ? DOMAINS_REFRESH : false
 	});
+};
 
 export const useBackups = (app: string) =>
 	useQuery({

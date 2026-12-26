@@ -67,7 +67,7 @@ The [Backups](/reference/backups#api) page describes their bodies.
 
 On `PATCH`, an environment sent without `domains` keeps its domains, and `{}` removes them. Errors are `validation_failed` with a field per domain (`production.domains.web.0`): `invalid_hostname`, `domain_duplicated`, `domain_reserved_by_target`, `domain_reserved`, `domain_already_used` (its detail names the application, `{"app": "blog"}`), `too_many_domains` and `custom_domains_need_automatic_proxy`. `GET /apps/:id` returns them under `production.domains` and `staging.domains`.
 
-`GET /apps/:id/domains/check?environment=production` checks the saved domains (cookie or API key; a few checks at a time per user, `429` otherwise):
+`GET /apps/:id/domains/check?environment=production` checks the saved domains (cookie or API key; a few checks at a time per user, `429` otherwise). With `hostname`, repeated up to 50 times, it checks those names instead, saved or not (`&hostname=shop.acme.com&hostname=acme.com`); a wrong one is `validation_failed` on `hostname.<index>`:
 
 ```json
 {
@@ -82,6 +82,7 @@ On `PATCH`, an environment sent without `domains` keeps its domains, and `{}` re
       "dns": "points_here",
       "addresses": ["203.0.113.10"],
       "caa": "caa_ok",
+      "http_port": "open",
       "certificate": "certificate_ok",
       "issuer": "Let's Encrypt",
       "expires_at": "2027-02-18T10:00:00Z"
@@ -90,7 +91,15 @@ On `PATCH`, an environment sent without `domains` keeps its domains, and `{}` re
 }
 ```
 
-`dns` is `points_here`, `behind_cloudflare`, `points_elsewhere`, `no_record` or `unknown`; `cloudflare_dns` is `true` when the domain's nameservers are Cloudflare's; `caa` is `caa_ok`, `caa_blocks` (with `caa_issuers`) or `caa_unknown`; `certificate` (https targets, domains pointing here) is `certificate_ok`, `default_certificate` or `unreachable`. Deployment services list their `domains` and their `urls`, custom domains first.
+- `service` is empty for a name that isn't saved.
+- `dns` is `points_here`, `behind_cloudflare`, `points_partly`, `points_elsewhere`, `no_record` or `unknown`. It comes from the domain's own nameservers when they answer; `propagating` is then for how many seconds resolvers may still give an older answer.
+- `cloudflare_dns` is `true` when the domain's nameservers are Cloudflare's.
+- `caa` is `caa_ok`, `caa_blocks` (with `caa_issuers`, and `caa_methods` when Let's Encrypt may only use those) or `caa_unknown`. `caa_account` is `true` when only one account may ask.
+- `http_port` (domains pointing here) is `open` or `closed`: port 80 of the target, seen from checkship's server.
+- `edge` (domains behind Cloudflare) is `ok`, `unreachable` when Cloudflare can't reach the target, or `unknown`.
+- `certificate` (https targets, domains pointing here) is `certificate_ok`, `certificate_expiring` (less than 14 days left), `default_certificate` or `unreachable`, the worst one when the target has several addresses.
+
+Deployment services list their `domains` and their `urls`, custom domains first.
 
 ## Connect Cloudflare {#cloudflare}
 

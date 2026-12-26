@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net"
 	"os"
+	"slices"
 	"strings"
 
 	"math/rand/v2"
@@ -51,6 +52,23 @@ func systemCAALookup(ctx context.Context, name string) ([]caaRecord, error) {
 	}
 
 	return nil, nil
+}
+
+// Whether an answer is the one to a question, and says something: "no such name" does.
+func checkHeader(header dnsmessage.Header, id uint16) error {
+	if header.ID != id || !header.Response {
+		return errors.New("unexpected dns answer")
+	}
+
+	if header.Truncated {
+		return errors.New("truncated dns answer")
+	}
+
+	if header.RCode != dnsmessage.RCodeSuccess && header.RCode != dnsmessage.RCodeNameError {
+		return errors.New("dns error: " + header.RCode.String())
+	}
+
+	return nil
 }
 
 func queryCAA(ctx context.Context, servers []string, name string) ([]caaRecord, error) {
@@ -125,16 +143,8 @@ func parseCAA(answer []byte, id uint16) ([]caaRecord, error) {
 		return nil, err
 	}
 
-	if header.ID != id || !header.Response {
-		return nil, errors.New("unexpected dns answer")
-	}
-
-	if header.Truncated {
-		return nil, errors.New("truncated dns answer")
-	}
-
-	if header.RCode != dnsmessage.RCodeSuccess && header.RCode != dnsmessage.RCodeNameError {
-		return nil, errors.New("dns error: " + header.RCode.String())
+	if err = checkHeader(header, id); err != nil {
+		return nil, err
 	}
 
 	if err = parser.SkipAllQuestions(); err != nil {
@@ -191,29 +201,73 @@ func decodeCAA(data []byte) (caaRecord, bool) {
 	}, true
 }
 
-// Whether Let's Encrypt may issue a (non wildcard) certificate under these records, and the CAs
-// they allow. Without any "issue" record every CA may (RFC 8659 §4.2).
-func allowsLetsEncrypt(records []caaRecord) (bool, []string) {
-	var issuers []string
+// What the CAA records of a domain mean for the certificates checkship asks for: from Let's
+// Encrypt, proving the domain over HTTP (http-01).
+type caaVerdict struct {
+	allowed bool
+	issuers []string // The authorities allowed, when Let's Encrypt isn't
+	methods []string // The only ways Let's Encrypt may prove the domain, when http-01 isn't one
+	account bool     // Only a given Let's Encrypt account may, and checkship can't tell if it's its own
+}
+
+// Reads the records that allow a (non wildcard) certificate. Without any "issue" record every
+// authority may give one (RFC 8659 §4.2). One can also be limited to some ways of proving the
+// domain and to an account (RFC 8657): "letsencrypt.org; validationmethods=dns-01".
+func readCAA(records []caaRecord) caaVerdict {
+	var (
+		verdict caaVerdict
+		isThere bool
+	)
 
 	for _, record := range records {
 		if record.tag != "issue" {
 			continue
 		}
 
-		issuer := strings.TrimSpace(strings.SplitN(record.value, ";", 2)[0])
-		issuers = append(issuers, issuer)
+		isThere = true
+		parts := strings.Split(record.value, ";")
+		issuer := strings.TrimSpace(parts[0])
 
-		if strings.EqualFold(issuer, "letsencrypt.org") {
-			return true, nil
+		if !strings.EqualFold(issuer, "letsencrypt.org") {
+			verdict.issuers = append(verdict.issuers, issuer)
+			continue
 		}
+
+		var (
+			methods []string
+			account bool
+		)
+
+		for _, part := range parts[1:] {
+			key, value, _ := strings.Cut(part, "=")
+
+			switch strings.ToLower(strings.TrimSpace(key)) {
+			case "validationmethods":
+				for _, method := range strings.Split(value, ",") {
+					methods = append(methods, strings.ToLower(strings.TrimSpace(method)))
+				}
+			case "accounturi":
+				account = true
+			}
+		}
+
+		if len(methods) > 0 && !slices.Contains(methods, "http-01") {
+			verdict.methods = append(verdict.methods, methods...)
+			continue
+		}
+
+		if !account {
+			return caaVerdict{allowed: true}
+		}
+
+		verdict.account = true
 	}
 
-	if len(issuers) == 0 {
-		return true, nil
+	if !isThere || verdict.account {
+		return caaVerdict{allowed: true, account: verdict.account}
 	}
 
-	return false, issuers
+	return verdict
 }
 
 func nameservers(path string) ([]string, error) {
