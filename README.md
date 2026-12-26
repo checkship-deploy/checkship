@@ -15,6 +15,16 @@ Docker is the only backend supported at the moment.
 
 ## Getting started
 
+On a Linux server, one command installs Docker if it is missing, then **checkship**. Run it again to update:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/checkship-deploy/checkship/main/install.sh | sudo sh
+```
+
+With a domain, the dashboard and your applications get https: see the [installation guide](docs/guide/installation.md#one-command).
+
+To try it on your own computer, with Docker already there:
+
 ```sh
 docker run -d \
   -e "ADMIN_EMAIL=admin@example.com" \

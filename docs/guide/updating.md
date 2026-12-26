@@ -18,6 +18,14 @@ The first update to a version with **Settings › Devices** signs every device o
 Versions that move backups to another storage have a new job, `deployment.command.move_backups`. It needs nothing from you, unless every runner in your configuration lists its `jobs`: add it to one of them, or **checkship** doesn't start. See [runners](/guide/configuration#runners).
 :::
 
+## With the install command {#one-command}
+
+Run it again. It downloads the latest version, or the one given with `--version`, and keeps your data, your domain and your port:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/checkship-deploy/checkship/main/install.sh | sudo sh
+```
+
 ## With Compose
 
 Go where the initial `compose.yml` file has been created and run:
