@@ -12,6 +12,11 @@ import (
 	"github.com/docker/go-connections/nat"
 )
 
+// The proxy of every automatic target, pinned: Compose doesn't pull a tag the target already
+// has, so a moving one such as v3.8 would keep the build it first got, security fixes missed.
+// Bump sqlite.ProxyRevision with it, or targets already set up keep the previous version.
+const proxyImage = "traefik:v3.8.3"
+
 const (
 	proxyService            = "proxy"
 	httpMainEntryPoint      = "http"
@@ -108,10 +113,18 @@ func (b *proxyProjectBuilder) createComposeProject() {
 	b.proxy = types.ServiceConfig{
 		Name:    proxyService,
 		Labels:  b.labels,
-		Image:   "traefik:v2.11",
+		Image:   proxyImage,
 		Restart: types.RestartPolicyUnlessStopped,
+		// It faces the internet and holds the Docker socket: nothing it doesn't need. It only
+		// writes certificates, in their volume, and only needs to listen on ports under 1024.
+		ReadOnly:    true,
+		CapDrop:     []string{"ALL"},
+		CapAdd:      []string{"NET_BIND_SERVICE"},
+		SecurityOpt: []string{"no-new-privileges:true"},
 		Command: types.ShellCommand{
 			// "--api.insecure=true",
+			// Traefik labels people wrote in their compose files for v2 keep their meaning
+			"--core.defaultrulesyntax=v2",
 			"--providers.docker",
 			"--providers.docker.network=" + b.networkName,
 			"--providers.docker.constraints=(Label(`" + TargetLabel + "`, `" + b.target + "`) && (Label(`" + CustomEntrypointsLabel + "`, `true`) || LabelRegex(`" + SubdomainLabel + "`, `.+`))) || Label(`" + ExposedLabel + "`, `true`)",

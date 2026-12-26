@@ -16,7 +16,9 @@ import (
 //
 //   - 1 (seelf#5): certificates through the HTTP-01 challenge instead of TLS-ALPN-01, so domains
 //     behind a CDN ending TLS itself (Cloudflare's proxy) can get one.
-const ProxyRevision = 1
+//   - 2: Traefik v3.8.3 pinned instead of the v2.11 tag (out of security support, and never
+//     pulled again once on the target), in a container with fewer rights.
+const ProxyRevision = 2
 
 type (
 	TargetsStore interface {
