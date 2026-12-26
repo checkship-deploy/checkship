@@ -101,10 +101,33 @@ jobs:
         id: deployment
         uses: actions/deploy-pages@v4
 
+  image: # What the release publishes, built before it is merged
+    name: Image
+    if: github.ref_name != 'main' && github.ref_name != 'next'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v2
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v2
+
+      - name: Build
+        uses: docker/build-push-action@v4
+        with:
+          context: .
+          push: false
+          platforms: linux/amd64,linux/arm64/v8
+          cache-from: type=gha
+
   release:
     name: Release
     if: github.ref_name == 'main' || github.ref_name == 'next'
     runs-on: ubuntu-latest
+    timeout-minutes: 45 # A build that hangs fails, instead of holding the release for hours
     needs: [backend, web]
     steps:
       - uses: actions/checkout@v4
