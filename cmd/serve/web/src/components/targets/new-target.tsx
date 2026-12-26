@@ -29,8 +29,10 @@ import {
 	checkTarget,
 	connection,
 	dockerOf,
+	openedAt,
 	parseAddress,
 	refusedFields,
+	suggestAddress,
 	type Draft,
 	type TargetField
 } from '@/lib/targets';
@@ -156,7 +158,12 @@ export function NewTarget({ targets }: { targets: Target[] }) {
 								)}
 							</>
 						)}
-						{step === 1 && <Address {...props} />}
+						{step === 1 && (
+							<Address
+								{...props}
+								suggestion={suggestAddress(draft.kind === 'ssh' ? draft.host : openedAt())}
+							/>
+						)}
 						{step === 2 && (
 							<>
 								<Name {...props} hint={words.nameHint} />

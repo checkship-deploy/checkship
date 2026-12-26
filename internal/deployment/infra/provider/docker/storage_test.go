@@ -1,12 +1,18 @@
 package docker
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"testing"
 
 	"github.com/checkship-deploy/checkship/internal/deployment/domain"
 	"github.com/checkship-deploy/checkship/pkg/assert"
+	"github.com/checkship-deploy/checkship/pkg/must"
+	dockertypes "github.com/docker/docker/api/types"
+	"github.com/docker/docker/api/types/container"
+	"github.com/docker/docker/api/types/network"
+	dclient "github.com/docker/docker/client"
 )
 
 func testLocalTarget(t *testing.T) domain.Target {
@@ -41,7 +47,7 @@ func Test_StoragePublishAddress(t *testing.T) {
 
 func Test_StorageProjectUsesBuiltinImageAndPersistentVolume(t *testing.T) {
 	target := testLocalTarget(t)
-	project, endpoints := storageProject(target, domain.BuiltinStorageSpec{AccessKey: "key", SecretKey: "secret"})
+	project, endpoints := storageProject(target, domain.BuiltinStorageSpec{AccessKey: "key", SecretKey: "secret"}, true)
 	service := project.Services[storageService]
 
 	assert.Equal(t, BuiltinStorageImage, service.Image)
@@ -63,7 +69,7 @@ func Test_NextFreePort(t *testing.T) {
 
 func Test_PublishStorageAndDetectPortConflicts(t *testing.T) {
 	target := testLocalTarget(t)
-	project, _ := storageProject(target, domain.BuiltinStorageSpec{})
+	project, _ := storageProject(target, domain.BuiltinStorageSpec{}, true)
 	publishStorage(project, "127.0.0.1", 7072)
 	ports := project.Services[storageService].Ports
 
@@ -81,4 +87,70 @@ func Test_LocalDockerSocket(t *testing.T) {
 	assert.True(t, localDockerSocket("npipe:////./pipe/docker_engine"))
 	assert.False(t, localDockerSocket("tcp://docker.example.test:2375"))
 	assert.False(t, localDockerSocket("ssh://user@docker.example.test"))
+}
+
+func Test_StorageRouteOnTheProxy(t *testing.T) {
+	target := testLocalTarget(t)
+	assert.Nil(t, target.ExposeServicesAutomatically(
+		domain.NewTargetUrlRequirement(must.Panic(domain.TargetUrlFrom("http://203.0.113.7.sslip.io")), true)))
+
+	// Reached without the proxy on this machine: it is not opened to visitors, and doesn't wait for the proxy
+	project, endpoints := storageProject(target, domain.BuiltinStorageSpec{}, true)
+	assert.HasLength(t, 1, endpoints)
+	assert.False(t, bool(project.Networks["default"].External))
+	_, isRouted := project.Services[storageService].Labels[SubdomainLabel]
+	assert.False(t, isRouted)
+
+	project, endpoints = storageProject(target, domain.BuiltinStorageSpec{}, false)
+	assert.HasLength(t, 2, endpoints)
+	assert.Equal(t, "s3.203.0.113.7.sslip.io", endpoints[1].Address)
+	assert.True(t, bool(project.Networks["default"].External))
+}
+
+type fakeApi struct {
+	dclient.APIClient
+	containers   []dockertypes.Container
+	attached     map[string]network.EndpointResource
+	disconnected []string
+	removed      []string
+}
+
+func (f *fakeApi) ContainerList(context.Context, container.ListOptions) ([]dockertypes.Container, error) {
+	return f.containers, nil
+}
+
+func (f *fakeApi) NetworkInspect(context.Context, string, network.InspectOptions) (network.Inspect, error) {
+	return network.Inspect{Containers: f.attached}, nil
+}
+
+func (f *fakeApi) NetworkDisconnect(_ context.Context, _ string, id string, _ bool) error {
+	f.disconnected = append(f.disconnected, id)
+	return nil
+}
+
+func (f *fakeApi) NetworkRemove(_ context.Context, id string) error {
+	f.removed = append(f.removed, id)
+	return nil
+}
+
+func Test_ExplainPortTaken(t *testing.T) {
+	c := &client{api: &fakeApi{containers: []dockertypes.Container{
+		{Names: []string{"/nginx-proxy"}, Ports: []dockertypes.Port{{PublicPort: 80}}},
+	}}}
+
+	for message, expected := range map[string]string{
+		"Bind for 0.0.0.0:80 failed: port is already allocated":                               "Bind for 0.0.0.0:80 failed: port is already allocated (port 80 is used by the container nginx-proxy)",
+		"failed to bind host port for 0.0.0.0:443:172.18.0.2:443/tcp: address already in use": "failed to bind host port for 0.0.0.0:443:172.18.0.2:443/tcp: address already in use",
+		"pull access denied": "pull access denied",
+	} {
+		assert.Equal(t, expected, explainPortTaken(context.Background(), c, errors.New(message)).Error())
+	}
+}
+
+func Test_RemoveNetworkStillInUse(t *testing.T) {
+	api := &fakeApi{attached: map[string]network.EndpointResource{"checkship-id": {}}}
+
+	assert.Nil(t, (&client{api: api}).removeNetwork(context.Background(), "gateway"))
+	assert.DeepEqual(t, []string{"checkship-id"}, api.disconnected)
+	assert.DeepEqual(t, []string{"gateway"}, api.removed)
 }

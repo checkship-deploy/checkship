@@ -34,7 +34,7 @@ For this quickstart, we'll run **checkship** on the local Docker engine. To host
 Launching **checkship** takes one command:
 
 ```sh
-docker run -d -e "ADMIN_EMAIL=admin@example.com" -e "ADMIN_PASSWORD=admin" -v "/var/run/docker.sock:/var/run/docker.sock" -p "8080:8080" ghcr.io/checkship-deploy/checkship
+docker run -d -e "ADMIN_EMAIL=admin@example.com" -e "ADMIN_PASSWORD=admin" -e "LOCAL_TARGET_URL=http://docker.localhost" -v "/var/run/docker.sock:/var/run/docker.sock" -p "8080:8080" ghcr.io/checkship-deploy/checkship
 ```
 
 This starts a **checkship** instance and **creates an admin account** with these credentials **if no account exists yet** (otherwise they are ignored).
@@ -50,18 +50,11 @@ You land on the **Overview**. It stays empty until your first deployment and sho
 <img class="screenshot light-only" src="/screenshots/first-run-light.webp" alt="The empty Overview page listing three steps: add a target, create an application, deploy it" width="1440" height="900" />
 <img class="screenshot dark-only" src="/screenshots/first-run-dark.webp" alt="The empty Overview page listing three steps: add a target, create an application, deploy it" width="1440" height="900" />
 
-## Configure your local target
+## Your local target
 
-On first start, **checkship** creates a local target called **This machine** for its built-in backup storage. Reuse that target for the quickstart application and give it a root URL so **checkship** can expose application domains.
+On first start, **checkship** creates a target called **This machine**: the place where applications run, here your own Docker engine. `LOCAL_TARGET_URL` gave it its root address, so there is nothing to set up. Every application gets a subdomain of it, here `http://<app>.docker.localhost`, which only opens on this computer.
 
-Open the [Targets page](http://localhost:8080/targets), select **This machine**, open its **Settings** tab and click **Change** next to **Address**:
-
-- Choose **checkship does it** and set the **Root address** to `http://docker.localhost`. Every application gets a subdomain of it, here `http://<app>.docker.localhost`. With an `https` URL, certificates are issued automatically.
-
-<img class="screenshot light-only" src="/screenshots/new-target-light.webp" alt="The New target form with the name local, This machine selected and the root URL http://docker.localhost" width="1440" height="900" />
-<img class="screenshot dark-only" src="/screenshots/new-target-dark.webp" alt="The New target form with the name local, This machine selected and the root URL http://docker.localhost" width="1440" height="900" />
-
-Save the target. **checkship** [prepares it](/reference/targets#configuration) and deploys or updates the proxy that routes your application URLs (Traefik). After a few seconds, it is **Ready**.
+Open the [Targets page](http://localhost:8080/targets) and select **This machine**. **checkship** [prepares it](/reference/targets#configuration) and starts the proxy that routes your application URLs (Traefik). After a few seconds, it is **Ready**. If port 80 is taken, the page says so and how to fix it. You can change the address at any time in its **Settings** tab.
 
 ## Create your first application
 

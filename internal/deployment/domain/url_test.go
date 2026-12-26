@@ -35,6 +35,33 @@ func Test_Url(t *testing.T) {
 		}
 	})
 
+	t.Run("should only take as the address of a target what the proxy can route on", func(t *testing.T) {
+		for raw, expected := range map[string]string{
+			"http://docker.localhost":         "http://docker.localhost",
+			" https://Apps.Example.com:8443 ": "https://apps.example.com:8443",
+			"http://203.0.113.7.sslip.io":     "http://203.0.113.7.sslip.io",
+			"https://exämple.com":             "https://xn--exmple-cua.com",
+			"localhost:80":                    "",
+			"ftp://example.com":               "",
+			"http://":                         "",
+			"http://a`b.com":                  "",
+			"http://[::1]":                    "",
+			"example.com":                     "",
+		} {
+			t.Run(raw, func(t *testing.T) {
+				u, err := domain.TargetUrlFrom(raw)
+
+				if expected == "" {
+					assert.ErrorIs(t, domain.ErrInvalidUrl, err)
+					return
+				}
+
+				assert.Nil(t, err)
+				assert.Equal(t, expected, u.String())
+			})
+		}
+	})
+
 	t.Run("should get wether its a secure url or not", func(t *testing.T) {
 		httpUrl := must.Panic(domain.UrlFrom("http://something.com"))
 		httpsUrl := must.Panic(domain.UrlFrom("https://something.com"))

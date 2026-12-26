@@ -73,6 +73,7 @@ type (
 		LegacyRunners legacyRunnersEnvironment `yaml:"-"` // Deprecated RUNNERS_* variables
 
 		appExposedUrl         monad.Maybe[domain.Url]
+		localTargetUrl        monad.Maybe[domain.Url]
 		warnings              []string // Logged once the logger is configured
 		deploymentDirTemplate *template.Template
 		backupMaxUploadSize   int64
@@ -119,9 +120,10 @@ type (
 
 	// internalConfiguration fields not read from the configuration file and use only during specific steps
 	internalConfiguration struct {
-		Email     string `env:"CHECKSHIP_ADMIN_EMAIL,ADMIN_EMAIL"`
-		Password  string `env:"CHECKSHIP_ADMIN_PASSWORD,ADMIN_PASSWORD"`
-		ExposedOn string `env:"EXPOSED_ON"` // Container name and default target url (ie. http://checkship@docker.localhost)
+		Email          string `env:"CHECKSHIP_ADMIN_EMAIL,ADMIN_EMAIL"`
+		Password       string `env:"CHECKSHIP_ADMIN_PASSWORD,ADMIN_PASSWORD"`
+		ExposedOn      string `env:"EXPOSED_ON"`       // Container name and default target url (ie. http://checkship@docker.localhost)
+		LocalTargetUrl string `env:"LOCAL_TARGET_URL"` // Address of the target checkship creates for its own machine (ie. http://203.0.113.7.sslip.io)
 	}
 )
 
@@ -210,6 +212,7 @@ func (c *configuration) Initialize(logger log.ConfigurableLogger, path string) e
 func (c *configuration) DataDir() string                           { return c.Data.Path }
 func (c *configuration) DeploymentDirTemplate() *template.Template { return c.deploymentDirTemplate }
 func (c *configuration) AppExposedUrl() monad.Maybe[domain.Url]    { return c.appExposedUrl }
+func (c *configuration) LocalTargetUrl() monad.Maybe[domain.Url]   { return c.localTargetUrl }
 func (c *configuration) DefaultEmail() string                      { return c.Private.Email }
 func (c *configuration) DefaultPassword() string                   { return c.Private.Password }
 func (c *configuration) Secret() []byte                            { return []byte(c.Http.Secret) }
@@ -275,6 +278,17 @@ func (c *configuration) PostLoad() error {
 			}
 
 			c.appExposedUrl.Set(url)
+
+			return nil
+		}),
+		"local_target_url": validate.If(c.Private.LocalTargetUrl != "", func() error {
+			url, err := domain.TargetUrlFrom(c.Private.LocalTargetUrl)
+
+			if err != nil {
+				return err
+			}
+
+			c.localTargetUrl.Set(url)
 
 			return nil
 		}),

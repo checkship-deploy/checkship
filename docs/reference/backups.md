@@ -122,11 +122,13 @@ To reach it, **checkship** tries these addresses in order and keeps the first th
 
 | Address                  | When it works                                                                                               |
 | ------------------------ | ----------------------------------------------------------------------------------------------------------- |
-| `checkship-storage:7070` | **checkship** runs in a container on the same Docker engine; checkship joins the storage network           |
-| `s3.<target host>`       | The target has a URL: its proxy routes `s3.` of its domain to the storage, over HTTPS if the target uses it |
+| `checkship-storage:7070` | **checkship** runs in a container on the same Docker engine; checkship joins the storage's own network          |
+| `s3.<target host>`       | A remote target with a URL: its proxy routes `s3.` of its domain to the storage, over HTTPS if it uses it   |
 | `127.0.0.1:<port>`       | A local target, with **checkship** running directly on the Docker host; the port may move if occupied        |
 | `<target host>:<port>`   | A remote target without a URL; its Docker host publishes the gateway port for checkship to reach             |
 
+
+On this machine, the storage is not reachable from outside: only **checkship** is on its network.
 
 A remote target without a URL has the gateway on one port of its host, over plain HTTP. Give the target a URL with HTTPS, or keep that port inside a private network.
 

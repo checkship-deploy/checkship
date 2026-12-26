@@ -18,6 +18,7 @@ import (
 	"github.com/docker/docker/api/types/network"
 	"github.com/docker/docker/api/types/volume"
 	dclient "github.com/docker/docker/client"
+	"github.com/docker/docker/errdefs"
 )
 
 // Wraps a docker API client and compose service and expose some utility methods.
@@ -151,7 +152,7 @@ func (c *client) RemoveResources(ctx context.Context, criteria filters.Args) err
 	}
 
 	for _, network := range networks {
-		if err = c.api.NetworkRemove(ctx, network.ID); err != nil {
+		if err = c.removeNetwork(ctx, network.ID); err != nil {
 			return err
 		}
 	}
@@ -176,6 +177,28 @@ func (c *client) RemoveResources(ctx context.Context, criteria filters.Args) err
 	}
 
 	return nil
+}
+
+// Docker refuses to remove a network that is still in use. What is left on it once the containers
+// of the resources are gone is checkship itself (JoinLocal), or something the user attached.
+func (c *client) removeNetwork(ctx context.Context, id string) error {
+	info, err := c.api.NetworkInspect(ctx, id, network.InspectOptions{})
+
+	if errdefs.IsNotFound(err) {
+		return nil
+	}
+
+	if err != nil {
+		return err
+	}
+
+	for containerID := range info.Containers {
+		if err = c.api.NetworkDisconnect(ctx, id, containerID, true); err != nil && !errdefs.IsNotFound(err) {
+			return err
+		}
+	}
+
+	return c.api.NetworkRemove(ctx, id)
 }
 
 func (c *client) Close() error {

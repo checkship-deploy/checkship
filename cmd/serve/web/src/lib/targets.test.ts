@@ -4,8 +4,12 @@ import {
 	checkTarget,
 	connection,
 	dockerOf,
+	movedTo,
 	parseAddress,
+	readyMade,
 	refusedFields,
+	setupProblem,
+	suggestAddress,
 	targetState,
 	usesOf,
 	type Draft
@@ -73,6 +77,51 @@ test.each([
 	expect(parseAddress(typed)?.host).toBe(host);
 });
 
+test.each([
+	['localhost', 'http://docker.localhost'],
+	['127.0.0.1', 'http://docker.localhost'],
+	[' 203.0.113.7 ', 'http://203.0.113.7.sslip.io'],
+	['checkship.example.com', null],
+	['', null]
+])('without a domain, a server at %s', (server, address) => {
+	expect(suggestAddress(server)).toBe(address);
+});
+
+test('a root address that needs no DNS', () => {
+	expect(readyMade('http://203.0.113.7.sslip.io')).toBe('sslip');
+	expect(readyMade('http://docker.localhost:8090')).toBe('localhost');
+	expect(readyMade('https://apps.example.com')).toBeNull();
+	expect(readyMade(null)).toBeNull();
+});
+
+test('an automatic address that is not the one this machine is opened at', () => {
+	const local = (url: string | null) => target({ url, provider: { kind: 'docker', data: {} } });
+	const automatic = local('http://10.0.0.5.sslip.io');
+	expect(movedTo(automatic, '203.0.113.7')).toBe('203.0.113.7');
+	expect(movedTo(local('http://203.0.113.7.sslip.io'), '203.0.113.7')).toBeNull();
+	// Through a VPN, a tunnel or a name: that says nothing of what visitors use.
+	for (const opened of ['192.168.1.2', '100.101.1.2', 'localhost', 'checkship.example.com']) {
+		expect(movedTo(automatic, opened)).toBeNull();
+	}
+	expect(movedTo(local('https://apps.example.com'), '203.0.113.7')).toBeNull();
+	expect(movedTo(local(null), '203.0.113.7')).toBeNull();
+	expect(movedTo(target({ url: 'http://10.0.0.5.sslip.io' }), '203.0.113.7')).toBeNull();
+});
+
+test.each([
+	['Bind for 0.0.0.0:80 failed: port is already allocated', { kind: 'port', port: '80' }],
+	[
+		'failed to bind host port for 0.0.0.0:443:172.18.0.2:443/tcp: address already in use',
+		{ kind: 'port', port: '443' }
+	],
+	['listen tcp6 [::]:80: bind: address already in use', { kind: 'port', port: '80' }],
+	['toomanyrequests: You have reached your pull rate limit', { kind: 'download' }],
+	['Cannot connect to the Docker daemon', { kind: 'other' }],
+	[null, { kind: 'other' }]
+])('a setup that failed with %s', (error, problem) => {
+	expect(setupProblem(error)).toEqual(problem);
+});
+
 test('a complete form has no problems', () => {
 	expect(check({})).toEqual({});
 	expect(check({ kind: 'local', host: '', proxy: 'own', url: '' })).toEqual({});
@@ -88,6 +137,7 @@ test.each([
 	[{ port: '65536' }, { port: 'badPort' }],
 	[{ key: 'ssh-ed25519 AAAA' }, { key: 'badKey' }],
 	[{ url: 'new' }, { url: 'badUrl' }],
+	[{ url: 'http://203.0.113.7:8090' }, { url: 'ipUrl' }],
 	[{ url: 'https://eu.example.com/' }, { url: 'knownUrl' }],
 	[{ name: '' }, { name: 'noName' }]
 ])('%o is refused', (changes, problems) => {

@@ -101,6 +101,59 @@ test('settings change in place, and the old address still opens them', async ({ 
 	expect(saved.provider.data.port).toBe(2222);
 });
 
+test('a target without an address gets one that works without a domain', async ({ page }) => {
+	const errors = watchErrors(page);
+	await openSignedIn(page, '/targets/');
+	const answer = await page.request.post('/api/v1/targets', {
+		data: { name: 'by-ip', docker: { host: '127.0.0.9', port: 1 } }
+	});
+	expect(answer.ok()).toBe(true);
+	const { id } = await answer.json();
+	const read = async () => (await page.request.get(`/api/v1/targets/${id}`)).json();
+	await expect.poll(async () => (await read()).state.status, { timeout: 30_000 }).toBe(1);
+
+	await page.goto(`/targets/${id}/`);
+	const main = detail(page);
+	await expect(main.getByText('Applications get no address from checkship.')).toBeVisible();
+	await main.getByRole('link', { name: 'Set an address' }).click();
+	await expect(page).toHaveURL(new RegExp(`/targets/${id}/settings/\\?change=address$`));
+
+	await main.getByRole('radio', { name: 'checkship does it' }).check();
+	const address = main.getByRole('textbox', { name: 'Root address' });
+	await address.fill('http://127.0.0.9');
+	await main.getByRole('button', { name: 'Save', exact: true }).click();
+	await expect(main.getByText("which an IP address can't have")).toBeVisible();
+	await main.getByRole('button', { name: 'Use http://docker.localhost' }).click();
+	await expect(address).toHaveValue('http://docker.localhost');
+	await main.getByRole('button', { name: 'Save', exact: true }).click();
+	await expect(page.getByText('Saved. The target is being set up again.')).toBeVisible();
+	expect((await read()).url).toBe('http://docker.localhost');
+
+	expect(errors).toEqual([]);
+});
+
+test('a port that is taken: which one, and the two ways out', async ({ page }) => {
+	await openSignedIn(page, '/targets/');
+	const id = await addTarget(page, 'port-taken');
+	const error =
+		'driver failed programming external connectivity: Bind for 0.0.0.0:80 failed: port is already allocated (port 80 is used by the container my-nginx)';
+	await page.route('**/api/v1/targets', async (route) => {
+		const targets: { id: string }[] = await (await route.fetch()).json();
+		const taken = { url: 'http://203.0.113.7.sslip.io', state: { status: 1, error_code: error } };
+		await route.fulfill({
+			json: targets.map((target) => (target.id === id ? { ...target, ...taken } : target))
+		});
+	});
+	await page.goto(`/targets/${id}/`);
+	const main = detail(page);
+	await expect(main.getByText('used by the container my-nginx')).toBeVisible();
+	await expect(main.getByText('Another program already uses port 80')).toBeVisible();
+	await expect(main.getByText('sudo ss -ltnp "sport = :80"')).toBeVisible();
+	await expect(main.getByRole('button', { name: 'Set up again' })).toBeVisible();
+	await main.getByRole('link', { name: 'Change the address' }).click();
+	await expect(main.getByRole('radio', { name: 'I do it myself' })).toBeVisible();
+});
+
 test('a target that is used stays, a free one goes after its name is typed', async ({ page }) => {
 	const errors = watchErrors(page);
 	await openSignedIn(page, '/targets/');

@@ -17,6 +17,8 @@ Installs checkship in $DIR, or updates it. Run it again at any time to update.
 
   --domain example.com  Serve the dashboard on https://checkship.example.com and
                         applications on https://<app>.example.com
+  --address http://...  Root address of the applications, when it isn't --domain
+                        (default: a name made from the IP address of this server)
   --version 2.20.0      Version to run (default: latest)
   --port 8080           Port of the dashboard (default: 8080)
   --email you@mail.com  Email of the first account (asked when missing)
@@ -29,7 +31,7 @@ EOF
 # Colors only when someone is looking
 if [ -t 1 ]; then bold=$(printf '\033[1m') green=$(printf '\033[32m') reset=$(printf '\033[0m'); else bold="" green="" reset=""; fi
 
-STEPS=7
+STEPS=8
 current=0
 step() {
 	current=$((current + 1))
@@ -37,6 +39,7 @@ step() {
 }
 ok() { printf '  %s✓%s %s\n' "$green" "$reset" "$*"; }
 say() { printf '  %s\n' "$*"; }
+warn() { printf '  %s!%s %s\n' "$bold" "$reset" "$*"; }
 die() { printf 'Error: %s\n' "$*" >&2; exit 1; }
 has() { command -v "$1" >/dev/null 2>&1; }
 
@@ -169,17 +172,147 @@ check_domain() {
 	printf '%s' "$domain" | grep -Eq '^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]([a-z0-9-]*[a-z0-9])$' ||
 		die "'$domain' is not a valid domain, expected something like example.com"
 
-	# checkship joins the network of its proxy when it starts, and can't start without it
+	wanted=https://$domain
+	# The proxy of checkship itself holds these ports once its target has an address
+	if [ "$installed" = yes ] && change_address "$domain" "$(saved CHECKSHIP_DOMAIN)"; then return 0; fi
+
+	# Versions without the local-target command: only the dashboard can change the address
 	if docker network ls --format '{{.Name}}' | grep -q '^checkship-gateway-'; then return 0; fi
 
 	if [ "$installed" = yes ] && [ "$domain" != "$(saved CHECKSHIP_DOMAIN)" ]; then
-		die "checkship already runs here without a proxy. Open the dashboard, go to Targets > This machine > Settings,
-set the address to https://$domain, wait until the target is ready, then run this again"
+		die "the version of checkship that runs here is too old to change its address. Run this without
+--domain first, which updates it, then again with --domain $domain"
 	fi
 
-	if has ss && ss -ltnH | awk '{print $4}' | grep -Eq ':(80|443)$'; then
+	if port_taken 80 || port_taken 443; then
 		die "ports 80 and 443 must be free to serve $domain, but something already listens on them"
 	fi
+}
+
+port_taken() { has ss && ss -ltnH | awk '{print $4}' | grep -q ":$1\$"; }
+
+# The program that listens on a port, when the system tells it
+port_user() {
+	name=$(docker ps --filter "publish=$1" --format '{{.Names}}' 2>/dev/null | head -n 1)
+	if [ -n "$name" ]; then echo "the container $name"; return; fi
+	if has ss; then name=$(ss -ltnpH 2>/dev/null | awk -v p=":$1\$" '$4 ~ p' | sed -n 's/.*users:(("\([^"]*\)".*/\1/p' | head -n 1); fi
+	echo "${name:-another program}"
+}
+
+# Asks the running checkship about the target of this machine. The answers are left in
+# target_state, target_address and target_error. Fails with a version that can't tell.
+local_target() {
+	answer=$(docker exec checkship ./checkship -c /checkship/data/conf.yml local-target "$@" 2>&1) || return 1
+	target_state=$(printf '%s\n' "$answer" | sed -n 's/^state=//p')
+	target_address=$(printf '%s\n' "$answer" | sed -n 's/^address=//p')
+	target_error=$(printf '%s\n' "$answer" | sed -n 's/^error=//p')
+	[ -n "$target_state" ]
+}
+
+# Gives an existing target the address asked for on the command line ($wanted). One that was set in
+# the dashboard is never replaced, nor is any without an option: $1 is what this run was given or
+# remembers, $2 what the previous run saved.
+change_address() {
+	local_target || return 1
+	[ "$target_address" != "$wanted" ] || { wait_for_setup again; return 0; }
+	[ "$1" != "$2" ] || return 0 # Changed in the dashboard since
+	[ "$target_state" != none ] || die "checkship has no target for this machine. Add it in the dashboard, under Targets, with the address $wanted"
+
+	if [ -n "$target_address" ] && [ "$target_address" != "$(saved CHECKSHIP_ADDRESS)" ] &&
+		[ "$target_address" != "https://$(saved CHECKSHIP_DOMAIN)" ]; then
+		die "applications already use $target_address, which was set in the dashboard. Change it there,
+in Targets > This machine > Settings, to $wanted. Once the target is ready, run this again"
+	fi
+
+	if [ -z "$target_address" ] && port_taken 80; then
+		die "port 80 must be free to serve $wanted, but $(port_user 80) uses it"
+	fi
+
+	case "$wanted" in
+	https:*)
+		case "$target_address" in https:*) ;; *) if port_taken 443; then die "port 443 must be free to serve $wanted, but $(port_user 443) uses it"; fi ;; esac
+		;;
+	esac
+
+	say "Changing the address of the applications from ${target_address:-none} to $wanted"
+	local_target --address "$wanted" || die "the address could not be changed: $answer"
+	wait_for_setup
+
+	if [ "$target_state" != ready ]; then
+		explain_failure
+		die "applications can't be served on $wanted yet, see above. The dashboard stays where it was. Run this again once it is fixed"
+	fi
+}
+
+# Waits until the target is ready or failed. With "again", one that had failed gets another try:
+# running the installer again is how one checks that a problem is gone.
+wait_for_setup() {
+	if [ "${1:-}" = again ] && [ "$target_state" = failed ]; then
+		say "Its last setup failed, trying again"
+		local_target --again || return 0
+	fi
+
+	tries=0
+	while [ "$target_state" = configuring ] && [ "$tries" -lt 150 ]; do
+		tries=$((tries + 1))
+		if [ $((tries % 5)) -eq 0 ]; then say "still setting it up, $((tries * 2))s..."; fi
+		sleep 2
+		local_target || return 0
+	done
+}
+
+explain_failure() {
+	port_number=$(printf '%s' "$target_error" | grep -E 'already allocated|already in use' | sed -n 's/.*[]0-9]:\([0-9]\{1,5\}\)[^0-9].*/\1/p')
+
+	if [ "$target_state" = configuring ]; then
+		warn "Its setup is still running. Follow it in the dashboard, in Targets > This machine"
+	elif [ -n "$port_number" ]; then
+		warn "Port $port_number is already used by $(port_user "$port_number"), and the proxy of checkship needs it."
+		say "Either stop that program, then run this again."
+		say "Or keep it and route the traffic to your applications yourself: in the dashboard, open"
+		say "Targets > This machine > Settings, change the address and choose \"I do it myself\"."
+	else
+		warn "The proxy could not be started: ${target_error:-no reason was given}"
+		say "Once it is fixed, run this again, or click \"Set up again\" in Targets > This machine."
+	fi
+}
+
+is_ip() { printf '%s' "$1" | grep -Eq '^[0-9]+(\.[0-9]+){3}$'; }
+
+# Addresses that only answer inside a private network, a VPN or this machine
+is_private() {
+	case "$1" in
+	10.* | 127.* | 169.254.* | 192.168.* | 172.1[6-9].* | 172.2[0-9].* | 172.3[01].*) return 0 ;;
+	100.6[4-9].* | 100.[7-9][0-9].* | 100.1[01][0-9].* | 100.12[0-7].*) return 0 ;;
+	esac
+	return 1
+}
+
+# Applications get a name each, which an IP address alone can't have. sslip.io answers any name that
+# contains an IP address with that address, so it works without a domain or anything to set up.
+choose_address() {
+	address=${address%/}
+
+	if [ -n "$address" ]; then
+		[ -z "$domain" ] || die "use --domain or --address, not both: --domain also serves the applications"
+		printf '%s' "$address" | grep -Eq '^https?://[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[0-9]{1,5})?$' ||
+			die "'$address' is not a valid address, expected something like http://apps.example.com"
+		host=${address#*://}
+		if is_ip "${host%%:*}"; then die "applications get a name in front of the address, which an IP address can't have. Use ${address%%://*}://${host%%:*}.sslip.io"; fi
+
+		if [ "$installed" = yes ]; then
+			wanted=$address
+			change_address "$address" "" || die "the version of checkship that runs here is too old to change its address. Run this without --address first, which updates it, then again with it"
+		fi
+		return
+	fi
+
+	[ -z "$domain" ] || return 0
+	address=$(saved CHECKSHIP_ADDRESS)
+	# Only for a target that doesn't exist yet: checkship never changes the one that is there
+	if [ -n "$address" ] || [ "$installed" = yes ]; then return 0; fi
+
+	if is_ip "$server"; then address=http://$server.sslip.io; else address=http://docker.localhost; fi
 }
 
 write_files() {
@@ -203,6 +336,7 @@ ADMIN_EMAIL='$email'
 ADMIN_PASSWORD='$password'
 CHECKSHIP_VERSION='$version'
 CHECKSHIP_DOMAIN='$domain'
+CHECKSHIP_ADDRESS='$address'
 CHECKSHIP_PORT='$port'
 EOF
 	)
@@ -227,6 +361,7 @@ services:
       ADMIN_EMAIL: \${ADMIN_EMAIL}
       ADMIN_PASSWORD: \${ADMIN_PASSWORD}
       EXPOSED_ON: "$exposed_on"
+      LOCAL_TARGET_URL: "$address"
       HTTP_SECURE: ""
     ports:
       - "$bind$port:8080"$labels
@@ -260,22 +395,84 @@ wait_until_ready() {
 # machine itself, the public one comes from their metadata service (nothing leaves the network).
 server_address() {
 	metadata=http://169.254.169.254/latest
-	address=""
+	metadata2="http://169.254.169.254/metadata/instance/network/interface/0/ipv4/ipAddress/0/publicIpAddress?api-version=2021-02-01&format=text"
+	found=""
 
 	if token=$(curl -fsS -m 2 -X PUT -H 'X-aws-ec2-metadata-token-ttl-seconds: 60' "$metadata/api/token" 2>/dev/null); then
-		address=$(curl -fsS -m 2 -H "X-aws-ec2-metadata-token: $token" "$metadata/meta-data/public-ipv4" 2>/dev/null) || address=""
+		found=$(curl -fsS -m 2 -H "X-aws-ec2-metadata-token: $token" "$metadata/meta-data/public-ipv4" 2>/dev/null) || found=""
 	fi
 
-	if [ -z "$address" ] && has ip; then
-		address=$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p')
+	if [ -z "$found" ] && has ip; then
+		found=$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p')
 	fi
 
-	printf '%s' "$address" | grep -Eq '^[0-9]+(\.[0-9]+){3}$' || address="<address of this server>"
-	echo "$address"
+	# Google Cloud and Azure: only asked when the machine knows no public address
+	if [ -z "$found" ] || is_private "$found"; then
+		public=$(curl -fsS -m 2 -H 'Metadata-Flavor: Google' "http://169.254.169.254/computeMetadata/v1/instance/network-interfaces/0/access-configs/0/external-ip" 2>/dev/null) || public=""
+		is_ip "$public" || public=$(curl -fsS -m 2 -H 'Metadata: true' "$metadata2" 2>/dev/null) || public=""
+		if is_ip "$public"; then found=$public; fi
+	fi
+
+	is_ip "$found" || found="<address of this server>"
+	echo "$found"
+}
+
+prepare_target() {
+	if ! local_target; then
+		warn "This version can't tell. See Targets > This machine in the dashboard"
+		target_state=unknown target_address=""
+		return
+	fi
+
+	if [ "$installed" = yes ]; then wait_for_setup again; else wait_for_setup; fi
+
+	if [ "$target_state" = none ]; then
+		warn "checkship has no target for this machine. Add it in the dashboard, under Targets, to deploy here"
+	elif [ -z "$target_address" ] && [ "$target_state" = ready ]; then
+		ok "Ready. Applications get no address from checkship: this target has none"
+		say "To give them one, open Targets > This machine > Settings > Address in the dashboard,"
+		if is_ip "$server" && ! port_taken 80; then say "or run the same command with: | sudo sh -s -- --address http://$server.sslip.io"; else say "once nothing else uses port 80."; fi
+	elif [ "$target_state" = ready ]; then
+		ok "Ready, applications are served on ${target_address%%://*}://<app>.${target_address#*://}"
+		check_names
+	else
+		explain_failure
+	fi
+}
+
+# A name that leads nowhere looks like a broken application
+check_names() {
+	host=${target_address#*://}
+	host=${host%%:*}
+	case "$host" in localhost | *.localhost) return 0 ;; esac
+	has getent || return 0
+
+	if ! getent hosts "checkship-test.$host" >/dev/null 2>&1; then
+		case "$host" in
+		*.sslip.io)
+			warn "This server doesn't find names such as app.$host. Some routers and DNS servers refuse"
+			say "names of private addresses. If your browser doesn't find them either, use your own domain."
+			;;
+		*) warn "The DNS doesn't know names such as app.$host yet: point *.$host to $server" ;;
+		esac
+	fi
+}
+
+# checkship joined the network of the proxy when it started, unless the proxy wasn't there yet
+attach_dashboard() {
+	if [ -z "$domain" ] || [ "$target_state" != ready ] || [ "$target_address" != "https://$domain" ]; then return 0; fi
+
+	for _ in 1 2 3 4 5; do
+		code=$(curl -ksS -m 5 -o /dev/null -w '%{http_code}' --resolve "checkship.$domain:443:127.0.0.1" "https://checkship.$domain/api/v1/healthcheck" 2>/dev/null) || code=000
+		[ "$code" != 200 ] || return 0
+		sleep 2
+	done
+
+	docker compose restart web >/dev/null 2>&1 || return 0
+	wait_until_ready
 }
 
 show_summary() {
-	address=$(server_address)
 	line=------------------------------------------------------------
 
 	printf '\n%s\n' "$line"
@@ -283,11 +480,23 @@ show_summary() {
 	printf '%s%s%s%s\n\n' "$bold" "$green" "$title" "$reset"
 
 	if [ -n "$domain" ]; then
-		echo "  Open the dashboard:  ${bold}https://checkship.$domain$reset"
-		echo "  Your applications:   https://<app>.$domain"
+		dashboard=${target_address:-https://$domain} # The address may have changed in the dashboard since
+		echo "  Open the dashboard:  ${bold}${dashboard%%://*}://checkship.${dashboard#*://}$reset"
 	else
-		echo "  Open the dashboard:  ${bold}http://$address:$port$reset"
+		echo "  Open the dashboard:  ${bold}http://$server:$port$reset"
 	fi
+
+	case "$target_state" in
+	ready)
+		if [ -n "$target_address" ]; then
+			echo "  Your applications:   ${target_address%%://*}://<app>.${target_address#*://}"
+		else
+			echo "  Your applications:   no address from checkship, you route the traffic"
+		fi
+		;;
+	unknown | none) ;;
+	*) echo "  Your applications:   ${bold}not reachable yet$reset, see step 8 above" ;;
+	esac
 
 	if [ "$installed" = no ]; then
 		echo "  Email:               $email"
@@ -301,14 +510,29 @@ show_summary() {
 	echo "  Version:             ${running:-$version}"
 	echo "  Files:               $DIR"
 	echo
-	echo "If the page doesn't open:"
+	echo "Ports to open, and what else to check if a page doesn't open:"
 
 	if [ -n "$domain" ]; then
-		echo "  - DNS: point $domain and *.$domain to $address"
+		echo "  - DNS: point $domain and *.$domain to $server"
 		echo "  - Firewall: open ports 80 and 443 to everyone"
 		echo "  - The certificate can take a minute once both are done"
+
+		if [ "$target_state" != ready ]; then
+			echo "  - Until the proxy runs, the dashboard only answers on this server. From your computer:"
+			echo "    ssh -L $port:127.0.0.1:$port <user>@$server   then open http://localhost:$port"
+		fi
 	else
 		echo "  - Firewall: open port $port, to your own IP address only: it is not encrypted"
+
+		case "$target_address" in
+		http://*) echo "  - Firewall: open port 80, to everyone who visits your applications" ;;
+		https://*) echo "  - Firewall: open ports 80 and 443 to everyone, for your applications" ;;
+		esac
+
+		case "$target_address" in
+		*.sslip.io) show_sslip ;;
+		*.localhost) echo "  - Addresses in .localhost only open in a browser on this very machine" ;;
+		esac
 	fi
 
 	echo
@@ -316,19 +540,39 @@ show_summary() {
 	echo "$line"
 }
 
+show_sslip() {
+	ip=${target_address#*://}
+	ip=${ip%.sslip.io}
+
+	if is_private "$ip"; then
+		echo "  - $ip is a private address: applications only open on the same network. If this server"
+		echo "    has a public address too, change it in Targets > This machine > Settings"
+	elif is_ip "$server" && [ "$ip" != "$server" ]; then
+		echo "  - This server is now at $server, but applications still use $ip. To change it, run the"
+		echo "    same command with: | sudo sh -s -- --address http://$server.sslip.io"
+	fi
+
+	echo
+	echo "sslip.io is a free service that finds this server from the IP address in the name."
+	echo "Applications are not encrypted there, so Chrome asks before it opens them: \"Continue to site\""
+	echo "does. For https and your own names, use --domain, or change the address at any time in"
+	echo "Targets > This machine > Settings."
+}
+
 main() {
-	domain="" version=latest port="" email="" generated=no installed=no
+	domain="" version=latest port="" email="" address="" generated=no installed=no
 
 	while [ $# -gt 0 ]; do
 		case "$1" in
 		--help | -h) usage; exit 0 ;;
-		--domain | --version | --port | --email)
+		--domain | --version | --port | --email | --address)
 			[ -n "${2:-}" ] || die "$1 needs a value"
 			case "$1" in
 			--domain) domain=$2 ;;
 			--version) version=${2#v} ;;
 			--port) port=$2 ;;
 			--email) email=$2 ;;
+			--address) address=$2 ;;
 			esac
 			shift 2
 			;;
@@ -364,7 +608,9 @@ main() {
 
 	step "Settings"
 	if docker volume inspect checkship_data >/dev/null 2>&1; then installed=yes; fi
+	server=$(server_address)
 	check_domain
+	choose_address
 	choose_account
 	mkdir -p "$DIR"
 	cd "$DIR"
@@ -384,6 +630,10 @@ main() {
 	wait_until_ready
 	running=$(curl -fsS -m 5 "http://127.0.0.1:$port/api/v1/healthcheck" 2>/dev/null | sed -n 's/.*"version":"\([^"]*\)".*/\1/p') || running=""
 	ok "It answers"
+
+	step "Preparing this machine for your applications"
+	prepare_target
+	attach_dashboard
 
 	show_summary
 }

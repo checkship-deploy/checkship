@@ -13,7 +13,7 @@ import {
 } from '@phosphor-icons/react/ssr';
 import Link from 'next/link';
 import { useQueryClient } from '@tanstack/react-query';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useState, type ReactNode } from 'react';
 import { DetailSection } from '@/components/layout/detail';
 import { useNote } from '@/components/layout/panes';
@@ -27,8 +27,10 @@ import {
 	checkTarget,
 	connection,
 	dockerOf,
+	openedAt,
 	parseAddress,
 	refusedFields,
+	suggestAddress,
 	targetState,
 	usesOf,
 	type Draft,
@@ -51,11 +53,15 @@ type Row = 'name' | 'user' | 'key' | 'address' | 'cloudflare' | 'delete';
 
 export function TargetSettings({ target, targets }: { target: Target; targets: Target[] }) {
 	const { targets: text } = useTexts();
-	const [open, setOpen] = useState<Row | null>(null);
+	// Other pages link to the address: /targets/:id/settings/?change=address
+	const asked = useSearchParams().get('change');
+	const [open, setOpen] = useState<Row | null>(asked === 'address' ? 'address' : null);
 	const note = useNote();
 	const { data: cloudflare } = useCloudflare(target.id, Boolean(target.url));
 	const place = connection(target);
 	const address = target.url && parseAddress(target.url)?.host;
+	const { data: apps } = useApps();
+	const isUsed = usesOf(apps ?? [], target.id).length > 0;
 
 	const row = (name: Row) => ({
 		isOpen: open === name,
@@ -135,10 +141,14 @@ export function TargetSettings({ target, targets }: { target: Target; targets: T
 							{...form}
 							fields={['url']}
 							bodyOf={({ proxy, url }) => ({ url: proxy === 'own' ? null : url.trim() })}
-							effect={text.reconfigures}
+							effect={
+								!isUsed ? text.reconfigures : target.url ? text.addressMoves : text.addressStarts
+							}
 							saved={text.savedAgain}
 						>
-							{(props) => <Address {...props} />}
+							{(props) => (
+								<Address {...props} suggestion={suggestAddress(place?.host ?? openedAt())} />
+							)}
 						</Editor>
 					</SettingRow>
 					{cloudflare?.connected && (

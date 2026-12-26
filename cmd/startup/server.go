@@ -11,6 +11,7 @@ import (
 	"github.com/checkship-deploy/checkship/internal/deployment/app/expose_checkship_container"
 	deploymentdomain "github.com/checkship-deploy/checkship/internal/deployment/domain"
 	deploymentinfra "github.com/checkship-deploy/checkship/internal/deployment/infra"
+	"github.com/checkship-deploy/checkship/pkg/apperr"
 	"github.com/checkship-deploy/checkship/pkg/bus"
 	"github.com/checkship-deploy/checkship/pkg/bus/memory"
 	bussqlite "github.com/checkship-deploy/checkship/pkg/bus/sqlite"
@@ -18,6 +19,7 @@ import (
 	"github.com/checkship-deploy/checkship/pkg/log"
 	"github.com/checkship-deploy/checkship/pkg/monad"
 	"github.com/checkship-deploy/checkship/pkg/storage/sqlite"
+	"github.com/checkship-deploy/checkship/pkg/validate"
 )
 
 type (
@@ -129,7 +131,13 @@ func Server(options ServerOptions, logger log.Logger) (ServerRoot, error) {
 			Container: container,
 			Url:       exposedUrl.WithoutUser().String(),
 		}); err != nil {
-			return nil, err
+			if _, isInvalid := apperr.As[validate.FieldErrors](err); isInvalid {
+				return nil, err
+			}
+
+			// Not a reason to stop: checkship is where the user sees what is wrong with the target
+			// and sets it up again, which also attaches the container.
+			s.logger.Errorw("could not expose checkship through the proxy of its local target, check that this target has an address and is ready", "error", err)
 		}
 	}
 

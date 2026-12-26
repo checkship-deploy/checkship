@@ -4,10 +4,11 @@ import (
 	"context"
 	"errors"
 
-	auth "github.com/checkship-deploy/checkship/internal/auth/domain"
+	"github.com/checkship-deploy/checkship/internal/deployment/app/local_target"
 	"github.com/checkship-deploy/checkship/internal/deployment/domain"
 	"github.com/checkship-deploy/checkship/pkg/apperr"
 	"github.com/checkship-deploy/checkship/pkg/bus"
+	"github.com/checkship-deploy/checkship/pkg/monad"
 	"github.com/checkship-deploy/checkship/pkg/validate"
 	"github.com/checkship-deploy/checkship/pkg/validate/strings"
 )
@@ -15,7 +16,7 @@ import (
 type (
 	// Expose checkship container using a local target configuration.
 	// If a local target already exists, it will not be modified but only use
-	// to attach the container to it.
+	// to attach the container to it. Else its setup, which is queued, attaches it.
 	Command struct {
 		bus.Command[bus.UnitType]
 
@@ -24,10 +25,9 @@ type (
 	}
 
 	LocalProvider interface {
-		domain.Provider
+		local_target.Provider
 
-		PrepareLocal(context.Context) (domain.ProviderConfig, error) // Prepare a local provider configuration
-		Expose(context.Context, domain.Target, string) error         // Attach the given container name to the given target
+		Expose(context.Context, domain.Target, string) error // Attach the given container name to the given target
 	}
 )
 
@@ -43,65 +43,24 @@ func Handler(
 
 		if err := validate.Struct(validate.Of{
 			"container": validate.Field(cmd.Container, strings.Required),
-			"url":       validate.Value(cmd.Url, &url, domain.UrlFrom),
+			"url":       validate.Value(cmd.Url, &url, domain.TargetUrlFrom),
 		}); err != nil {
 			return bus.Unit, err
 		}
 
 		target, err := reader.GetLocalTarget(ctx)
 
-		if err != nil && !errors.Is(err, apperr.ErrNotFound) {
+		if errors.Is(err, apperr.ErrNotFound) {
+			_, err = local_target.Create(ctx, reader, writer, provider, monad.Value(url))
+
+			return bus.Unit, err
+		}
+
+		if err != nil {
 			return bus.Unit, err
 		}
 
 		// Target already exists, just attach the container to the appropriate network
-		if err == nil {
-			return bus.Unit, provider.Expose(ctx, target, cmd.Container)
-		}
-
-		conf, err := provider.PrepareLocal(ctx)
-
-		if err != nil {
-			return bus.Unit, err
-		}
-
-		urlRequirement, err := reader.CheckUrlAvailability(ctx, url)
-
-		if err != nil {
-			return bus.Unit, err
-		}
-
-		configRequirement, err := reader.CheckConfigAvailability(ctx, conf)
-
-		if err != nil {
-			return bus.Unit, err
-		}
-
-		target, err = domain.NewTarget("local",
-			configRequirement,
-			auth.CurrentUser(ctx).MustGet(),
-		)
-
-		if err != nil {
-			return bus.Unit, err
-		}
-
-		if err = target.ExposeServicesAutomatically(urlRequirement); err != nil {
-			return bus.Unit, err
-		}
-
-		assigned, err := provider.Setup(ctx, target)
-
-		if err != nil {
-			return bus.Unit, err
-		}
-
-		target.Configured(target.CurrentVersion(), assigned, err)
-
-		if err := writer.Write(ctx, &target); err != nil {
-			return bus.Unit, err
-		}
-
 		return bus.Unit, provider.Expose(ctx, target, cmd.Container)
 	}
 }

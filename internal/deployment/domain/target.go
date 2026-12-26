@@ -487,7 +487,9 @@ func (t *Target) Delete(cleanedUp bool) error {
 }
 
 func (t *Target) ID() TargetID                         { return t.id }
+func (t *Target) Name() string                         { return t.name }
 func (t *Target) Url() monad.Maybe[Url]                { return t.url }
+func (t *Target) ErrCode() monad.Maybe[string]         { return t.state.errcode }
 func (t *Target) IsManual() bool                       { return !t.url.HasValue() }
 func (t *Target) Provider() ProviderConfig             { return t.provider }
 func (t *Target) CustomEntrypoints() TargetEntrypoints { return t.customEntrypoints } // FIXME: Should we return a copy?

@@ -29,6 +29,59 @@ export function parseAddress(typed: string): URL | null {
 	return /^https?:\/\/[^\s/?#]/i.test(address) && URL.canParse(address) ? new URL(address) : null;
 }
 
+const IPV4 = /^\d{1,3}(\.\d{1,3}){3}$/;
+const PRIVATE =
+	/^(10|127)\.|^169\.254\.|^192\.168\.|^172\.(1[6-9]|2\d|3[01])\.|^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./;
+
+/** Where checkship itself was opened. */
+export const openedAt = () => (typeof window === 'undefined' ? '' : window.location.hostname);
+
+/**
+ * A root address that works without a domain, for a server that is reached at this one.
+ * sslip.io answers names that contain an IP address with that address.
+ */
+export function suggestAddress(server: string): string | null {
+	const host = server.trim();
+	if (host === 'localhost' || host.startsWith('127.')) return 'http://docker.localhost';
+	return IPV4.test(host) ? `http://${host}.sslip.io` : null;
+}
+
+/** The kind of a root address that nobody has to add to a DNS. */
+export function readyMade(url?: string | null): 'sslip' | 'localhost' | null {
+	const host = parseAddress(url ?? '')?.hostname ?? '';
+	if (host.endsWith('.sslip.io')) return 'sslip';
+	return host === 'localhost' || host.endsWith('.localhost') ? 'localhost' : null;
+}
+
+/**
+ * The public address of this machine, when the root address was made from another one: the server
+ * got a new address, or only knew its private one when checkship was installed.
+ */
+export function movedTo(target: Target, opened: string): string | null {
+	const host = parseAddress(target.url ?? '')?.hostname ?? '';
+	const isOther = host !== `${opened}.sslip.io`;
+	const isPublic = IPV4.test(opened) && !PRIVATE.test(opened);
+	const isAutomatic = /^(\d+\.){4}sslip\.io$/.test(host);
+	return !connection(target) && isAutomatic && isPublic && isOther ? opened : null;
+}
+
+/** What a failed setup is about, from the words of Docker. */
+export function setupProblem(error?: string | null): {
+	kind: 'port' | 'download' | 'other';
+	port?: string;
+} {
+	const said = error ?? '';
+	if (/port is already allocated|address already in use/.test(said)) {
+		// "Bind for 0.0.0.0:80 failed" or "listen tcp4 0.0.0.0:80: bind"
+		const port = /[\d\]]:(\d{1,5})(?!\d)/.exec(said)?.[1];
+		if (port) return { kind: 'port', port };
+	}
+	if (/toomanyrequests|pull access|registry|failed to resolve reference/i.test(said)) {
+		return { kind: 'download' };
+	}
+	return { kind: 'other' };
+}
+
 export type Draft = {
 	kind: 'ssh' | 'local';
 	host: string;
@@ -50,6 +103,7 @@ export type TargetProblem =
 	| 'badPort'
 	| 'badKey'
 	| 'badUrl'
+	| 'ipUrl'
 	| 'knownUrl'
 	| 'noName';
 
@@ -70,6 +124,7 @@ export function checkTarget(draft: Draft, fields: TargetField[], others: Target[
 		url:
 			proxy === 'checkship' &&
 			((!address && 'badUrl') ||
+				(IPV4.test(address?.hostname ?? '') && 'ipUrl') ||
 				(others.some((other) => parseAddress(other.url ?? '')?.host === address?.host) &&
 					'knownUrl')),
 		name: !name.trim() && 'noName'

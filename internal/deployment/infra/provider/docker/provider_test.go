@@ -1034,6 +1034,9 @@ func (d *dockerMockService) Apply(ops ...command.CLIOption) error {
 
 func (d *dockerMockCli) Close() error { return nil }
 
+// Not the socket of this machine: the tests don't look for the container they run in
+func (d *dockerMockCli) DaemonHost() string { return "tcp://docker.example.test:2375" }
+
 func (d *dockerMockCli) ContainerInspect(_ context.Context, containerName string) (dockertypes.ContainerJSON, error) {
 	container, found := d.parent.containers[containerName]
 

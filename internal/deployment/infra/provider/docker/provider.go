@@ -64,6 +64,8 @@ type (
 		sshConfig ssh.Configurator
 		// How long containers are watched after a restore, to say which ones don't stay up
 		startWatch time.Duration
+		// Name of the container of checkship, when the proxy of the local target serves it (EXPOSED_ON)
+		exposed string
 	}
 )
 
@@ -83,6 +85,11 @@ func New(logger log.Logger, configuration ...DockerOptions) Docker {
 	}
 
 	return d
+}
+
+// Attach this container to the network of the local target each time it is set up.
+func WithExposedContainer(name string) DockerOptions {
+	return func(d *docker) { d.exposed = name }
 }
 
 // Use the given compose service and cli instead of creating new ones. Used for testing.
@@ -195,7 +202,7 @@ func (d *docker) Setup(ctx context.Context, target domain.Target) (domain.Target
 		return nil, err
 	}
 
-	return assigned, client.compose.Up(ctx, project, api.UpOptions{
+	if err = client.compose.Up(ctx, project, api.UpOptions{
 		Create: api.CreateOptions{
 			RemoveOrphans: true,
 			QuietPull:     true,
@@ -203,7 +210,61 @@ func (d *docker) Setup(ctx context.Context, target domain.Target) (domain.Target
 		Start: api.StartOptions{
 			Wait: true,
 		},
-	})
+	}); err != nil {
+		return nil, explainPortTaken(ctx, client, err)
+	}
+
+	if !config.Host.HasValue() {
+		// The applications work without it
+		if err = d.attachCheckship(ctx, client, target.ID()); err != nil {
+			d.logger.Warnw("could not attach checkship to the network of its local target", "error", err)
+		}
+	}
+
+	return assigned, nil
+}
+
+// Connects checkship to the network of the applications of the local target: its proxy may serve
+// the dashboard, and an S3 storage may be one of these applications.
+func (d *docker) attachCheckship(ctx context.Context, client *client, id domain.TargetID) error {
+	network := targetPublicNetworkName(id)
+
+	if d.exposed == "" {
+		if !runsInContainer() || !localDockerSocket(client.api.DaemonHost()) {
+			return nil
+		}
+
+		return joinNetwork(ctx, client, network)
+	}
+
+	err := client.api.NetworkConnect(ctx, network, d.exposed, nil)
+
+	// Already there
+	if errdefs.IsForbidden(err) || errdefs.IsConflict(err) {
+		return nil
+	}
+
+	if err != nil {
+		return err
+	}
+
+	// The proxy only reads the addresses of a container again when one starts or stops
+	proxies, err := client.api.ContainerList(ctx, dockercontainer.ListOptions{Filters: filters.NewArgs(
+		filters.Arg("label", api.ProjectLabel+"="+targetProjectName(id)),
+		filters.Arg("label", api.ServiceLabel+"="+proxyService),
+	)})
+
+	if err != nil {
+		return err
+	}
+
+	for _, proxy := range proxies {
+		if err = client.api.ContainerRestart(ctx, proxy.ID, dockercontainer.StopOptions{}); err != nil {
+			return err
+		}
+	}
+
+	return nil
 }
 
 func (d *docker) RemoveConfiguration(_ context.Context, target domain.Target) error {
@@ -351,10 +412,28 @@ func (d *docker) Deploy(
 }
 
 func (d *docker) CleanupTarget(ctx context.Context, target domain.Target, strategy domain.CleanupStrategy) (err error) {
+	config, ok := target.Provider().(Data)
+
+	if !ok {
+		return domain.ErrInvalidProviderPayload
+	}
+
 	if strategy == domain.CleanupStrategySkip {
+		// A failed setup leaves its network and a proxy that never started. This machine is always
+		// there to remove them from, unlike a server which may be gone.
+		if !config.Host.HasValue() {
+			if err := d.removeTarget(ctx, target); err != nil {
+				d.logger.Warnw("could not remove what the failed setup of the target left", "target", target.ID(), "error", err)
+			}
+		}
+
 		return nil
 	}
 
+	return d.removeTarget(ctx, target)
+}
+
+func (d *docker) removeTarget(ctx context.Context, target domain.Target) error {
 	client, err := d.connect(ctx, nil, target)
 
 	if err != nil {

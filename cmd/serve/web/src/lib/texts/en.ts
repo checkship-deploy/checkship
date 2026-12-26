@@ -439,7 +439,13 @@ export const en = {
 			reach: (host: string, port: number) => `\`${host}\` answers on port ${port}`,
 			key: (user: string) => `The public key is in \`~${user}/.ssh/authorized_keys\``,
 			docker: (user: string) => `\`${user}\` may use Docker there`,
-			localDocker: 'Docker runs on this machine'
+			localDocker: 'Docker runs on this machine',
+			port: (port: string) => `Another program already uses port ${port}, which the proxy needs`,
+			findPort: (port: string) =>
+				`Find it on the server with \`sudo ss -ltnp "sport = :${port}"\`, and stop it`,
+			keepIt: 'Or keep it and route the traffic yourself: change the address to **I do it myself**',
+			download: 'The server can download images from Docker Hub',
+			changeAddress: 'Change the address'
 		},
 		apps: {
 			title: 'Applications here',
@@ -482,6 +488,13 @@ export const en = {
 		address: 'Address',
 		addressAuto: (host: string) => `\`*.${host}\`, checkship runs the proxy`,
 		addressOwn: 'You route the traffic yourself.',
+		overviewAddress: {
+			root: (address: string) => `Applications open at \`${address}\`.`,
+			none: 'Applications get no address from checkship. You route the traffic yourself.',
+			set: 'Set an address',
+			moved: (ip: string) =>
+				`But you opened checkship at \`${ip}\`: if they don't open, change the address to this one.`
+		},
 		proxies: {
 			checkship: ['checkship does it', 'An address for each application.'],
 			own: ['I do it myself', 'No proxy from checkship.']
@@ -491,7 +504,17 @@ export const en = {
 		/** The application is an example. */
 		rootPreview: (address: string) => `**storefront** gets \`${address}\``,
 		rootDns: (host: string) => `Point \`*.${host}\` to the server in your DNS.`,
+		rootMade: {
+			sslip:
+				'sslip.io, a free service, finds the server from the IP address in the name. Not encrypted, so some browsers ask before they open it. Use your own domain for https.',
+			localhost: 'Opens in a browser on this very machine only.'
+		},
+		noDomain: 'No domain?',
+		use: (address: string) => `Use ${address}`,
 		reconfigures: 'Sets the target up again. Deployments wait meanwhile.',
+		addressMoves:
+			'Applications move there at once, and stop answering at the old address. Change it in their variables too, if they use it.',
+		addressStarts: 'Applications that already run get their address when you deploy them again.',
 		nameSaved: 'Name saved.',
 		savedAgain: 'Saved. The target is being set up again.',
 		cloudflare: {
@@ -561,6 +584,7 @@ export const en = {
 			badPort: 'From 1 to 65535.',
 			badKey: 'This is not a private key. Paste the whole file, from its first line.',
 			badUrl: 'Enter a full address, such as https://apps.example.com.',
+			ipUrl: "Applications get a name in front of it, which an IP address can't have.",
 			knownUrl: 'Another target uses this address.',
 			noName: 'Give it a name.'
 		}

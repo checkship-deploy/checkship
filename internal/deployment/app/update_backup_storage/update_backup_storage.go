@@ -5,8 +5,8 @@ import (
 	"errors"
 	"time"
 
-	auth "github.com/checkship-deploy/checkship/internal/auth/domain"
 	"github.com/checkship-deploy/checkship/internal/deployment/app/configure_storage"
+	"github.com/checkship-deploy/checkship/internal/deployment/app/local_target"
 	"github.com/checkship-deploy/checkship/internal/deployment/app/move_backups"
 	"github.com/checkship-deploy/checkship/internal/deployment/domain"
 	"github.com/checkship-deploy/checkship/pkg/apperr"
@@ -210,8 +210,8 @@ func Keys() (string, string, error) {
 }
 
 // Installs the built-in storage on the target checkship itself runs on, the
-// first time checkship starts. Does nothing once settings were saved, or when
-// there is no local target (backups then stay in the data folder).
+// first time checkship starts, and creates that target if needed, with the given
+// address if any. An existing target is never changed.
 type EnsureCommand struct {
 	bus.Command[bus.UnitType]
 }
@@ -225,6 +225,7 @@ func EnsureHandler(
 	targetWriter domain.TargetsWriter,
 	localProvider LocalProvider,
 	scheduler bus.Scheduler,
+	localTargetUrl monad.Maybe[domain.Url],
 ) bus.RequestHandler[bus.UnitType, EnsureCommand] {
 	return func(ctx context.Context, _ EnsureCommand) (bus.UnitType, error) {
 		settings, err := reader.Get(ctx)
@@ -234,51 +235,27 @@ func EnsureHandler(
 		}
 
 		if settings.Saved() {
+			// An upgrade recreated the container of checkship: back on the network of the applications
+			joinErr := joinLocalTarget(ctx, targets, localProvider)
+
 			if settings.Mode() != domain.BackupStorageBuiltin {
 				// An explicit local or external choice always wins. Goes on with what was cut off.
-				return bus.Unit, errors.Join(
-					joinLocalTarget(ctx, targets, localProvider),
-					move_backups.Queue(ctx, scheduler),
-				)
+				return bus.Unit, errors.Join(joinErr, move_backups.Queue(ctx, scheduler))
 			}
 
 			// Re-run setup at each start: besides recovering a failed gateway, this
 			// reconnects Checkship's container to the storage network after upgrades.
-			return bus.Unit, queueSetup(ctx, scheduler, settings.Version())
+			return bus.Unit, errors.Join(joinErr, queueSetup(ctx, scheduler, settings.Version()))
 		}
 
 		local, err := targets.GetLocalTarget(ctx)
 
+		if errors.Is(err, apperr.ErrNotFound) {
+			local, err = local_target.Create(ctx, targets, targetWriter, localProvider, localTargetUrl)
+		}
+
 		if err != nil {
-			if errors.Is(err, apperr.ErrNotFound) {
-				config, prepareErr := localProvider.PrepareLocal(ctx)
-
-				if prepareErr != nil {
-					return bus.Unit, prepareErr
-				}
-
-				requirement, prepareErr := targets.CheckConfigAvailability(ctx, config)
-
-				if prepareErr != nil {
-					return bus.Unit, prepareErr
-				}
-
-				local, prepareErr = domain.NewTarget(
-					"This machine",
-					requirement,
-					auth.CurrentUser(ctx).MustGet(),
-				)
-
-				if prepareErr != nil {
-					return bus.Unit, prepareErr
-				}
-
-				if prepareErr = targetWriter.Write(ctx, &local); prepareErr != nil {
-					return bus.Unit, prepareErr
-				}
-			} else {
-				return bus.Unit, err
-			}
+			return bus.Unit, err
 		}
 
 		accessKey, secretKey, err := Keys()
@@ -300,7 +277,8 @@ func EnsureHandler(
 }
 
 // An S3 storage may be an application on this server, only reachable on the
-// network of its target. An upgrade recreates the container of checkship
+// network of its target: the one in use, one that still holds copies to move, or
+// one the user is about to choose. An upgrade recreates the container of checkship
 // without that network, so it joins it again at each start.
 func joinLocalTarget(ctx context.Context, targets domain.TargetsReader, provider LocalProvider) error {
 	local, err := targets.GetLocalTarget(ctx)

@@ -446,7 +446,15 @@ export const fr: Texts = {
 			reach: (host: string, port: number) => `\`${host}\` répond sur le port ${port}`,
 			key: (user: string) => `La clé publique est dans \`~${user}/.ssh/authorized_keys\``,
 			docker: (user: string) => `\`${user}\` peut y utiliser Docker`,
-			localDocker: 'Docker tourne sur cette machine'
+			localDocker: 'Docker tourne sur cette machine',
+			port: (port: string) =>
+				`Un autre programme utilise déjà le port ${port}, dont le proxy a besoin`,
+			findPort: (port: string) =>
+				`Trouvez-le sur le serveur avec \`sudo ss -ltnp "sport = :${port}"\`, et arrêtez-le`,
+			keepIt:
+				"Ou gardez-le et dirigez le trafic vous-même : changez l'adresse pour **Je m'en charge**",
+			download: 'Le serveur peut télécharger des images de Docker Hub',
+			changeAddress: "Changer l'adresse"
 		},
 		apps: {
 			title: 'Applications ici',
@@ -490,6 +498,13 @@ export const fr: Texts = {
 		address: 'Adresse',
 		addressAuto: (host: string) => `\`*.${host}\`, checkship gère le proxy`,
 		addressOwn: 'Vous dirigez le trafic.',
+		overviewAddress: {
+			root: (address: string) => `Les applications s'ouvrent sur \`${address}\`.`,
+			none: "Les applications ne reçoivent pas d'adresse de checkship. Vous dirigez le trafic.",
+			set: 'Choisir une adresse',
+			moved: (ip: string) =>
+				`Mais vous avez ouvert checkship sur \`${ip}\` : si elles ne s'ouvrent pas, changez l'adresse pour celle-ci.`
+		},
 		proxies: {
 			checkship: ["checkship s'en charge", 'Une adresse par application.'],
 			own: ["Je m'en charge", 'Pas de proxy de checkship.']
@@ -498,7 +513,18 @@ export const fr: Texts = {
 		rootHint: 'Chaque application reçoit un nom devant.',
 		rootPreview: (address: string) => `**storefront** reçoit \`${address}\``,
 		rootDns: (host: string) => `Dirigez \`*.${host}\` vers le serveur dans votre DNS.`,
+		rootMade: {
+			sslip:
+				"sslip.io, un service gratuit, trouve le serveur grâce à l'adresse IP dans le nom. Sans chiffrement, donc certains navigateurs demandent confirmation avant de l'ouvrir. Utilisez votre propre domaine pour https.",
+			localhost: "Ne s'ouvre que dans un navigateur de cette même machine."
+		},
+		noDomain: 'Pas de domaine ?',
+		use: (address: string) => `Utiliser ${address}`,
 		reconfigures: 'Reconfigure la cible. Les déploiements attendent.',
+		addressMoves:
+			"Les applications y passent aussitôt, et ne répondent plus à l'ancienne adresse. Changez-la aussi dans leurs variables, si elles l'utilisent.",
+		addressStarts:
+			'Les applications déjà lancées reçoivent leur adresse à leur prochain déploiement.',
 		nameSaved: 'Nom enregistré.',
 		savedAgain: 'Enregistré. La cible est en cours de reconfiguration.',
 		cloudflare: {
@@ -571,6 +597,7 @@ export const fr: Texts = {
 			badPort: 'De 1 à 65535.',
 			badKey: "Ce n'est pas une clé privée. Collez tout le fichier, depuis la première ligne.",
 			badUrl: 'Saisissez une adresse complète, comme https://apps.example.com.',
+			ipUrl: "Les applications reçoivent un nom devant, ce qu'une adresse IP ne permet pas.",
 			knownUrl: 'Une autre cible utilise cette adresse.',
 			noName: 'Donnez-lui un nom.'
 		}
