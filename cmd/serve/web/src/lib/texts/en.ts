@@ -491,9 +491,7 @@ export const en = {
 		overviewAddress: {
 			root: (address: string) => `Applications open at \`${address}\`.`,
 			none: 'Applications get no address from checkship. You route the traffic yourself.',
-			set: 'Set an address',
-			moved: (ip: string) =>
-				`But you opened checkship at \`${ip}\`: if they don't open, change the address to this one.`
+			set: 'Set an address'
 		},
 		proxies: {
 			checkship: ['checkship does it', 'An address for each application.'],
@@ -509,6 +507,12 @@ export const en = {
 				'sslip.io, a free service, finds the server from the IP address in the name. Not encrypted, so some browsers ask before they open it. Use your own domain for https.',
 			localhost: 'Opens in a browser on this very machine only.'
 		},
+		/** The address of the target, and where checkship is opened. */
+		elsewhere: (host: string, opened: string) =>
+			`**Applications won't open from here.** They get names in front of \`${host}\`, but you opened checkship at \`${opened}\`.`,
+		filledIn: (opened: string) =>
+			`Filled in for you, because you opened checkship at \`${opened}\`. Change it if visitors use another one.`,
+		openedAt: (opened: string) => `You opened checkship at \`${opened}\`.`,
 		noDomain: 'No domain?',
 		use: (address: string) => `Use ${address}`,
 		reconfigures: 'Sets the target up again. Deployments wait meanwhile.',

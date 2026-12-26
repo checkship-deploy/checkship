@@ -24,6 +24,8 @@ import { SettingForm, SettingRow } from '@/components/ui/setting-row';
 import { api } from '@/lib/api';
 import { useApps, useCloudflare, useStorageTarget, type Target } from '@/lib/queries';
 import {
+	addressFrom,
+	betterAddress,
 	checkTarget,
 	connection,
 	dockerOf,
@@ -60,6 +62,7 @@ export function TargetSettings({ target, targets }: { target: Target; targets: T
 	const { data: cloudflare } = useCloudflare(target.id, Boolean(target.url));
 	const place = connection(target);
 	const address = target.url && parseAddress(target.url)?.host;
+	const better = betterAddress(target, openedAt());
 	const { data: apps } = useApps();
 	const isUsed = usesOf(apps ?? [], target.id).length > 0;
 
@@ -140,6 +143,7 @@ export function TargetSettings({ target, targets }: { target: Target; targets: T
 						<Editor
 							{...form}
 							fields={['url']}
+							start={better ? { url: better } : undefined}
 							bodyOf={({ proxy, url }) => ({ url: proxy === 'own' ? null : url.trim() })}
 							effect={
 								!isUsed ? text.reconfigures : target.url ? text.addressMoves : text.addressStarts
@@ -147,7 +151,11 @@ export function TargetSettings({ target, targets }: { target: Target; targets: T
 							saved={text.savedAgain}
 						>
 							{(props) => (
-								<Address {...props} suggestion={suggestAddress(place?.host ?? openedAt())} />
+								<Address
+									{...props}
+									suggestion={place ? suggestAddress(place.host) : addressFrom(openedAt())}
+									filledIn={better}
+								/>
 							)}
 						</Editor>
 					</SettingRow>
@@ -180,6 +188,8 @@ type EditorProps = {
 	target: Target;
 	targets: Target[];
 	fields: TargetField[];
+	/** What is filled in already, in place of what is saved. */
+	start?: Partial<Draft>;
 	/** What the API needs for these fields. */
 	bodyOf: (draft: Draft) => object;
 	effect?: string;
@@ -190,11 +200,11 @@ type EditorProps = {
 
 /** Changes one setting, starting from what is saved. */
 function Editor(props: EditorProps) {
-	const { target, targets, fields, bodyOf, effect, saved, onClose, children } = props;
+	const { target, targets, fields, start, bodyOf, effect, saved, onClose, children } = props;
 	const { problems: words } = useTexts().targets;
 	const client = useQueryClient();
 	const note = useNote();
-	const [draft, setDraft] = useState(() => draftOf(target));
+	const [draft, setDraft] = useState(() => ({ ...draftOf(target), ...start }));
 
 	const { problems, isBusy, submit, forget } = useSubmit<TargetField>({
 		check: () => {

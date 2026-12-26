@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { DetailHeader, Halves } from '@/components/layout/detail';
 import { useNote } from '@/components/layout/panes';
+import { AddressNotice } from '@/components/targets/address-notice';
 import { Button } from '@/components/ui/button';
 import { ButtonLink } from '@/components/ui/button-link';
 import { Fold } from '@/components/ui/fold';
@@ -115,6 +116,7 @@ export function NewApp({ apps, targets: all }: { apps: App[]; targets: Target[] 
 		<>
 			<DetailHeader title={text.add}>{words.description}</DetailHeader>
 			{targets.length === 0 && <NoTarget />}
+			<AddressNotice target={targetOf('production')} />
 			<Halves
 				asideLabel={words.addresses}
 				aside={

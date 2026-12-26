@@ -20,6 +20,7 @@ import { NotSaved, useNotSaved } from '@/components/apps/not-saved';
 import { Alert, DetailHeader, DetailSection } from '@/components/layout/detail';
 import { EdgeMark } from '@/components/layout/page-header';
 import { useNote } from '@/components/layout/panes';
+import { AddressNotice } from '@/components/targets/address-notice';
 import { Button } from '@/components/ui/button';
 import { CodeField } from '@/components/ui/code-field';
 import { Fold } from '@/components/ui/fold';
@@ -194,6 +195,7 @@ export function TemplatePage({ template, apps, targets: all }: TemplatePageProps
 				</p>
 			</DetailHeader>
 			{targets.length === 0 && <NoTarget />}
+			{hasWebPage(template) && <AddressNotice target={target} />}
 			<form noValidate onSubmit={submit}>
 				<DetailSection icon={HardDrivesIcon} title={text.where}>
 					<div className="grid max-w-xl gap-5">

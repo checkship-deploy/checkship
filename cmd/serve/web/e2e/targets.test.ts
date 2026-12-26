@@ -132,6 +132,47 @@ test('a target without an address gets one that works without a domain', async (
 	expect(errors).toEqual([]);
 });
 
+test('an address that only opens on the server: the one that fits is filled in', async ({
+	page
+}) => {
+	await openSignedIn(page, '/targets/');
+	const id = await addTarget(page, 'only-here');
+	// The machine of checkship itself, opened at another address than localhost.
+	const here = { url: 'http://docker.localhost', provider: { kind: 'docker', data: {} } };
+	const targets: { id: string }[] = await (await page.request.get('/api/v1/targets')).json();
+	const json = targets.map((target) => (target.id === id ? { ...target, ...here } : target));
+	await page.route('**/api/v1/targets', (route) => route.fulfill({ json }));
+	const sent: unknown[] = [];
+	await page.route(`**/api/v1/targets/${id}`, async (route) => {
+		if (route.request().method() !== 'PATCH') return route.fallback();
+		sent.push(route.request().postDataJSON());
+		await route.fulfill({ json: {} });
+	});
+	const main = detail(page);
+	await page.goto(`/targets/${id}/`);
+	await expect(main.getByText('Opens in a browser on this very machine only.')).toBeVisible();
+	await expect(main.getByText("Applications won't open from here.")).toHaveCount(0);
+
+	const { port } = new URL(page.url());
+	await page.context().addCookies(
+		(await page.context().cookies()).map(({ name, value }) => ({
+			name,
+			value,
+			url: `http://panel.example.test:${port}`
+		}))
+	);
+	await page.goto(`http://panel.example.test:${port}/targets/${id}/`);
+	await expect(main.getByText("Applications won't open from here.")).toBeVisible();
+	await main.getByRole('link', { name: 'Use http://example.test' }).click();
+	await expect(main.getByRole('textbox', { name: 'Root address' })).toHaveValue(
+		'http://example.test'
+	);
+	await expect(main.getByText('Filled in for you')).toBeVisible();
+	await main.getByRole('button', { name: 'Save', exact: true }).click();
+	await expect(page.getByText('Saved. The target is being set up again.')).toBeVisible();
+	expect(sent).toEqual([{ url: 'http://example.test' }]);
+});
+
 test('a port that is taken: which one, and the two ways out', async ({ page }) => {
 	await openSignedIn(page, '/targets/');
 	const id = await addTarget(page, 'port-taken');
