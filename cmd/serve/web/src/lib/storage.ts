@@ -109,6 +109,13 @@ export function withProvider(draft: StorageDraft, id: string): StorageDraft {
 	};
 }
 
+/** An address, as typed or pasted. The start of a URL says whether it is HTTPS, its path is not used. */
+export function withEndpoint(draft: StorageDraft, typed: string): StorageDraft {
+	const url = /^\s*(https?):\/\/([^/]*)/i.exec(typed);
+	if (!url) return { ...draft, endpoint: typed };
+	return { ...draft, endpoint: url[2].trim(), useSsl: url[1].toLowerCase() === 'https' };
+}
+
 export type StorageField = 'endpoint' | 'bucket' | 'accessKey' | 'secretKey' | 'target';
 
 /** What the server would refuse without asking the storage. */

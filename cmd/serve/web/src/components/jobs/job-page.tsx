@@ -31,7 +31,14 @@ import { Question } from '@/components/ui/question';
 import { Rich } from '@/components/ui/rich';
 import { api } from '@/lib/api';
 import { formatDuration } from '@/lib/dates';
-import { canCancel, hasRule, jobAhead, prettyData, secondsBetween, type JobRule } from '@/lib/jobs';
+import {
+	canCancel,
+	hasRule,
+	jobsAhead,
+	prettyData,
+	secondsBetween,
+	type JobRule
+} from '@/lib/jobs';
 import { TARGET_FAILED, type Job } from '@/lib/queries';
 import { connection } from '@/lib/targets';
 import { useTexts } from '@/lib/texts';
@@ -67,7 +74,8 @@ export function JobPage({ job }: { job: Job }) {
 	const [isAsking, setIsAsking] = useState(false);
 
 	const { state, kind, name, about, appPage, isDeployment, target } = named(job);
-	const ahead = jobAhead(job, jobs);
+	const line = jobsAhead(job, jobs);
+	const ahead = line.at(0);
 	const wait = secondsBetween(now, job.not_before);
 	const isBackup = kind.includes('backup') || kind.includes('volumes') || kind.includes('storage');
 	const JobIcon = JOB_ICONS[kind];
@@ -220,7 +228,7 @@ export function JobPage({ job }: { job: Job }) {
 					...(state === 'failed'
 						? [{ value: wait > 0 ? formatDuration(wait) : text.now, label: text.toNextTry }]
 						: state === 'waiting'
-							? [{ value: ahead ? 1 : 0, label: text.ahead, note: ahead ? '' : text.aheadNone }]
+							? [{ value: line.length, label: text.ahead, note: ahead ? '' : text.aheadNone }]
 							: [])
 				]}
 			/>

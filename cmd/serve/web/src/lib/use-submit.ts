@@ -22,16 +22,19 @@ export function useSubmit<Field extends string>({ check, send, explain }: Submit
 	const [problems, setProblems] = useState<Problems<Field>>({});
 	const [isBusy, setIsBusy] = useState(false);
 
+	/** Puts the focus on the first of them: it can be far from the button. */
+	const showProblems = (form: HTMLFormElement, found: Problems<Field>) => {
+		flushSync(() => setProblems(found));
+		form.querySelector<HTMLElement>('[aria-invalid=true]')?.focus();
+	};
+
 	const submit = async (event: SubmitEvent<HTMLFormElement>) => {
 		event.preventDefault();
 		if (isBusy) return;
 		const form = event.currentTarget;
 		const show = (found: Problems<Field>) => {
-			flushSync(() => {
-				setProblems(found);
-				setIsBusy(false);
-			});
-			form.querySelector<HTMLElement>('[aria-invalid=true]')?.focus();
+			setIsBusy(false);
+			showProblems(form, found);
 		};
 
 		const found = check();
@@ -58,5 +61,5 @@ export function useSubmit<Field extends string>({ check, send, explain }: Submit
 		setProblems(left);
 	};
 
-	return { problems, setProblems, isBusy, submit, forget };
+	return { problems, setProblems, showProblems, isBusy, submit, forget };
 }

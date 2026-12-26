@@ -53,7 +53,7 @@ func (TestCommand) Name_() string { return "deployment.command.test_backup_stora
 
 func (b ExternalBody) access() domain.BackupStorageAccess {
 	return domain.BackupStorageAccess{
-		Endpoint:  b.Endpoint,
+		Endpoint:  domain.NormalizeEndpoint(b.Endpoint), // What is checked is what is saved
 		Region:    b.Region,
 		Bucket:    b.Bucket,
 		Prefix:    b.Prefix,
@@ -66,7 +66,7 @@ func (b ExternalBody) access() domain.BackupStorageAccess {
 
 func (b ExternalBody) validate(secretRequired bool) error {
 	of := validate.Of{
-		"external.endpoint":   validate.Field(b.Endpoint, strings.Required),
+		"external.endpoint":   validate.Field(domain.NormalizeEndpoint(b.Endpoint), strings.Required),
 		"external.bucket":     validate.Field(b.Bucket, strings.Required),
 		"external.access_key": validate.Field(b.AccessKey, strings.Required),
 	}

@@ -196,7 +196,7 @@ func (s *BackupStorage) UseBuiltin(target TargetID, accessKey, secretKey string)
 // Uses an S3-compatible storage the owner runs. A secret left empty keeps the
 // current one, so the dashboard never has to send it back.
 func (s *BackupStorage) UseExternal(access BackupStorageAccess) {
-	access.Endpoint = normalizeEndpoint(access.Endpoint)
+	access.Endpoint = NormalizeEndpoint(access.Endpoint)
 
 	if access.SecretKey == "" && s.mode == BackupStorageExternal {
 		access.SecretKey = s.access.SecretKey
@@ -311,8 +311,8 @@ func storageID(mode BackupStorageMode, target monad.Maybe[TargetID], access Back
 	}
 }
 
-// Endpoints are host:port; a pasted URL loses its scheme and path.
-func normalizeEndpoint(endpoint string) string {
+// NormalizeEndpoint gives host:port; a pasted URL loses its scheme and path.
+func NormalizeEndpoint(endpoint string) string {
 	endpoint = strings.TrimSpace(endpoint)
 	endpoint = strings.TrimPrefix(endpoint, "https://")
 	endpoint = strings.TrimPrefix(endpoint, "http://")

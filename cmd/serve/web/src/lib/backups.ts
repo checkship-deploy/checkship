@@ -119,10 +119,34 @@ export function phaseOf(backup: Backup, near?: string): BackupPhase {
 	return store_error ? 'onlyHere' : 'local';
 }
 
+/**
+ * Whether an S3 address is on the machine of checkship: the machine itself, or the name other
+ * applications reach one of its applications at (<service>.<app>, with -staging in staging).
+ */
+export function isOnThisServer(endpoint: string, targets: Target[], apps: App[]): boolean {
+	const host = endpoint.trim().toLowerCase().replace(/:\d+$/, '');
+	if (/^(localhost|127(\.\d+){3}|\[::1\]|host\.docker\.internal)$/.test(host)) return true;
+	const [service, name, ...rest] = host.split('.');
+	if (!service || !name || rest.length > 0) return false;
+	return ENVIRONMENTS.some((environment) =>
+		apps.some((app) => {
+			if (name !== `${app.name}${environment === 'staging' ? '-staging' : ''}`) return false;
+			const target = targets.find(({ id }) => id === app[`${environment}_target`]?.id);
+			return target !== undefined && !connection(target);
+		})
+	);
+}
+
 /** The storage in use, when losing the server of checkship loses it too. */
-export function nearStorage(storage?: BackupStorage, targets?: Target[]): string | undefined {
+export function nearStorage(
+	storage?: BackupStorage,
+	targets: Target[] = [],
+	apps: App[] = []
+): string | undefined {
+	if (storage?.mode === 'external')
+		return isOnThisServer(storage.endpoint, targets, apps) ? storage.id : undefined;
 	if (storage?.mode !== 'builtin') return undefined;
-	const target = targets?.find(({ id }) => id === storage.target_id);
+	const target = targets.find(({ id }) => id === storage.target_id);
 	return target && !connection(target) ? storage.id : undefined;
 }
 

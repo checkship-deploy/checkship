@@ -117,11 +117,33 @@ describe('where a backup is', () => {
 			({ id, provider: { kind: 'docker', data: { host } } }) as Target;
 		const targets = [target('here'), target('far', 'example.com')];
 		const storage = (target_id: string, mode = 'builtin') =>
-			({ id: 's1', mode, target_id }) as BackupStorage;
+			({ id: 's1', mode, target_id, endpoint: 's3.example.com' }) as BackupStorage;
 		expect(nearStorage(storage('here'), targets)).toBe('s1');
 		expect(nearStorage(storage('far'), targets)).toBeUndefined();
 		expect(nearStorage(storage('here', 'external'), targets)).toBeUndefined();
 		expect(nearStorage(undefined, targets)).toBeUndefined();
+	});
+
+	test('nor is an S3 storage that is an application there', () => {
+		const targets = ['', 'example.com'].map(
+			(host) => ({ id: host || 'here', provider: { kind: 'docker', data: { host } } }) as Target
+		);
+		const app = (name: string, production: string, staging: string) =>
+			({ name, production_target: { id: production }, staging_target: { id: staging } }) as App;
+		const apps = [app('files', 'here', 'example.com'), app('far', 'example.com', 'here')];
+		const isNear = (endpoint: string) =>
+			nearStorage({ id: 's1', mode: 'external', endpoint } as BackupStorage, targets, apps) ===
+			's1';
+		for (const endpoint of ['rustfs.files:9000', 's3.far-staging', 'localhost:9000', '127.0.0.1:1'])
+			expect([endpoint, isNear(endpoint)]).toEqual([endpoint, true]);
+		for (const endpoint of [
+			'rustfs.files-staging:9000',
+			'rustfs.far:9000',
+			's3.files.com',
+			'files',
+			's3.example.com'
+		])
+			expect([endpoint, isNear(endpoint)]).toEqual([endpoint, false]);
 	});
 
 	test('its copies are counted by place', () => {

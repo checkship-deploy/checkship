@@ -23,6 +23,8 @@ async function signIn(page: Page, settings: Record<string, string> = {}) {
 test.describe('with the real server', () => {
 	test('the pages come from this build, also with an ID in the address', async ({ page }) => {
 		const errors = watchErrors(page);
+		// The other files leave applications there, on a target that never says what they keep.
+		await page.route('**/api/v1/apps', (route) => route.fulfill({ json: [] }));
 		await openSignedIn(page, '/backups/');
 		await expect(title(page)).toHaveText('Nothing to back up yet');
 		await main(page).getByRole('link', { name: 'Upload a backup' }).click();
@@ -598,6 +600,18 @@ test('the storage is tested, changed, and its copies move', async ({ page }) => 
 	expect(errors).toEqual([]);
 });
 
+test('an S3 storage on this server is lost with it', async ({ page }) => {
+	await signIn(page);
+	const world = await withWorld(page);
+	const lost = block(page, 'If something is lost');
+	await page.goto('/backups/storage/');
+	await expect(lost).toContainText(/copies in company-backups survive/);
+	Object.assign(world.storage, { endpoint: '127.0.0.1:9000' });
+	await page.reload();
+	await expect(lost).toContainText('The storage runs on it too, so every backup is lost with it.');
+	await expect(lost).not.toContainText('survive');
+});
+
 test('warns when copies go to the machine of the data', async ({ page }) => {
 	await signIn(page);
 	const world = await withWorld(page);
@@ -609,9 +623,25 @@ test('warns when copies go to the machine of the data', async ({ page }) => {
 	await settings.getByRole('button', { name: 'Save' }).click();
 	await expect(settings.getByLabel('Endpoint')).toBeFocused();
 	await expect(settings.getByText('Fill this in.')).toHaveCount(3);
-	await settings.getByLabel('Endpoint').fill('https://s3.example.com');
+	// A test goes there too: the field can be out of sight from its button.
+	await settings.getByRole('button', { name: 'Test it' }).click();
+	await expect(settings.getByLabel('Endpoint')).toBeFocused();
+	await settings.getByLabel('Access key').fill('key');
+	await settings.getByLabel('Secret key', { exact: true }).fill('secret');
+	await settings.getByLabel('Endpoint').fill('s3.example.com/copies');
+	await settings.getByRole('button', { name: 'Test it' }).click();
+	await expect(settings.getByLabel('Endpoint')).toBeFocused();
+	await expect(settings.getByText(/^Only the host and its port/)).toBeInViewport();
+	expect(world.sent).toEqual([]);
 	await settings.getByRole('button', { name: 'Save' }).click();
 	await expect(settings.getByText(/^Only the host and its port/)).toBeVisible();
+	// A pasted URL says it all.
+	await settings.getByLabel('Endpoint').fill('http://s3.example.com:9000/copies');
+	await expect(settings.getByLabel('Endpoint')).toHaveValue('s3.example.com:9000');
+	await expect(settings.getByRole('checkbox', { name: 'Use HTTPS' })).not.toBeChecked();
+	await expect(settings.getByText('This storage runs on this server.')).toHaveCount(0);
+	await settings.getByLabel('Endpoint').fill('localhost:9000');
+	await expect(settings.getByText('This storage runs on this server.')).toBeVisible();
 
 	await settings.getByRole('radio', { name: /^One of your targets/ }).check();
 	await settings.getByLabel('Target', { exact: true }).selectOption({ label: 'Home server' });

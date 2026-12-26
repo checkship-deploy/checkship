@@ -112,9 +112,12 @@ export function FoldSection({ title, children }: { title: string; children: Reac
 	);
 }
 
-/** One line that needs attention, with what to do about it. */
+/**
+ * One line that needs attention, with what to do about it. Its quiet buttons stand out from its
+ * background. A primary button already does.
+ */
 export const Alert = ({ children }: { children: ReactNode }) => (
-	<div className="relative flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-b border-line bg-subtle px-(--gutter) py-4 [&_:is(a,button)]:bg-selected [&_:is(a,button):hover]:border-control">
+	<div className="relative flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-b border-line bg-subtle px-(--gutter) py-4 [&_.control-edge]:bg-selected [&_.control-edge:hover]:border-control">
 		{children}
 		<EdgeMark />
 	</div>

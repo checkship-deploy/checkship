@@ -86,6 +86,7 @@ function Opened({ storage, backups }: OpenedProps) {
 	const errorOf = useBackupError();
 	const size = useSize();
 	const { data: targets } = useTargets();
+	const { data: apps } = useApps();
 	const { found } = usePlaces(backups);
 	const [open, setOpen] = useState<'where' | 'keep'>();
 	const { mode, status, problem, error_code, former } = storage;
@@ -207,7 +208,7 @@ function Opened({ storage, backups }: OpenedProps) {
 							value={
 								!storage.keep_local
 									? text.keepsNot
-									: nearStorage(storage, targets) !== undefined
+									: nearStorage(storage, targets, apps) !== undefined
 										? text.keepsHere
 										: text.keeps
 							}
@@ -389,7 +390,7 @@ function Lost({ storage, backups, target, place, isDown }: LostProps) {
 	const { data: apps = [] } = useApps();
 	const { data: targets } = useTargets();
 	const isFar = storage.mode !== 'local';
-	const isNear = nearStorage(storage, targets) !== undefined;
+	const isNear = nearStorage(storage, targets, apps) !== undefined;
 	const { here, stored } = copiesOf(backups);
 	const count = backups.filter(isGood).length;
 	const missing = backups.filter((one) => isGood(one) && !one.stored).length;

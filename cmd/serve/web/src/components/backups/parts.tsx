@@ -68,7 +68,8 @@ export function useBackupState() {
 	const { phases } = useTexts().backups;
 	const { data: storage } = useBackupStorage();
 	const { data: targets } = useTargets();
-	const near = nearStorage(storage, targets);
+	const { data: apps } = useApps();
+	const near = nearStorage(storage, targets, apps);
 	return (backup: Backup): [icon: ReactNode, words: string] => {
 		const phase = phaseOf(backup, near);
 		return [PHASES[phase], phases[phase]];

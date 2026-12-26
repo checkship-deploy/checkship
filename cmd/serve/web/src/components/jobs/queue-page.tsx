@@ -7,7 +7,7 @@ import { DetailHeader, DetailSection, Numbers } from '@/components/layout/detail
 import { EdgeMark } from '@/components/layout/page-header';
 import { Path } from '@/components/ui/path';
 import { formatDuration } from '@/lib/dates';
-import { jobAhead, secondsBetween } from '@/lib/jobs';
+import { jobsAhead, secondsBetween } from '@/lib/jobs';
 import { useJobTotals } from '@/lib/queries';
 import { useTexts } from '@/lib/texts';
 import { JOB_ICONS, useNamed, useQueue } from './queue';
@@ -32,7 +32,7 @@ export function QueuePage() {
 		row && text.oldest(formatDuration(secondsBetween(row.job.queued_at, now), true));
 	const nextTry = Math.min(...failed.map(({ job }) => secondsBetween(now, job.not_before)));
 
-	const next = waiting.find(({ job }) => !jobAhead(job, jobs)) ?? waiting.at(0);
+	const next = waiting.find(({ job }) => jobsAhead(job, jobs).length === 0) ?? waiting.at(0);
 	const then = waiting.find((row) => row !== next);
 	const icon = (row: (typeof rows)[number]) => {
 		const JobIcon = JOB_ICONS[row.kind];

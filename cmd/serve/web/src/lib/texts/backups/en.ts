@@ -569,6 +569,8 @@ export const backups = {
 		noTargets: 'No target is ready.',
 		sameServer:
 			'**This target is this server.** If it is lost, your applications and every copy are lost together.',
+		sameMachine:
+			'**This storage runs on this server.** If it is lost, your applications and every copy are lost together.',
 		sameTarget: (value: number, target: string) =>
 			`**${many(value, 'application keeps', 'applications keep')} data on ${target} too.** If that machine is lost, the data and its copies are lost together.`,
 		apart: 'No application runs there, so one loss doesn’t take both.',
@@ -612,7 +614,7 @@ export const backups = {
 			server: 'This server is lost',
 			serverDown: 'What is in the storage survives, but it can’t be reached now.',
 			serverSame:
-				'The storage runs on it too, so every backup is lost with it. Choose another target or an S3 storage.',
+				'The storage runs on it too, so every backup is lost with it. Choose another target or an S3 storage elsewhere.',
 			serverSurvive: (value: number, place: string, missing: number) =>
 				`${copies(value)} in ${place} ${value === 1 ? 'survives' : 'survive'}.${missing > 0 ? ` ${missing} would be lost.` : ''}`,
 			serverAll: 'Every backup is lost with it.',
