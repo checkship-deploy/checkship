@@ -1,0 +1,38 @@
+# Deploys the documentation, and nothing else, to a checkship server (see compose.checkship.yml).
+# Needs the variables CHECKSHIP_URL and CHECKSHIP_DOCS_APP (the application's ID)
+# and the secret CHECKSHIP_API_KEY. Without the variables, it is skipped.
+name: Deploy docs with checkship
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - docs/**
+      - package.json
+      - package-lock.json
+      - compose.checkship.yml
+      - .github/workflows/deploy-docs.yml
+      - .github/deploy-docs.sh
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-docs
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy
+    if: vars.CHECKSHIP_URL != '' && vars.CHECKSHIP_DOCS_APP != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Deploy this commit
+        run: bash .github/deploy-docs.sh "$GITHUB_REF_NAME" "$GITHUB_SHA"
+        env:
+          CHECKSHIP_URL: ${{ vars.CHECKSHIP_URL }}
+          CHECKSHIP_APP: ${{ vars.CHECKSHIP_DOCS_APP }}
+          CHECKSHIP_API_KEY: ${{ secrets.CHECKSHIP_API_KEY }}
