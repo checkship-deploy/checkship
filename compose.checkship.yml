@@ -1,0 +1,10 @@
+# What checkship deploys from this repository: the documentation only.
+# To install checkship itself, use install.sh or compose.yml.
+services:
+  docs:
+    restart: unless-stopped
+    build:
+      context: .
+      dockerfile: docs/Dockerfile
+    ports:
+      - "80:80"

@@ -1,11 +1,14 @@
 import { defineConfig } from "vitepress";
 
+// The path the site is served from: /checkship/ on GitHub Pages, / on its own domain.
+const base = process.env.DOCS_BASE ?? "/checkship/";
+
 // https://vitepress.dev/reference/site-config
 export default defineConfig({
-  base: "/checkship/",
+  base,
   ignoreDeadLinks: "localhostLinks",
   title: "checkship documentation",
-  head: [["link", { rel: "icon", href: "/checkship/favicon.svg" }]],
+  head: [["link", { rel: "icon", href: `${base}favicon.svg` }]],
   description: "Lightweight self-hosted deployment platform written in Go.",
   themeConfig: {
     siteTitle: false,

@@ -1,0 +1,6 @@
+*
+!docs
+!package.json
+!package-lock.json
+docs/.vitepress/cache
+docs/.vitepress/dist
