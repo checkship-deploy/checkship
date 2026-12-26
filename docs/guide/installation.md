@@ -1,10 +1,55 @@
 # Installation
 
+## On a server, with one command (recommended) {#one-command}
+
+On a Linux server (x86_64 or arm64), run:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/checkship-deploy/checkship/main/install.sh | sudo sh
+```
+
+It installs Docker and its Compose plugin if they are missing, asks for the email and password of the first account, starts **checkship** and waits until it answers. Each step is shown as it runs, and the end gives the address of the dashboard, such as `http://203.0.113.7:8080`.
+
+::: warning
+Whoever signs in to the dashboard controls Docker on the server, and port `8080` is not encrypted. In the firewall of your provider (the *security group* on AWS), open it to your own IP address only, or use a domain.
+:::
+
+### With a domain and https
+
+Point `example.com` and `*.example.com` to the server, open the ports `80` and `443` to everyone, then run:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/checkship-deploy/checkship/main/install.sh | sudo sh -s -- --domain example.com
+```
+
+The dashboard is on `https://checkship.example.com` and applications on `https://<app>.example.com`, with certificates from Let's Encrypt. Port `8080` only answers on the server itself.
+
+If **checkship** is already installed without a domain, first open **Targets › This machine › Settings**, set its address to `https://example.com` and wait until it is ready. Then run the command above.
+
+### Options
+
+Options go after `sudo sh -s --`.
+
+| Option | Description | Default |
+| --- | --- | --- |
+| `--domain` | Domain of the dashboard and the applications, see above | |
+| `--version` | Version to run, such as `2.20.0` | `latest` |
+| `--port` | Port of the dashboard | `8080` |
+| `--email` | Email of the first account | asked |
+
+To install without any question, for example from a cloud-init script, pass `--email` and set `CHECKSHIP_ADMIN_PASSWORD`. Without it, a password is generated and printed.
+
+### What it puts on the server
+
+Everything is in `/opt/checkship`: `compose.yml`, which each run replaces, and `.env`, readable by root only. Put your own changes to the service, such as other [settings](/guide/configuration), in a `compose.override.yml` next to them: it is never touched. The data is in the `checkship_data` volume.
+
+Run the same command again to [update](/guide/updating#one-command). The domain and the port are remembered.
+
 If you choose a Docker-based installation, you **must** have [Docker >= v18.0.9](https://docs.docker.com/get-docker/) installed (2019-09-03).
 
 **Compose** and **Git** are packaged inside checkship itself so you don't have to bother with them.
 
-## With Compose (recommended) {#with-compose}
+## With Compose {#with-compose}
 
 Simply save the following `compose.yml` file in a folder, [configure it according to your needs](/guide/configuration) and run `docker compose up -d`:
 
