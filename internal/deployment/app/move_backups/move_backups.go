@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/checkship-deploy/checkship/internal/deployment/app/configure_storage"
 	"github.com/checkship-deploy/checkship/internal/deployment/domain"
 	"github.com/checkship-deploy/checkship/pkg/apperr"
 	"github.com/checkship-deploy/checkship/pkg/bus"
@@ -18,7 +19,8 @@ type (
 
 	// Checks the storage in use, then brings every archive where the settings want it: to that storage
 	// from the ones used before it, or back to the data folder when there is none any more. Also sends
-	// again what could not be sent before. It retries for as long as the storage doesn't answer.
+	// again what could not be sent before. It retries for as long as the storage doesn't answer, and
+	// has the built-in one set up again, in case its container was stopped or removed.
 	Command struct {
 		bus.Command[bus.UnitType]
 	}
@@ -65,6 +67,7 @@ func Handler(
 	provider domain.Provider,
 	checker domain.BackupStorageChecker,
 	mover *Mover,
+	scheduler bus.Scheduler,
 	logger log.Logger,
 ) bus.RequestHandler[bus.UnitType, Command] {
 	return func(ctx context.Context, _ Command) (bus.UnitType, error) {
@@ -94,6 +97,10 @@ func Handler(
 			}
 
 			if checkErr != nil {
+				if settings.Mode() == domain.BackupStorageBuiltin {
+					return bus.Unit, errors.Join(checkErr, configure_storage.Queue(ctx, scheduler, settings.Version()))
+				}
+
 				return bus.Unit, checkErr
 			}
 		}

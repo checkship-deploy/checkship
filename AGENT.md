@@ -531,6 +531,14 @@ only if it changed. All registries are injected as docker auth for every deploym
 - **Storages** (`backup_storages`): each backup has the ID of the storage that holds it. `move_backups` brings the others to the one in use
   and removes a copy only once the new one is there and recorded. A storage used before is forgotten when nothing is left in it.
   Secrets are read from there, never put in a job: job data is stored as JSON, with secrets masked.
+- **Built-in storage**: `configure_storage` records a failure *and* returns it, so the scheduler runs it again until it works.
+  `cmd/startup` sends `check_backup_storage` every minute, which queues that job when the storage stops answering (a removed container
+  starts again). `move_backups` does the same when a backup can't be sent.
+  `install.sh` (step 9) follows it with `checkship backup-storage [--again]` (`cmd/backupstorage`), which prints `mode=`, `state=`,
+  `error=` and `helper_image=`. `ready` comes from a file written and read just then, never from what was saved. The installer also finds
+  the reason in the logs by the words "backup storage not ready" and "could not prepare the backup storage": change them together.
+- **Installer test**: `.github/install-test.sh`, job **Install** of the CI. It runs `install.sh` on the runner, makes and restores a
+  backup, then removes the storage, stops it, restarts Docker and makes its image unavailable.
 - **Cancel**: only before it starts (`backup_already_started`). Deleting its job marks the backup or restore as cancelled.
 - `stop_containers` left out means true. Errors of a storage have codes (`storage_*`); what the storage said is only in the logs.
 

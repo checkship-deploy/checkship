@@ -128,7 +128,7 @@ function Opened({ storage, backups }: OpenedProps) {
 					}
 				>
 					{status === 'failed' && mode === 'builtin'
-						? `${text.setUpFailed} ${why}. ${todo}`
+						? `${text.setUpFailed} ${why}. ${todo} ${text.problemNote}`
 						: `${text.problem} ${why}. ${todo} ${text.problemNote}`}
 				</Warn>
 			)}

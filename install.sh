@@ -31,7 +31,7 @@ EOF
 # Colors only when someone is looking
 if [ -t 1 ]; then bold=$(printf '\033[1m') green=$(printf '\033[32m') reset=$(printf '\033[0m'); else bold="" green="" reset=""; fi
 
-STEPS=8
+STEPS=9
 current=0
 step() {
 	current=$((current + 1))
@@ -84,14 +84,50 @@ install_docker() {
 		;;
 	ubuntu | debian | raspbian | fedora | centos | rhel)
 		script=$(mktemp)
-		curl -fsSL https://get.docker.com -o "$script"
-		sh "$script"
+		curl -fsSL https://get.docker.com -o "$script" || die "could not download Docker from https://get.docker.com, check the network of this server"
+		run_docker_script "$script"
 		rm -f "$script"
 		;;
 	*)
 		die "don't know how to install Docker on '${os:-this system}'. Install it (https://docs.docker.com/engine/install/), then run this again"
 		;;
 	esac
+}
+
+# A new server often updates itself in the background, and nothing else can be installed meanwhile
+run_docker_script() {
+	apt_config=$(mktemp)
+	echo 'DPkg::Lock::Timeout "300";' >"$apt_config"
+	tries=0
+	until APT_CONFIG=$apt_config sh "$1"; do
+		tries=$((tries + 1))
+		[ "$tries" -lt 4 ] || die "Docker could not be installed, the reason is above. Once it is fixed, run this again"
+		warn "Docker could not be installed. This server may still be updating itself: trying again in 30s"
+		sleep 30
+	done
+	rm -f "$apt_config"
+}
+
+# Without this, neither checkship nor the applications come back when the server restarts
+enable_docker() {
+	if has systemctl && [ "$(systemctl is-enabled docker 2>/dev/null)" = disabled ]; then
+		if systemctl enable docker >/dev/null 2>&1; then
+			say "Docker did not start with this server, now it does"
+		else
+			warn "Docker doesn't start with this server. To change it: systemctl enable docker"
+		fi
+	fi
+}
+
+check_docker() {
+	major=$(docker version --format '{{.Server.Version}}' 2>/dev/null | sed -n 's/^\([0-9]*\)\..*/\1/p')
+	if [ -n "$major" ] && [ "$major" -lt 20 ]; then warn "This version of Docker is no longer maintained, and applications may not start. Update it"; fi
+
+	folder=$(docker info --format '{{.DockerRootDir}}' 2>/dev/null) || folder=""
+	free=$(df -Pk "${folder:-/}" 2>/dev/null | awk 'NR == 2 { print int($4 / 1024) }') || free=""
+	if [ -n "$free" ] && [ "$free" -lt 2048 ]; then
+		warn "Only $free MB are free in ${folder:-/}. checkship needs about 1 GB, before any application or backup"
+	fi
 }
 
 start_docker() {
@@ -190,6 +226,13 @@ check_domain() {
 }
 
 port_taken() { has ss && ss -ltnH | awk '{print $4}' | grep -q ":$1\$"; }
+
+# Docker would refuse to start checkship, without a word on what to do
+check_port() {
+	port_taken "$port" || return 0
+	if [ -n "$(docker ps -q --filter "publish=$port" --filter label=com.docker.compose.project=checkship)" ]; then return 0; fi
+	die "port $port, for the dashboard, is already used by $(port_user "$port"). Choose another one, for example: | sudo sh -s -- --port $((port + 1))"
+}
 
 # The program that listens on a port, when the system tells it
 port_user() {
@@ -458,6 +501,78 @@ check_names() {
 	fi
 }
 
+# Asks the running checkship whether the storage of the backups works. The answers are left in
+# storage_mode, storage_state, storage_error and helper_image. Fails with a version that can't tell.
+backup_storage() {
+	answer=$(docker exec checkship ./checkship -c /checkship/data/conf.yml backup-storage "$@" 2>&1) || return 1
+	storage_mode=$(printf '%s\n' "$answer" | sed -n 's/^mode=//p')
+	storage_state=$(printf '%s\n' "$answer" | sed -n 's/^state=//p')
+	storage_error=$(printf '%s\n' "$answer" | sed -n 's/^error=//p')
+	helper_image=$(printf '%s\n' "$answer" | sed -n 's/^helper_image=//p')
+	[ -n "$storage_state" ]
+}
+
+# checkship sets its storage up by itself, and tries again when it can't. An update also takes it a
+# moment to reach it again.
+prepare_backups() {
+	if ! backup_storage; then
+		warn "This version can't tell. See Backups > Storage in the dashboard"
+		storage_state=unknown
+		return
+	fi
+
+	if ! docker image inspect "$helper_image" >/dev/null 2>&1; then
+		docker pull -q "$helper_image" >/dev/null || warn "$helper_image, which copies the files of a backup, could not be downloaded. The first backup tries again"
+	fi
+
+	# Nothing was saved, so nothing is tried again before the next start
+	if [ "$storage_state" = none ]; then
+		say "Its storage could not be prepared when checkship started, trying again"
+		docker compose restart web >/dev/null 2>&1 || true
+		wait_until_ready
+		backup_storage || true
+	fi
+
+	tries=0
+	while [ "$storage_state" != ready ] && [ "$storage_state" != none ]; do
+		tries=$((tries + 1))
+		# The first download can be slow. A failure that lasts needs someone.
+		if [ "$storage_state" = configuring ]; then limit=150; else limit=30; fi
+		[ "$tries" -le "$limit" ] || break
+		if [ "$tries" -eq 5 ] && [ "$storage_state" = unreachable ] && [ "$storage_mode" = builtin ]; then backup_storage --again || true; fi
+		if [ $((tries % 5)) -eq 0 ]; then say "not ready yet, $((tries * 2))s..."; fi
+		sleep 2
+		backup_storage || true
+	done
+
+	if [ "$storage_state" = ready ]; then
+		case "$storage_mode" in
+		builtin) ok "Ready. checkship wrote a file in its backup storage and read it back" ;;
+		external) ok "Ready. checkship wrote a file in the S3 storage you chose and read it back" ;;
+		*) ok "Ready. Backups stay in the data folder of checkship, as you chose" ;;
+		esac
+		return
+	fi
+
+	explain_storage
+}
+
+explain_storage() {
+	reason=""
+	if [ "$storage_mode" != external ]; then
+		reason=$(docker logs --tail 300 checkship 2>&1 | grep -E 'backup storage not ready|could not prepare the backup storage' | tail -n 1 | cut -c 1-500) || reason=""
+	fi
+
+	case "$storage_state" in
+	configuring) warn "The setup of the backup storage is still running. Follow it in the dashboard, in Backups > Storage" ;;
+	none) warn "The backup storage could not be prepared: ${reason:-no reason was given}" ;;
+	*) warn "The backup storage doesn't work yet: ${reason:-${storage_error:-no reason was given}}" ;;
+	esac
+
+	say "Until it works, backups stay on this server, in the data folder of checkship."
+	if [ "$storage_state" = none ]; then say "Once it is fixed, run this again."; else say "checkship keeps trying, and sends them there once it does."; fi
+}
+
 # checkship joined the network of the proxy when it started, unless the proxy wasn't there yet
 attach_dashboard() {
 	if [ -z "$domain" ] || [ "$target_state" != ready ] || [ "$target_address" != "https://$domain" ]; then return 0; fi
@@ -496,6 +611,18 @@ show_summary() {
 		;;
 	unknown | none) ;;
 	*) echo "  Your applications:   ${bold}not reachable yet$reset, see step 8 above" ;;
+	esac
+
+	case "$storage_state" in
+	ready)
+		case "$storage_mode" in
+		builtin) echo "  Your backups:        ready, see Backups in the dashboard" ;;
+		external) echo "  Your backups:        ready, copied to the S3 storage you chose" ;;
+		*) echo "  Your backups:        kept in the data folder of checkship, as you chose" ;;
+		esac
+		;;
+	unknown) ;;
+	*) echo "  Your backups:        ${bold}on this server only for now$reset, see step 9 above" ;;
 	esac
 
 	if [ "$installed" = no ]; then
@@ -600,6 +727,8 @@ main() {
 	step "Docker"
 	has docker || install_docker
 	docker info >/dev/null 2>&1 || start_docker
+	enable_docker
+	check_docker
 	ok "$(docker --version)"
 
 	step "Docker Compose"
@@ -609,21 +738,23 @@ main() {
 	step "Settings"
 	if docker volume inspect checkship_data >/dev/null 2>&1; then installed=yes; fi
 	server=$(server_address)
+	check_port
 	check_domain
 	choose_address
 	choose_account
 	mkdir -p "$DIR"
 	cd "$DIR"
 	write_files
+	docker compose config -q || die "Docker can't use $DIR/compose.yml, the reason is above. The one installed with snap can't read this folder: checkship needs the one of https://docs.docker.com/engine/install/"
 	if [ "$installed" = yes ]; then ok "Existing install found, its data and account are kept"; else ok "Account: $email"; fi
 	ok "Saved in $DIR"
 
 	step "Downloading checkship $version"
-	docker compose pull || die "could not download $IMAGE:$version. Check that this version exists and that the image is public"
+	docker compose pull || die "could not download $IMAGE:$version, the reason is above. Check that this version exists, the network of this server and its free space"
 	ok "Downloaded"
 
 	step "Starting checkship"
-	docker compose up -d
+	docker compose up -d || die "checkship could not be started, the reason is above. Once it is fixed, run this again"
 	ok "Container started"
 
 	step "Waiting until the dashboard answers"
@@ -634,6 +765,9 @@ main() {
 	step "Preparing this machine for your applications"
 	prepare_target
 	attach_dashboard
+
+	step "Preparing the backups"
+	prepare_backups
 
 	show_summary
 }

@@ -28,6 +28,6 @@ For that **particular case**, you can press the **cancel button** on a job to al
 
 A backup or a restore can be cancelled while it waits, here or on its page, and is then recorded as cancelled. Once it runs, it can't: the containers it stopped would stay stopped.
 
-Moving backups to another storage (`deployment.command.move_backups`) is one job for all of them. It is tried again until nothing is left in the storage used before.
+Moving backups to another storage (`deployment.command.move_backups`) is one job for all of them. It is tried again until nothing is left in the storage used before. The setup of the built-in storage (`deployment.command.configure_storage`) is tried again until the storage works.
 
 Deployment jobs have no cancel button here: cancel the **deployment** instead, from its page or the Deployments tab (see [Cancel a deployment](/reference/deployments#cancel)). That stops it even while it runs, and records it as cancelled, where deleting its job would leave it pending forever.
