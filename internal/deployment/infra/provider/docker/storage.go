@@ -94,7 +94,7 @@ func (d *docker) SetupStorage(ctx context.Context, target domain.Target, spec do
 	// alias works even when Checkship is not exposed on the target. This also
 	// restores the connection on each startup after a container recreation.
 	if isLocal && runsInContainer() && localDockerSocket(client.api.DaemonHost()) {
-		if err = joinStorageNetwork(ctx, client, project.Networks["default"].Name); err != nil {
+		if err = joinNetwork(ctx, client, project.Networks["default"].Name); err != nil {
 			return nil, err
 		}
 	}
@@ -190,9 +190,9 @@ func isPortTaken(err error) bool {
 	return strings.Contains(msg, "port is already allocated") || strings.Contains(msg, "address already in use")
 }
 
-// Connects the Checkship container to the local storage network. The caller
+// Connects the Checkship container to a network of the local daemon. The caller
 // only invokes this for a local socket-backed daemon.
-func joinStorageNetwork(ctx context.Context, client *client, network string) error {
+func joinNetwork(ctx context.Context, client *client, network string) error {
 	hostname, err := os.Hostname()
 
 	if err != nil {
@@ -222,7 +222,7 @@ func joinStorageNetwork(ctx context.Context, client *client, network string) err
 
 	if err = client.api.NetworkConnect(ctx, network, self.ID, nil); err != nil &&
 		!errdefs.IsForbidden(err) && !errdefs.IsConflict(err) {
-		return fmt.Errorf("could not connect the Checkship container to the built-in storage network: %w", err)
+		return fmt.Errorf("could not connect the Checkship container to the network %s: %w", network, err)
 	}
 
 	return nil

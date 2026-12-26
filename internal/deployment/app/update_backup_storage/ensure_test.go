@@ -19,7 +19,18 @@ import (
 	"github.com/checkship-deploy/checkship/pkg/must"
 )
 
-type localProvider struct{ err error }
+type localProvider struct {
+	err    error
+	joined *[]domain.TargetID
+}
+
+func (p localProvider) JoinLocal(_ context.Context, target domain.Target) error {
+	if p.joined != nil {
+		*p.joined = append(*p.joined, target.ID())
+	}
+
+	return p.err
+}
 
 func (p localProvider) PrepareLocal(context.Context) (domain.ProviderConfig, error) {
 	return fixture.ProviderConfig(fixture.WithFingerprint("")), p.err
@@ -98,6 +109,27 @@ func Test_EnsureBackupStorage(t *testing.T) {
 				_, err = ctx.TargetsStore.GetLocalTarget(ctx.Context)
 				assert.True(t, errors.Is(err, apperr.ErrNotFound))
 			})
+		}
+	})
+
+	t.Run("joins the network of the applications again, where an external storage may run", func(t *testing.T) {
+		for _, joinErr := range []error{nil, errors.New("no such network")} {
+			user := authfixture.User()
+			target := fixture.Target(fixture.WithTargetCreatedBy(user.ID()), fixture.WithProviderConfig(fixture.ProviderConfig(fixture.WithFingerprint(""))))
+			ctx, _, scheduler := newHandler(t, user, fixture.WithTargets(&target))
+			store := deploymentsqlite.NewBackupStorageStore(ctx.DB)
+			settings := must.Panic(store.Get(ctx.Context))
+			settings.UseExternal(domain.BackupStorageAccess{Endpoint: "rustfs.rustfs:9000", Bucket: "backups", AccessKey: "key", SecretKey: "secret"})
+			assert.Nil(t, store.Write(ctx.Context, &settings))
+
+			var joined []domain.TargetID
+			handler := update_backup_storage.EnsureHandler(store, store, ctx.TargetsStore, ctx.TargetsStore, localProvider{err: joinErr, joined: &joined}, scheduler)
+			_, err := handler(ctx.Context, update_backup_storage.EnsureCommand{})
+
+			assert.True(t, errors.Is(err, joinErr))
+			assert.HasLength(t, 1, joined)
+			assert.Equal(t, target.ID(), joined[0])
+			assert.HasLength(t, 1, scheduler.requests) // The move goes on either way: it tries again by itself
 		}
 	})
 
