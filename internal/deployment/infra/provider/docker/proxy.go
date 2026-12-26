@@ -2,6 +2,7 @@ package docker
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strings"
 
@@ -12,6 +13,7 @@ import (
 )
 
 const (
+	proxyService            = "proxy"
 	httpMainEntryPoint      = "http"
 	portsFinderStartingPort = 8080
 )
@@ -104,7 +106,7 @@ func (b *proxyProjectBuilder) createComposeProject() {
 	}
 
 	b.proxy = types.ServiceConfig{
-		Name:    "proxy",
+		Name:    proxyService,
 		Labels:  b.labels,
 		Image:   "traefik:v2.11",
 		Restart: types.RestartPolicyUnlessStopped,
@@ -123,7 +125,7 @@ func (b *proxyProjectBuilder) createComposeProject() {
 		Volumes: []types.ServiceVolumeConfig{
 			{Type: types.VolumeTypeBind, Source: "/var/run/docker.sock", Target: "/var/run/docker.sock"},
 		},
-		CustomLabels: getProjectCustomLabels(b.projectName, "proxy", ""),
+		CustomLabels: getProjectCustomLabels(b.projectName, proxyService, ""),
 	}
 
 	if b.certResolverName != "" {
@@ -255,6 +257,11 @@ func (b *proxyProjectBuilder) resolveNewEntrypoints(ctx context.Context) error {
 
 	for _, newPort := range b.newEntrypoints {
 		port := info.NetworkSettings.Ports[newPort.key]
+
+		if len(port) == 0 {
+			return fmt.Errorf("docker published no port for the entrypoint %s", newPort.name)
+		}
+
 		parsedPort, err := domain.ParsePort(port[0].HostPort)
 
 		if err != nil {

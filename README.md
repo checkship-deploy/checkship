@@ -21,7 +21,7 @@ On a Linux server, one command installs Docker if it is missing, then **checkshi
 curl -fsSL https://raw.githubusercontent.com/checkship-deploy/checkship/main/install.sh | sudo sh
 ```
 
-With a domain, the dashboard and your applications get https: see the [installation guide](docs/guide/installation.md#one-command).
+The server is then ready to deploy to: applications open on `http://<app>.<ip>.sslip.io`, a name made from its IP address. With a domain, the dashboard and your applications get https: see the [installation guide](docs/guide/installation.md#one-command).
 
 To try it on your own computer, with Docker already there:
 
@@ -29,6 +29,7 @@ To try it on your own computer, with Docker already there:
 docker run -d \
   -e "ADMIN_EMAIL=admin@example.com" \
   -e "ADMIN_PASSWORD=admin" \
+  -e "LOCAL_TARGET_URL=http://docker.localhost" \
   -v "/var/run/docker.sock:/var/run/docker.sock" \
   -v "checkshipdata:/checkship/data" \
   -v "checkshipssh:/root/.ssh" \
@@ -36,7 +37,7 @@ docker run -d \
   ghcr.io/checkship-deploy/checkship
 ```
 
-Then open http://localhost:8080 and sign in with the credentials above. The [quickstart](docs/guide/quickstart.md) walks you through your first target, application and deployment.
+Then open http://localhost:8080 and sign in with the credentials above. The [quickstart](docs/guide/quickstart.md) walks you through your first application and deployment.
 
 ## Documentation
 

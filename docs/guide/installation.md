@@ -8,11 +8,32 @@ On a Linux server (x86_64 or arm64), run:
 curl -fsSL https://raw.githubusercontent.com/checkship-deploy/checkship/main/install.sh | sudo sh
 ```
 
-It installs Docker and its Compose plugin if they are missing, asks for the email and password of the first account, starts **checkship** and waits until it answers. Each step is shown as it runs, and the end gives the address of the dashboard, such as `http://203.0.113.7:8080`.
+It installs Docker and its Compose plugin if they are missing, asks for the email and password of the first account, starts **checkship**, waits until it answers, then prepares the server for your applications: once it is done, [This machine](/reference/targets) is ready to deploy to. Each step is shown as it runs, and the end gives the address of the dashboard, such as `http://203.0.113.7:8080`, the one of your applications, and the ports to open.
 
 ::: warning
 Whoever signs in to the dashboard controls Docker on the server, and port `8080` is not encrypted. In the firewall of your provider (the *security group* on AWS), open it to your own IP address only, or use a domain.
 :::
+
+### The address of your applications {#automatic-address}
+
+Every application gets a name in front of a root address, which an IP address alone can't have. Without a domain, the installer makes one from the address of the server: `http://203.0.113.7.sslip.io`, so applications open on `http://<app>.203.0.113.7.sslip.io`. Open port `80` to those who visit them.
+
+[sslip.io](https://sslip.io) is a free public DNS service that answers any name containing an IP address with that address. It is good to start with, and has limits:
+
+- It is **not encrypted**. All the users of sslip.io share one quota of Let's Encrypt certificates, so https can't be counted on there. Recent versions of Chrome ask before they open an address without https: **Continue to site** opens it.
+- It **depends on a service** that neither you nor checkship runs. When it doesn't answer, new visitors don't find your applications. They keep running, and visits don't go through it.
+- On a **private address**, such as `192.168.1.20`, applications only open on the same network. Some routers refuse such names (*DNS rebinding protection*).
+
+For https and your own names, use a domain, below, or change the address at any time in **Targets › This machine › Settings**. On a computer where only you open the applications, `--address http://docker.localhost` needs no outside service, but those addresses open on that very computer only.
+
+An address you set is never replaced when you run the installer again. A server that had no address before keeps none, because you may route the traffic yourself: set one in the dashboard, or run the command with `--address`.
+
+### If port 80 is taken {#port-80}
+
+**checkship** is installed and its dashboard works, but applications can't be reached yet. The installer and the page of the target say which program uses the port. Then either:
+
+- stop that program and run the command again, or click **Set up again** on **Targets › This machine**;
+- or keep it, for example your own nginx, and send the traffic yourself: change the address of the target to **I do it myself**.
 
 ### With a domain and https
 
@@ -24,7 +45,7 @@ curl -fsSL https://raw.githubusercontent.com/checkship-deploy/checkship/main/ins
 
 The dashboard is on `https://checkship.example.com` and applications on `https://<app>.example.com`, with certificates from Let's Encrypt. Port `8080` only answers on the server itself.
 
-If **checkship** is already installed without a domain, first open **Targets › This machine › Settings**, set its address to `https://example.com` and wait until it is ready. Then run the command above.
+If **checkship** is already installed without a domain, run the same command: the applications move from the automatic address to the domain, and stop answering at the old one. A version that is too old for this says so: run the command without `--domain` first. If you set another address in the dashboard, change it there first, in **Targets › This machine › Settings**.
 
 ### Options
 
@@ -33,6 +54,7 @@ Options go after `sudo sh -s --`.
 | Option | Description | Default |
 | --- | --- | --- |
 | `--domain` | Domain of the dashboard and the applications, see above | |
+| `--address` | Root address of the applications without `--domain`, such as `http://apps.example.com` | made from the IP address, [see above](#automatic-address) |
 | `--version` | Version to run, such as `2.20.0` | `latest` |
 | `--port` | Port of the dashboard | `8080` |
 | `--email` | Email of the first account | asked |
@@ -43,7 +65,7 @@ To install without any question, for example from a cloud-init script, pass `--e
 
 Everything is in `/opt/checkship`: `compose.yml`, which each run replaces, and `.env`, readable by root only. Put your own changes to the service, such as other [settings](/guide/configuration), in a `compose.override.yml` next to them: it is never touched. The data is in the `checkship_data` volume.
 
-Run the same command again to [update](/guide/updating#one-command). The domain and the port are remembered.
+Run the same command again to [update](/guide/updating#one-command). The domain, the address and the port are remembered.
 
 If you choose a Docker-based installation, you **must** have [Docker >= v18.0.9](https://docs.docker.com/get-docker/) installed (2019-09-03).
 
@@ -74,7 +96,7 @@ volumes:
   data:
 ```
 
-With the Docker socket mounted as above, **checkship** creates a local target if needed and pulls and starts its built-in VersityGW backup storage on first start. You do not need `EXPOSED_ON` to enable backup storage; that setting is only for exposing **checkship** through its proxy. If the Docker engine cannot be reached, checkship still starts and keeps backup archives in its data folder.
+With the Docker socket mounted as above, **checkship** creates a local target if needed and pulls and starts its built-in VersityGW backup storage on first start. You do not need `EXPOSED_ON` to enable backup storage; that setting is only for exposing **checkship** through its proxy. The target gets no address, so its proxy isn't started, unless you set `LOCAL_TARGET_URL` to one, such as `http://docker.localhost` or `http://203.0.113.7.sslip.io`, before the first start. If the Docker engine cannot be reached, checkship still starts and keeps backup archives in its data folder.
 
 ## With Docker
 
@@ -155,6 +177,8 @@ If set, the `EXPOSED_ON` will be used to determine:
 - The default local target URL if no one exists yet.
 
 If a local target already exists, the container will be attached to it without updating the target URL. The local target may already have been created for built-in backup storage; set `EXPOSED_ON` before first startup if you want it to receive the default URL automatically.
+
+If the container can't be exposed, for example because the target has no URL, **checkship** starts anyway and says why in its logs.
 :::
 
 ## Behind a reverse proxy {#reverse-proxy}

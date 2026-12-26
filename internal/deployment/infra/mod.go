@@ -78,6 +78,8 @@ type Options interface {
 	// The address checkship itself is exposed on (EXPOSED_ON), if any: no application can
 	// take it as a custom domain.
 	AppExposedUrl() monad.Maybe[domain.Url]
+	// The address of the local target when checkship creates it (LOCAL_TARGET_URL), if any.
+	LocalTargetUrl() monad.Maybe[domain.Url]
 }
 
 // Setup the deployment module and register everything needed in the given
@@ -109,7 +111,13 @@ func Setup(
 		git.New(appsStore),
 	)
 
-	dock := docker.New(logger)
+	var dockerOptions []docker.DockerOptions
+
+	if url, isSet := opts.AppExposedUrl().TryGet(); isSet {
+		dockerOptions = append(dockerOptions, docker.WithExposedContainer(url.User().Get("")))
+	}
+
+	dock := docker.New(logger, dockerOptions...)
 	providerFacade := provider.NewFacade(
 		dock,
 	)
@@ -179,7 +187,7 @@ func Setup(
 	bus.Register(b, restore_volumes.Handler(restoresStore, restoresStore, backupsStore, appsStore, targetsStore, backupFiles, providerFacade, backupRunner, opts, logger))
 	bus.Register(b, update_backup_storage.Handler(backupStorageStore, backupStorageStore, targetsStore, storageChecker))
 	bus.Register(b, update_backup_storage.TestHandler(backupStorageStore, storageChecker))
-	bus.Register(b, update_backup_storage.EnsureHandler(backupStorageStore, backupStorageStore, targetsStore, targetsStore, dock, scheduler))
+	bus.Register(b, update_backup_storage.EnsureHandler(backupStorageStore, backupStorageStore, targetsStore, targetsStore, dock, scheduler, opts.LocalTargetUrl()))
 	bus.Register(b, configure_storage.Handler(backupStorageStore, backupStorageStore, targetsStore, providerFacade, storageChecker, opts, logger))
 	bus.Register(b, get_backup_storage.Handler(backupStorageStore, opts))
 	bus.Register(b, get_app_volumes.Handler(appsStore, targetsStore, providerFacade))

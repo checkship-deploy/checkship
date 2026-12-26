@@ -4,12 +4,20 @@ import (
 	"database/sql/driver"
 	"encoding/json"
 	"net/url"
+	"regexp"
+	"strings"
 
 	"github.com/checkship-deploy/checkship/pkg/apperr"
 	"github.com/checkship-deploy/checkship/pkg/monad"
+	"golang.org/x/net/idna"
 )
 
-const schemeHttps = "https"
+const (
+	schemeHttp  = "http"
+	schemeHttps = "https"
+)
+
+var targetHostname = regexp.MustCompile(`^[a-z0-9_-]+(\.[a-z0-9_-]+)*$`)
 
 // Url struct which embed an url.URL struct and provides additional methods and meaning.
 type Url struct {
@@ -38,6 +46,34 @@ func UrlFrom(raw string) (Url, error) {
 	result.value = *u
 
 	return result, nil
+}
+
+// Parse the address of a target. The proxy routes on the names below its host, as browsers send
+// them: lower case, and in ASCII for names with accents.
+func TargetUrlFrom(raw string) (Url, error) {
+	u, err := UrlFrom(strings.TrimSpace(raw))
+
+	if err != nil {
+		return Url{}, err
+	}
+
+	if u.value.Scheme != schemeHttp && u.value.Scheme != schemeHttps {
+		return Url{}, ErrInvalidUrl
+	}
+
+	hostname, err := idna.ToASCII(strings.ToLower(u.value.Hostname()))
+
+	if err != nil || !targetHostname.MatchString(hostname) {
+		return Url{}, ErrInvalidUrl
+	}
+
+	if port := u.value.Port(); port != "" {
+		hostname += ":" + port
+	}
+
+	u.value.Host = hostname
+
+	return u, nil
 }
 
 // Host returns the host with its port, if any, as in "docker.localhost:8090": the address

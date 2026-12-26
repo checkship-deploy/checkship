@@ -135,6 +135,7 @@ current values, which persists the generated HTTP secret. Then `PostLoad()` vali
 | runners.poll_interval/deployment/cleanup | RUNNERS_POLL_INTERVAL, RUNNERS_DEPLOYMENT_COUNT, RUNNERS_CLEANUP_COUNT | | deprecated, still read into the default pair of runners with a warning |
 | — | CHECKSHIP_ADMIN_EMAIL, ADMIN_EMAIL | | first user only |
 | — | CHECKSHIP_ADMIN_PASSWORD, ADMIN_PASSWORD | | first user only |
+| — | LOCAL_TARGET_URL | | root url of the local target when checkship creates it, never applied to one that exists; set by `install.sh` |
 | — | EXPOSED_ON | | `<scheme>://<container>@<root-domain>` e.g. `http://checkship@docker.localhost` |
 
 SQLite DSN: `file:<data.path>/checkship.db?_journal=WAL&_timeout=5000&_foreign_keys=yes&_txlock=immediate`.
@@ -210,7 +211,7 @@ $TMPDIR/checkship-archive-*            # uploaded tar.gz archives (never cleaned
    registers all request + signal handlers, migrates `deployment`, then **fails all `Running` deployments**
    with errcode `server_reset`.
 7. `create_first_account`: if no user exists, it needs ADMIN_EMAIL and ADMIN_PASSWORD (otherwise it errors with a help message).
-8. If `EXPOSED_ON` is set, `expose_checkship_container` runs (see §6.8).
+8. If `EXPOSED_ON` is set, `expose_checkship_container` runs (see §6.8). A failure is logged and doesn't stop the server.
 9. `options.RunnersDefinitions(bus.Marshallable.Keys(), logger)` checks the runners config against every registered job
    type (unknown or unhandled names stop startup), then `scheduler.Start(runners...)`, then the HTTP server listens. Graceful shutdown on SIGINT/SIGTERM (5s), then
    `scheduler.Stop()` waits for running jobs and the DB closes.
@@ -376,6 +377,9 @@ URL and provider changes trigger `reconfigure()`, i.e. a new version and a new c
      8080+n with **random host ports**, reads the assigned host ports via `ContainerInspect`, then brings it down. These become the
      entrypoints, and the assignments are returned and saved (`TargetEntrypointsChanged`).
    - Command and ports are sorted so the compose hash stays stable, then `compose up --remove-orphans --wait`.
+   - Local target: checkship's own container then joins the gateway network (`attachCheckship`), and the proxy restarts if it is newly attached.
+   - A port conflict is explained in the error (`explainPortTaken`: which container publishes it). The dashboard (`setupProblem` in
+     `web/src/lib/targets.ts`) and `install.sh` (`explain_failure`) recognise these words: change them together.
 6. The deferred block re-reads the target, calls `Configured(version, assigned, err)` → Ready/Failed, then Write.
 
 ### 6.4 Create / update an app
@@ -467,9 +471,13 @@ In staging it would be `sandbox-staging...`.
 ### 6.8 Exposing checkship itself (`EXPOSED_ON`, `expose_checkship_container`)
 `EXPOSED_ON=http://checkship@docker.localhost`: the user part is the **container name**, the rest is the default local target url.
 At startup: find the local target (`provider_fingerprint=''`). If it exists, just `NetworkConnect` the container to its gateway network.
-If not, create target "local" with that url, run `Setup` **synchronously**, mark it Configured, Write, then connect and **restart**
-the container (traefik needs the new IP; "forbidden" means it's already attached, so nothing happens). The checkship container must carry
+If not, create the target **This machine** with that url (`app/local_target`, shared with the built-in backup storage) and leave its setup to the
+`configure_target` job, which attaches the container (§6.3). The checkship container must carry
 labels `app.checkship.exposed=true` and `app.checkship.subdomain=<sub>` (see the root `compose.yml`).
+
+**The installer and the local target.** `install.sh` passes the address as `LOCAL_TARGET_URL`, then follows the setup with
+`checkship local-target [--address URL] [--again]` (`cmd/localtarget`), which prints `name=`, `address=`, `state=`, `error=` and only queues jobs for the
+running server. With `--domain` or `--address` on an existing install, it changes an address only when there is none or the installer had set it.
 
 ### 6.9 App deletion
 `DELETE /apps/:id` (cookie only) → `RequestCleanup` → (in the tx) pending deployments failed, entrypoints un-exposed,

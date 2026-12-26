@@ -6,7 +6,12 @@ Targets represents an **host** where your deployments will be exposed. When conf
 For now, only one target per host is allowed.
 :::
 
-On first start, **checkship** creates a **This machine** target when one does not exist, so it can run the built-in backup storage on the local Docker engine. You can use that target for deployments too, and set its root URL when you want the proxy to expose application domains.
+On first start, **checkship** creates a **This machine** target when one does not exist, for your deployments and for the built-in backup storage.
+
+- Installed with [the installer](/guide/installation#one-command), it is ready to deploy to, with an address made from your domain or [from the IP address of the server](/guide/installation#automatic-address).
+- Started another way, it gets the root URL in `LOCAL_TARGET_URL` or `EXPOSED_ON`, and none without them: open its **Settings** to set one.
+
+**checkship** never changes the URL of a target that exists, on an update or a restart.
 
 ## Proxy configuration {#proxy}
 
@@ -22,6 +27,10 @@ If the target manages the proxy itself, this url **determines where your applica
 It may carry a port, such as `http://docker.localhost:8090`, when something in front of the target forwards that port to the proxy, which still listens on 80 (and 443). Application links keep the port; the proxy routes on the hostname alone, and DNS records point to it.
 
 The scheme associated with this url (`http` or `https`) will determine if certificates should be generated or not. With `https`, the proxy gets them from Let's Encrypt with the **HTTP-01** challenge (port 80 must be reachable from the internet), which also works for [custom domains](/reference/applications#custom-domains) proxied by Cloudflare. Targets set up by a version that used the TLS-ALPN-01 challenge are reconfigured once, on their own, at startup.
+
+It needs a name, since applications get theirs in front of it: `http://203.0.113.7` can't work. Without a domain, the dashboard suggests `http://203.0.113.7.sslip.io`, a name that leads to the IP address it contains. [See what that implies](/guide/installation#automatic-address).
+
+Applications already deployed follow a new url at once, and stop answering at the old one, but variables that hold the old url have to be changed by hand. After going from a manual to an automatic proxy, or the other way around, deploy them again.
 
 Only targets with an automatic proxy can serve [custom domains](/reference/applications#custom-domains).
 
@@ -49,14 +58,26 @@ When creating a target, updating its url / provider configuration or when new cu
 If you messed your server up, you can **reconfigure** a target by clicking the corresponding button on the interface. It will relaunch the configuration process.
 :::
 
+### When it fails {#failed}
+
+The page of the target shows what Docker or SSH said, and what to check:
+
+- **A port is already used**: the proxy needs port 80, and 443 with `https`. The page names the port, and the container that holds it if there is one. Stop that program and click **Set up again**, or change the address to **I do it myself** and route the traffic with the program you have.
+- **An image can't be downloaded**: the server has to reach Docker Hub.
+- **The server can't be reached**: it has to answer on its SSH port, accept the key, and let the user run Docker.
+
+Deployments to the target fail until its configuration succeeds. Applications that already run there are left alone.
+
 ## Cleanup
 
-Deleting a target will (if it has been configured at least once correctly) remove **everything created by checkship** on it:
+Deleting a target will remove **everything created by checkship** on it:
 
 - Containers
 - Images
 - Networks
 - Volumes
+
+A remote target that was never configured correctly is only forgotten: what a failed setup left on the server stays there.
 
 A target that runs the [built-in backup storage](/reference/backups#builtin) cannot be deleted: move the storage to another target on **Backups › Storage** first, and wait until its backups have [moved](/reference/backups#moving).
 

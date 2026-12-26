@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/url"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -41,14 +42,13 @@ func (d *docker) SetupStorage(ctx context.Context, target domain.Target, spec do
 
 	defer client.Close()
 
-	project, endpoints := storageProject(target, spec)
 	data, ok := target.Provider().(Data)
 	if !ok {
 		return nil, domain.ErrInvalidProviderPayload
 	}
-	_, hasURL := target.Url().TryGet()
 	isLocal := !data.Host.HasValue()
-	needsHostEndpoint := isLocal || !hasURL
+	project, endpoints := storageProject(target, spec, isLocal)
+	needsHostEndpoint := isLocal || !target.Url().HasValue()
 
 	if !needsHostEndpoint {
 		return endpoints, upStorage(ctx, client, project)
@@ -190,6 +190,39 @@ func isPortTaken(err error) bool {
 	return strings.Contains(msg, "port is already allocated") || strings.Contains(msg, "address already in use")
 }
 
+// The host port in "Bind for 0.0.0.0:80 failed" or "listen tcp4 0.0.0.0:80: bind"
+var portInError = regexp.MustCompile(`(?:\d+\.\d+\.\d+\.\d+|\[[0-9a-f:]*\]):(\d+)`)
+
+// Docker doesn't say which container already holds a port. For another kind of program, nothing
+// is added: only the machine itself knows.
+func explainPortTaken(ctx context.Context, client *client, err error) error {
+	if !isPortTaken(err) {
+		return err
+	}
+
+	match := portInError.FindStringSubmatch(err.Error())
+
+	if match == nil {
+		return err
+	}
+
+	containers, listErr := client.api.ContainerList(ctx, container.ListOptions{})
+
+	if listErr != nil {
+		return err
+	}
+
+	for _, c := range containers {
+		for _, p := range c.Ports {
+			if strconv.Itoa(int(p.PublicPort)) == match[1] && len(c.Names) > 0 {
+				return fmt.Errorf("%w (port %s is used by the container %s)", err, match[1], strings.TrimPrefix(c.Names[0], "/"))
+			}
+		}
+	}
+
+	return err
+}
+
 // Connects the Checkship container to a network of the local daemon. The caller
 // only invokes this for a local socket-backed daemon.
 func joinNetwork(ctx context.Context, client *client, network string) error {
@@ -259,13 +292,15 @@ func (d *docker) RemoveStorage(ctx context.Context, target domain.Target) error 
 }
 
 // Compose project of the built-in storage, and the ways to reach it, best first:
-//   - its alias on the target's network, when checkship's own container is on
-//     that network (exposed on the target, or joined by SetupStorage);
-//   - s3.<host> through the target's proxy, when the target has a URL.
+//   - its alias on its network, when checkship's own container joined it;
+//   - s3.<host> through the proxy of a remote target, when it has a URL.
+//
+// On this machine it has a network of its own and no route on the proxy: checkship reaches it
+// without, so nobody else has to, and it works whatever the state of the proxy.
 //
 // When Checkship cannot share a Docker network with the target, SetupStorage
 // publishes a host port as a fallback and adds it last.
-func storageProject(target domain.Target, spec domain.BuiltinStorageSpec) (*types.Project, []domain.StorageEndpoint) {
+func storageProject(target domain.Target, spec domain.BuiltinStorageSpec, isLocal bool) (*types.Project, []domain.StorageEndpoint) {
 	name := storageProjectName(target.ID())
 	idLower := domain.TargetID(strings.ToLower(string(target.ID())))
 	labels := types.Labels{TargetLabel: string(target.ID())}
@@ -314,9 +349,8 @@ func storageProject(target domain.Target, spec domain.BuiltinStorageSpec) (*type
 		{Address: StorageAlias + ":" + strconv.Itoa(storagePort)},
 	}
 
-	// A target with a URL runs a proxy on its public network, which checkship's
-	// own container joins when it is exposed there: the storage joins it too.
-	if url, hasUrl := target.Url().TryGet(); hasUrl {
+	// A target with a URL runs a proxy on its public network
+	if url, hasUrl := target.Url().TryGet(); hasUrl && !isLocal {
 		project.Networks["default"] = types.NetworkConfig{
 			Name:     targetPublicNetworkName(idLower),
 			External: true,

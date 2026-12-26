@@ -32,7 +32,7 @@ func Handler(
 		if err := validate.Struct(validate.Of{
 			"name": validate.Maybe(cmd.Name, strings.Required),
 			"url": validate.Patch(cmd.Url, func(s string) error {
-				return validate.Value(s, &targetUrl, domain.UrlFrom)
+				return validate.Value(s, &targetUrl, domain.TargetUrlFrom)
 			}),
 		}); err != nil {
 			return "", err

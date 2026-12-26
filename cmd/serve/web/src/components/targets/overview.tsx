@@ -2,6 +2,7 @@
 
 import {
 	CloudIcon,
+	DownloadSimpleIcon,
 	GlobeIcon,
 	HardDrivesIcon,
 	KeyIcon,
@@ -19,6 +20,7 @@ import { Logo } from '@/components/brand/logo';
 import { DailyChart } from '@/components/deployments/daily-chart';
 import { LastBars } from '@/components/deployments/last-bars';
 import { DetailSection, Numbers } from '@/components/layout/detail';
+import { ButtonLink } from '@/components/ui/button-link';
 import { Checks } from '@/components/ui/checks';
 import { CodeBlock } from '@/components/ui/code-block';
 import { DateTime } from '@/components/ui/date-time';
@@ -26,6 +28,7 @@ import { DotMatrixLoader } from '@/components/ui/dot-matrix-loader';
 import { IconLink } from '@/components/ui/icon-button';
 import { Path, type Step } from '@/components/ui/path';
 import { Rich } from '@/components/ui/rich';
+import { SettingRow } from '@/components/ui/setting-row';
 import { StatusIcon } from '@/components/ui/status';
 import { formatDuration } from '@/lib/dates';
 import {
@@ -36,7 +39,17 @@ import {
 	useSummary,
 	type Target
 } from '@/lib/queries';
-import { connection, parseAddress, targetState, usesOf, type Use } from '@/lib/targets';
+import {
+	connection,
+	movedTo,
+	openedAt,
+	parseAddress,
+	readyMade,
+	setupProblem,
+	targetState,
+	usesOf,
+	type Use
+} from '@/lib/targets';
 import { useTexts } from '@/lib/texts';
 import { countEnvironments, usePercent } from './facts';
 
@@ -81,6 +94,7 @@ export function TargetOverview({ target }: { target: Target }) {
 					]}
 				/>
 			)}
+			<RootAddress target={target} />
 			<DetailSection icon={SquaresFourIcon} title={text.apps.title}>
 				{uses.length > 0 ? (
 					<ul className="-my-2 grid">
@@ -98,18 +112,61 @@ export function TargetOverview({ target }: { target: Target }) {
 	);
 }
 
+/** Where the applications are, or that checkship gives them no address. */
+function RootAddress({ target }: { target: Target }) {
+	const { targets: text } = useTexts();
+	const { root } = text.overviewAddress;
+	const made = readyMade(target.url);
+	const moved = movedTo(target, openedAt());
+	const address = target.url && parseAddress(target.url);
+	return (
+		<DetailSection label={text.address}>
+			<div className="-my-3.5">
+				<SettingRow
+					icon={GlobeIcon}
+					label={text.address}
+					value={
+						<Rich>
+							{address
+								? [
+										root(`${address.protocol}//<app>.${address.host}`),
+										moved ? text.overviewAddress.moved(moved) : made && text.rootMade[made]
+									]
+										.filter(Boolean)
+										.join(' ')
+								: text.overviewAddress.none}
+						</Rich>
+					}
+					button={address ? undefined : text.overviewAddress.set}
+					href={`/targets/${target.id}/settings/?change=address`}
+				/>
+			</div>
+		</DetailSection>
+	);
+}
+
 function Problem({ target }: { target: Target }) {
 	const { targets: text } = useTexts();
 	const { wrong } = text;
 	const place = connection(target);
 	const error = target.state.error_code || wrong.unknown;
-	const checks: [Icon, string][] = place
-		? [
-				[HardDrivesIcon, wrong.reach(place.host, place.port)],
-				[KeyIcon, wrong.key(place.user)],
-				[PackageIcon, wrong.docker(place.user)]
-			]
-		: [[PackageIcon, wrong.localDocker]];
+	const { kind, port } = setupProblem(target.state.error_code);
+	const checks: [Icon, string][] =
+		kind === 'port'
+			? [
+					[PlugsIcon, wrong.port(port!)],
+					[TerminalWindowIcon, wrong.findPort(port!)],
+					[PathIcon, wrong.keepIt]
+				]
+			: kind === 'download'
+				? [[DownloadSimpleIcon, wrong.download]]
+				: place
+					? [
+							[HardDrivesIcon, wrong.reach(place.host, place.port)],
+							[KeyIcon, wrong.key(place.user)],
+							[PackageIcon, wrong.docker(place.user)]
+						]
+					: [[PackageIcon, wrong.localDocker]];
 	return (
 		<DetailSection
 			icon={WarningIcon}
@@ -121,6 +178,13 @@ function Problem({ target }: { target: Target }) {
 				<Checks
 					items={checks.map(([icon, sentence]) => [icon, <Rich key={sentence}>{sentence}</Rich>])}
 				/>
+				{kind === 'port' && (
+					<div>
+						<ButtonLink size="compact" href={`/targets/${target.id}/settings/?change=address`}>
+							{wrong.changeAddress}
+						</ButtonLink>
+					</div>
+				)}
 			</div>
 		</DetailSection>
 	);
@@ -189,6 +253,9 @@ function Reached({ target, uses }: { target: Target; uses: Use[] }) {
 	const place = connection(target);
 	const state = targetState(target);
 	const way = state === 'failed' ? 'broken' : state === 'configuring' ? 'busy' : undefined;
+	// Docker answered when only the proxy could not be downloaded or started
+	const isProxy = state === 'failed' && setupProblem(target.state.error_code).kind !== 'other';
+	const toDocker = isProxy ? undefined : way;
 	const after = way && 'unreachable';
 	const icon = (StepIcon: Icon) => <StepIcon size={20} weight="duotone" aria-hidden="true" />;
 	const checkship: Step = { icon: <Logo size={20} />, title: 'checkship' };
@@ -213,13 +280,23 @@ function Reached({ target, uses }: { target: Target; uses: Use[] }) {
 									icon: icon(HardDrivesIcon),
 									title: place.host,
 									note: reached.ssh(place.user, place.port),
-									way
+									way: toDocker
 								},
-								{ icon: icon(PackageIcon), title: 'Docker', note: reached.runs, way: after }
+								{
+									icon: icon(PackageIcon),
+									title: 'Docker',
+									note: reached.runs,
+									way: toDocker && after
+								}
 							]
 						: [
 								checkship,
-								{ icon: icon(PackageIcon), title: 'Docker', note: reached.sameMachine, way }
+								{
+									icon: icon(PackageIcon),
+									title: 'Docker',
+									note: reached.sameMachine,
+									way: toDocker
+								}
 							]
 				}
 			/>
@@ -241,7 +318,12 @@ function Reached({ target, uses }: { target: Target; uses: Use[] }) {
 											}
 										]
 									: []),
-								{ icon: icon(GlobeIcon), title: reached.proxy, note: reached.byProxy, way: after },
+								{
+									icon: icon(GlobeIcon),
+									title: reached.proxy,
+									note: reached.byProxy,
+									way: isProxy ? way : after
+								},
 								apps
 							]
 						: [

@@ -2,6 +2,7 @@
 
 import { FileTextIcon, GlobeIcon, PathIcon } from '@phosphor-icons/react/ssr';
 import { useState } from 'react';
+import { Button } from '@/components/ui/button';
 import { buttonStyles } from '@/components/ui/button-styles';
 import { Cards } from '@/components/ui/cards';
 import { Rich } from '@/components/ui/rich';
@@ -11,6 +12,7 @@ import type { Target } from '@/lib/queries';
 import {
 	connection,
 	parseAddress,
+	readyMade,
 	type Draft,
 	type TargetField,
 	type TargetProblem
@@ -147,10 +149,16 @@ export function PrivateKey({ draft, problems, isBusy, onChange }: FieldsProps) {
 	);
 }
 
+type AddressProps = FieldsProps & {
+	/** A root address that needs no domain, if there is one for this server. */
+	suggestion: string | null;
+};
+
 /** Who sends visitors to the applications, and under which address. */
-export function Address({ draft, problems, isBusy, onChange }: FieldsProps) {
+export function Address({ draft, problems, isBusy, onChange, suggestion }: AddressProps) {
 	const text = useTexts().targets;
 	const address = parseAddress(draft.url);
+	const made = readyMade(draft.url);
 	return (
 		<>
 			<Cards
@@ -170,28 +178,38 @@ export function Address({ draft, problems, isBusy, onChange }: FieldsProps) {
 				})}
 			/>
 			{draft.proxy === 'checkship' && (
-				<TextField
-					id="target-url"
-					type="url"
-					label={text.root}
-					autoComplete="off"
-					placeholder="https://apps.example.com"
-					value={draft.url}
-					readOnly={isBusy}
-					problem={problems.url}
-					onChange={(event) => onChange({ url: event.target.value })}
-					hint={
-						address ? (
-							<span>
-								<Rich>{text.rootPreview(`${address.protocol}//storefront.${address.host}`)}</Rich>
-								<br />
-								<Rich>{text.rootDns(address.host)}</Rich>
-							</span>
-						) : (
-							text.rootHint
-						)
-					}
-				/>
+				<div className="grid gap-3">
+					<TextField
+						id="target-url"
+						type="url"
+						label={text.root}
+						autoComplete="off"
+						placeholder="https://apps.example.com"
+						value={draft.url}
+						readOnly={isBusy}
+						problem={problems.url}
+						onChange={(event) => onChange({ url: event.target.value })}
+						hint={
+							address ? (
+								<span>
+									<Rich>{text.rootPreview(`${address.protocol}//storefront.${address.host}`)}</Rich>
+									<br />
+									<Rich>{made ? text.rootMade[made] : text.rootDns(address.hostname)}</Rich>
+								</span>
+							) : (
+								text.rootHint
+							)
+						}
+					/>
+					{suggestion && suggestion !== draft.url.trim() && (
+						<div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-muted">
+							<span>{text.noDomain}</span>
+							<Button size="compact" onClick={() => !isBusy && onChange({ url: suggestion })}>
+								<span className="[overflow-wrap:anywhere]">{text.use(suggestion)}</span>
+							</Button>
+						</div>
+					)}
+				</div>
 			)}
 		</>
 	);

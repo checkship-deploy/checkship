@@ -16,6 +16,7 @@ import (
 	"github.com/checkship-deploy/checkship/pkg/apperr"
 	"github.com/checkship-deploy/checkship/pkg/assert"
 	"github.com/checkship-deploy/checkship/pkg/bus"
+	"github.com/checkship-deploy/checkship/pkg/monad"
 	"github.com/checkship-deploy/checkship/pkg/must"
 )
 
@@ -49,7 +50,7 @@ func newHandler(t *testing.T, user authdomain.User, targetOptions ...fixture.See
 	ctx := fixture.PrepareDatabase(t, seeds...)
 	scheduler := &queuedScheduler{}
 	storage := deploymentsqlite.NewBackupStorageStore(ctx.DB)
-	handler := update_backup_storage.EnsureHandler(storage, storage, ctx.TargetsStore, ctx.TargetsStore, localProvider{}, scheduler)
+	handler := update_backup_storage.EnsureHandler(storage, storage, ctx.TargetsStore, ctx.TargetsStore, localProvider{}, scheduler, monad.None[domain.Url]())
 	return ctx, handler, scheduler
 }
 
@@ -83,6 +84,30 @@ func Test_EnsureBackupStorage(t *testing.T) {
 
 		settings := must.Panic(deploymentsqlite.NewBackupStorageStore(ctx.DB).Get(ctx.Context))
 		assert.Equal(t, target.ID(), settings.Target().MustGet())
+	})
+
+	t.Run("gives the local target it creates the address of the configuration, and leaves an existing one alone", func(t *testing.T) {
+		url := must.Panic(domain.TargetUrlFrom("http://203.0.113.7.sslip.io"))
+		ensure := func(ctx *fixture.Context) domain.Target {
+			store := deploymentsqlite.NewBackupStorageStore(ctx.DB)
+			handler := update_backup_storage.EnsureHandler(store, store, ctx.TargetsStore, ctx.TargetsStore, localProvider{}, &queuedScheduler{}, monad.Value(url))
+			_, err := handler(ctx.Context, update_backup_storage.EnsureCommand{})
+			assert.Nil(t, err)
+
+			return must.Panic(ctx.TargetsStore.GetLocalTarget(ctx.Context))
+		}
+
+		user := authfixture.User()
+		created := ensure(fixture.PrepareDatabase(t, fixture.WithUsers(&user)))
+		assert.Equal(t, "This machine", created.Name())
+		assert.Equal(t, url, created.Url().MustGet())
+		assert.ErrorIs(t, domain.ErrTargetConfigurationInProgress, created.CheckAvailability())
+
+		other := authfixture.User()
+		manual := fixture.Target(fixture.WithTargetCreatedBy(other.ID()), fixture.WithProviderConfig(fixture.ProviderConfig(fixture.WithFingerprint(""))))
+		existing := ensure(fixture.PrepareDatabase(t, fixture.WithUsers(&other), fixture.WithTargets(&manual)))
+		assert.Equal(t, manual.ID(), existing.ID())
+		assert.True(t, existing.IsManual())
 	})
 
 	t.Run("preserves explicit local and external choices", func(t *testing.T) {
@@ -123,7 +148,7 @@ func Test_EnsureBackupStorage(t *testing.T) {
 			assert.Nil(t, store.Write(ctx.Context, &settings))
 
 			var joined []domain.TargetID
-			handler := update_backup_storage.EnsureHandler(store, store, ctx.TargetsStore, ctx.TargetsStore, localProvider{err: joinErr, joined: &joined}, scheduler)
+			handler := update_backup_storage.EnsureHandler(store, store, ctx.TargetsStore, ctx.TargetsStore, localProvider{err: joinErr, joined: &joined}, scheduler, monad.None[domain.Url]())
 			_, err := handler(ctx.Context, update_backup_storage.EnsureCommand{})
 
 			assert.True(t, errors.Is(err, joinErr))
@@ -158,7 +183,7 @@ func Test_EnsureBackupStorage(t *testing.T) {
 		storage := deploymentsqlite.NewBackupStorageStore(ctx.DB)
 		scheduler := &queuedScheduler{}
 		dockerErr := errors.New("docker unavailable")
-		handler := update_backup_storage.EnsureHandler(storage, storage, ctx.TargetsStore, ctx.TargetsStore, localProvider{err: dockerErr}, scheduler)
+		handler := update_backup_storage.EnsureHandler(storage, storage, ctx.TargetsStore, ctx.TargetsStore, localProvider{err: dockerErr}, scheduler, monad.None[domain.Url]())
 		_, err := handler(ctx.Context, update_backup_storage.EnsureCommand{})
 		assert.ErrorIs(t, dockerErr, err)
 		assert.HasLength(t, 0, scheduler.requests)
