@@ -27,4 +27,11 @@ type (
 		Prepare(context.Context, App, any) (SourceData, error)      // Prepare the given payload for the given application, doing any needed validation
 		Fetch(context.Context, DeploymentContext, Deployment) error // Retrieve deployment data and store them in the given path before passing in to a provider
 	}
+
+	SourcesReader interface {
+		// Retrieve the stored data of the sources of the given kind an application still needs:
+		// what each environment serves, its latest deployment (used again when its settings
+		// change), what is pending or running, and the given number of most recent ones.
+		GetSourcesInUse(ctx context.Context, app AppID, kind string, recent int) ([]string, error)
+	}
 )

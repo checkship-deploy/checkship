@@ -107,7 +107,7 @@ func Setup(
 
 	sourceFacade := source.NewFacade(
 		raw.New(),
-		archive.New(opts),
+		archive.New(opts, deploymentsStore, logger),
 		git.New(appsStore),
 	)
 

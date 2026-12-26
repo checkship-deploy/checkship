@@ -16,6 +16,7 @@ type (
 	DeploymentsStore interface {
 		domain.DeploymentsReader
 		domain.DeploymentsWriter
+		domain.SourcesReader
 	}
 
 	deploymentsStore struct {
@@ -131,6 +132,33 @@ func (s *deploymentsStore) HasDeploymentsOnAppTargetEnv(ctx context.Context, app
 
 	return domain.HasRunningOrPendingDeploymentsOnAppTargetEnv(c.runningOrPending),
 		domain.HasSuccessfulDeploymentsOnAppTargetEnv(c.successful), err
+}
+
+func (s *deploymentsStore) GetSourcesInUse(ctx context.Context, app domain.AppID, kind string, recent int) ([]string, error) {
+	return builder.
+		Query[string](`
+		SELECT source FROM deployments
+		WHERE app_id = ? AND source_discriminator = ? AND state_status IN (?, ?)
+		UNION
+		-- Latest success (the live one) and latest other deployment of each environment
+		SELECT source FROM deployments
+		WHERE app_id = ? AND source_discriminator = ? AND deployment_number IN (
+			SELECT MAX(deployment_number) FROM deployments
+			WHERE app_id = ?
+			GROUP BY config_environment, state_status = ?
+		)
+		UNION
+		SELECT source FROM (
+			SELECT source FROM deployments
+			WHERE app_id = ? AND source_discriminator = ?
+			GROUP BY source
+			ORDER BY MAX(deployment_number) DESC
+			LIMIT ?
+		)`,
+		app, kind, domain.DeploymentStatusPending, domain.DeploymentStatusRunning,
+		app, kind, app, domain.DeploymentStatusSucceeded,
+		app, kind, recent).
+		ExtractAll(s.db, ctx)
 }
 
 func (s *deploymentsStore) FailDeployments(ctx context.Context, reason error, criterias domain.FailCriteria) error {

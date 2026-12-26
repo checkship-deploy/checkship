@@ -11,23 +11,35 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"time"
 
 	"github.com/checkship-deploy/checkship/internal/deployment/domain"
+	"github.com/checkship-deploy/checkship/internal/deployment/infra/artifact"
 	"github.com/checkship-deploy/checkship/internal/deployment/infra/source"
 	"github.com/checkship-deploy/checkship/pkg/apperr"
+	"github.com/checkship-deploy/checkship/pkg/log"
 	"github.com/checkship-deploy/checkship/pkg/ostools"
 	"github.com/checkship-deploy/checkship/pkg/types"
 	"github.com/checkship-deploy/checkship/pkg/validate"
 )
 
 const (
-	tmpPattern        = "checkship-archive-"
+	namePattern       = "*.tar.gz"
 	supportedMimeType = "application/x-gzip"
+
+	// How many archives an application keeps to go back to, on top of the ones its
+	// environments still need (see domain.SourcesReader).
+	keptArchives = 10
+	// An archive is stored just before its deployment is: a recent one that no deployment
+	// mentions may only be waiting for it.
+	unclaimedDelay = time.Hour
 )
 
 var (
 	ErrOpenArchiveFailed    = errors.New("open_archive_failed")
+	errArchiveGone          = errors.New("the uploaded archive is no longer on this server: upload it again to deploy it")
 	ErrUnzipArchiveFailed   = errors.New("unzip_archive_failed")
 	ErrReadArchiveFailed    = errors.New("read_archive_failed")
 	ErrWriteFileFailed      = errors.New("write_archive_file_failed")
@@ -40,16 +52,22 @@ var (
 
 type (
 	Options interface {
+		DataDir() string
 		MaxDeploymentArchiveFileSize() int64
 	}
 
 	service struct {
 		options Options
+		sources domain.SourcesReader
+		logger  log.Logger
 	}
 )
 
-func New(options Options) source.Source {
-	return &service{options: options}
+// Builds a source to deploy uploaded archives. They are kept in the data directory because
+// redeploying, promoting or changing the settings of an application needs them again, maybe
+// after checkship has been updated.
+func New(options Options, sources domain.SourcesReader, logger log.Logger) source.Source {
+	return &service{options, sources, logger}
 }
 
 func (*service) CanPrepare(payload any) bool          { return types.Is[*multipart.FileHeader](payload) }
@@ -62,29 +80,107 @@ func (t *service) Prepare(ctx context.Context, app domain.App, payload any) (dom
 		return nil, domain.ErrInvalidSourcePayload
 	}
 
-	tmpfile, err := os.CreateTemp("", tmpPattern)
-
-	if err != nil {
-		return nil, err
-	}
-
-	defer tmpfile.Close()
-
 	// Check the size and type before anything is copied
 	archive, err := t.tryOpenFile(file)
 
 	if err != nil {
-		os.Remove(tmpfile.Name())
 		return nil, validate.Wrap(err, "archive")
 	}
 
 	defer archive.Close()
 
-	if _, err := io.Copy(tmpfile, archive); err != nil {
+	name, err := t.store(app.ID(), archive)
+
+	if err != nil {
 		return nil, err
 	}
 
-	return Data(tmpfile.Name()), nil
+	// Only an upload adds an archive, so this is when the old ones go. The deployment does
+	// not depend on it.
+	if err := t.removeUnused(ctx, app.ID()); err != nil {
+		t.logger.Warnw("could not remove old archives", "app", app.ID(), "error", err)
+	}
+
+	return Data(name), nil
+}
+
+// Copies an archive in the directory of its application and returns its name there. Nothing
+// is left behind if it could not be written entirely.
+func (t *service) store(app domain.AppID, content io.Reader) (name string, err error) {
+	dir := artifact.ArchivesPath(t.options.DataDir(), app)
+
+	if err = ostools.MkdirAll(dir); err != nil {
+		return "", err
+	}
+
+	file, err := os.CreateTemp(dir, namePattern) // Readable by checkship only
+
+	if err != nil {
+		return "", err
+	}
+
+	defer func() {
+		// What could not be flushed is only known here
+		if closeErr := file.Close(); err == nil {
+			err = closeErr
+		}
+
+		if err != nil {
+			os.Remove(file.Name())
+		}
+	}()
+
+	_, err = io.Copy(file, content)
+
+	return filepath.Base(file.Name()), err
+}
+
+// Removes the archives of an application that no deployment is likely to need again.
+func (t *service) removeUnused(ctx context.Context, app domain.AppID) error {
+	inUse, err := t.sources.GetSourcesInUse(ctx, app, Data("").Kind(), keptArchives)
+
+	if err != nil {
+		return err
+	}
+
+	dir := artifact.ArchivesPath(t.options.DataDir(), app)
+	entries, err := os.ReadDir(dir)
+
+	if err != nil {
+		return err
+	}
+
+	for _, entry := range entries {
+		if slices.Contains(inUse, entry.Name()) {
+			continue
+		}
+
+		info, err := entry.Info()
+
+		if err != nil {
+			return err
+		}
+
+		if time.Since(info.ModTime()) < unclaimedDelay {
+			continue
+		}
+
+		if err := os.Remove(filepath.Join(dir, entry.Name())); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+// Where the archive of a deployment is. Before they were kept in the data directory, the
+// full path of a temporary file was saved.
+func (t *service) path(app domain.AppID, data Data) string {
+	if filepath.IsAbs(string(data)) {
+		return string(data)
+	}
+
+	return filepath.Join(artifact.ArchivesPath(t.options.DataDir(), app), filepath.Base(string(data)))
 }
 
 func (t *service) Fetch(ctx context.Context, deploymentCtx domain.DeploymentContext, depl domain.Deployment) error {
@@ -99,10 +195,13 @@ func (t *service) Fetch(ctx context.Context, deploymentCtx domain.DeploymentCont
 
 	logger.Stepf("extracting archive %s into %s", data, dir)
 
-	// Open the archive file stored in a temporary location
-	archive, err := os.Open(string(data))
+	archive, err := os.Open(t.path(depl.ID().AppID(), data))
 
 	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			err = errArchiveGone
+		}
+
 		logger.Error(err)
 		return ErrOpenArchiveFailed
 	}

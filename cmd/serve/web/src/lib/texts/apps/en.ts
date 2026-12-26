@@ -820,6 +820,7 @@ export const apps = {
 			],
 			badFile: ['The compose file has a mistake.', 'The log says where. Indent with spaces.'],
 			archive: ['The archive could not be read.', 'Make it again as .tar.gz, then deploy it'],
+			archiveGone: ['Its archive is no longer on this server.', 'Upload it again to deploy it'],
 			disk: [
 				'checkship could not write the files on its disk.',
 				'The server that runs checkship has free disk space'

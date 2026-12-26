@@ -5,6 +5,7 @@ import (
 	"github.com/checkship-deploy/checkship/internal/deployment/domain"
 )
 
+// Name of the archive in the directory of its application.
 type Data string
 
 func (p Data) Kind() string             { return "archive" }

@@ -147,8 +147,8 @@ Data directory layout at runtime:
   checkship.db (+ -wal, -shm)
   apps/<appID>/<template>/ # build dir; emptied before each deployment (default: apps/<id>/production)
   logs/<unixRequestedAt>-<appID>-<number>.deployment.log
+  archives/<appID>/*.tar.gz # uploaded archives, used again by redeploy, promote and settings changes
 ~/.ssh/config, ~/.ssh/<targetID>   # remote targets' SSH entries + private keys (0600)
-$TMPDIR/checkship-archive-*            # uploaded tar.gz archives (never cleaned up, see §13)
 ```
 
 ---
@@ -290,7 +290,7 @@ Groups used:
 
 **Deployment** (id = `(appID, number)`, number = `COUNT(*)+1`)
 - `ConfigSnapshot` is frozen at creation: appid, appname, environment, target, vars.
-- `SourceData`: `raw` (string compose content), `archive` (temp file path), `git` `{branch, hash}`.
+- `SourceData`: `raw` (string compose content), `archive` (file name in `archives/<appID>/`), `git` `{branch, hash}`.
 - State: `Pending(0) → Running(1) → Failed(2) | Succeeded(3)`, with errcode, `services` (JSON), startedAt, finishedAt.
 - Created only via `app.NewDeployment`, `app.Redeploy(src)` or `app.Promote(src)` (staging → production; reuses the source).
 
@@ -399,7 +399,9 @@ Body (one of):
 ```
 `queue_deployment`: validate env → load app → `source.Prepare`:
 - raw: requires non-empty content.
-- archive: copies the upload to `$TMPDIR/checkship-archive-*` and stores the path.
+- archive: copies the upload to `<DATA_PATH>/archives/<appID>/` and stores its name, then removes the old archives of the
+  application: the 10 most recent and the ones in use (`domain.SourcesReader`) stay. Deployments made before that saved the
+  full path of a temporary file, which is still read when it exists.
 - git: needs app VCS; `git ls-remote`-like listing to verify the branch and resolve HEAD when no hash is given
   (errors `git_remote_not_reachable` / `git_branch_not_found`).
 
@@ -737,7 +739,7 @@ renamed because checkship is a new product with no existing installations to kee
 | Session cookie `seelf`, key `seelf-session` | `checkship`, `checkship-session` |
 | Compose file names `compose.seelf[.<env>].yml` … | `compose.checkship[.<env>].yml` … |
 | Package `internal/deployment/app/expose_seelf_container` | `expose_checkship_container` |
-| Git basic-auth user, temp archive prefix | `checkship`, `checkship-archive-` |
+| Git basic-auth user | `checkship` |
 
 Kept on purpose:
 - `go.mod` `replace` lines to `github.com/YuukanOO/compose/v2` and `github.com/YuukanOO/ssh_config` (third-party forks the build depends on).
@@ -794,7 +796,7 @@ Where it's used:
 
 1. **Archive extraction does not sanitize paths** (`source/archive/source.go`): `filepath.Join(dir, header.Name)` lets
    `../` entries write outside the build dir (zip-slip). Uploaders are authenticated, but this is still worth fixing.
-2. Uploaded archives in `$TMPDIR/checkship-archive-*` are never deleted.
+2. ~~Uploaded archives are never deleted, and lost when the container is recreated.~~ Fixed (see §6.5).
 3. Secrets are stored in **plaintext** in SQLite: VCS tokens, registry passwords and SSH private keys (in the `provider` JSON
    and on disk at `~/.ssh/<id>`). The API key is stored plaintext and compared by equality.
 4. `GetNextDeploymentNumber` = `COUNT(*)+1`, which can race (FIXME in code). Mitigated by the immediate tx lock.

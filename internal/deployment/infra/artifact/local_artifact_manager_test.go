@@ -3,6 +3,7 @@ package artifact_test
 import (
 	"context"
 	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/checkship-deploy/checkship/cmd/config"
@@ -12,6 +13,7 @@ import (
 	"github.com/checkship-deploy/checkship/pkg/assert"
 	"github.com/checkship-deploy/checkship/pkg/log"
 	"github.com/checkship-deploy/checkship/pkg/must"
+	"github.com/checkship-deploy/checkship/pkg/ostools"
 )
 
 func Test_LocalArtifactManager(t *testing.T) {
@@ -20,8 +22,11 @@ func Test_LocalArtifactManager(t *testing.T) {
 	app := must.Panic(domain.NewApp("my-app", env, env, "some-uid"))
 	depl := must.Panic(app.NewDeployment(1, raw.Data(""), domain.Production, "some-uid"))
 
+	var dataDir string
+
 	sut := func() domain.ArtifactManager {
 		opts := config.Default(config.WithTestDefaults())
+		dataDir = opts.DataDir()
 
 		t.Cleanup(func() {
 			os.RemoveAll(opts.DataDir())
@@ -51,10 +56,19 @@ func Test_LocalArtifactManager(t *testing.T) {
 
 		ctx.Logger().Close() // Do not defer or else the directory will be locked
 
+		mine := filepath.Join(artifact.ArchivesPath(dataDir, app.ID()), "1.tar.gz")
+		other := filepath.Join(artifact.ArchivesPath(dataDir, "another-app"), "1.tar.gz")
+		assert.Nil(t, ostools.WriteFile(mine, nil))
+		assert.Nil(t, ostools.WriteFile(other, nil))
+
 		err = manager.Cleanup(context.Background(), app.ID())
 		assert.Nil(t, err)
 
 		_, err = os.ReadDir(ctx.BuildDirectory())
 		assert.True(t, os.IsNotExist(err))
+		_, err = os.Stat(mine)
+		assert.True(t, os.IsNotExist(err))
+		_, err = os.Stat(other)
+		assert.Nil(t, err)
 	})
 }
