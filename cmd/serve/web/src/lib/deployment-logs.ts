@@ -158,6 +158,7 @@ export type Failure =
 	| 'noFile'
 	| 'badFile'
 	| 'archive'
+	| 'archiveGone'
 	| 'disk'
 	| 'target'
 	| 'targetBusy'
@@ -174,7 +175,7 @@ const FAILURES: Record<string, Failure> = {
 	compose_file_open_failed: 'noFile',
 	no_valid_source_found: 'noFile',
 	compose_file_malformed: 'badFile',
-	open_archive_failed: 'archive',
+	open_archive_failed: 'archiveGone',
 	read_archive_failed: 'archive',
 	unzip_archive_failed: 'archive',
 	write_archive_directory_failed: 'disk',

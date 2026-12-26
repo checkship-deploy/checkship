@@ -152,6 +152,8 @@ describe('failureOf', () => {
 		['compose_failed', 'failed to solve: process "npm ci" did not complete: exit code: 1', 'build'],
 		['compose_failed', 'Bind for 0.0.0.0:80 failed: port is already allocated', 'start'],
 		['git_clone_failed', '', 'clone'],
+		['unzip_archive_failed', '', 'archive'],
+		['open_archive_failed', '', 'archiveGone'],
 		['server_reset', '', 'restarted'],
 		['something_new', '', 'other']
 	])('%s, %s: %s', (code, error, expected) => {

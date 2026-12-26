@@ -833,6 +833,10 @@ export const apps: Texts['apps'] = {
 				'Le journal dit où. Indentez avec des espaces.'
 			],
 			archive: ['L’archive n’a pas pu être lue.', 'Refaites-la en .tar.gz, puis déployez-la'],
+			archiveGone: [
+				'Son archive n’est plus sur ce serveur.',
+				'Envoyez-la à nouveau pour la déployer'
+			],
 			disk: [
 				'checkship n’a pas pu écrire les fichiers sur son disque.',
 				'Le serveur de checkship a de la place sur le disque'

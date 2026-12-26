@@ -20,8 +20,9 @@ var (
 )
 
 const (
-	logsDir = "logs"
-	appsDir = "apps"
+	logsDir     = "logs"
+	appsDir     = "apps"
+	archivesDir = "archives"
 )
 
 type (
@@ -61,6 +62,12 @@ func NewLocal(options LocalOptions, logger log.Logger, opts ...LocalOption) doma
 	}
 
 	return m
+}
+
+// Where the archives uploaded to deploy an application are kept. They are not in its build
+// directory, which is emptied before each deployment.
+func ArchivesPath(dataDir string, id domain.AppID) string {
+	return filepath.Join(dataDir, archivesDir, string(id))
 }
 
 // Calls the given function with the log path each time a deployment log is written to (and
@@ -121,6 +128,13 @@ func (a *localArtifactManager) Cleanup(ctx context.Context, id domain.AppID) err
 	appDir := a.appPath(id)
 	a.logger.Debugw("removing app directory", "path", appDir)
 	if err := os.RemoveAll(appDir); err != nil {
+		return err
+	}
+
+	// Remove the archives it was deployed from
+	archives := ArchivesPath(a.options.DataDir(), id)
+	a.logger.Debugw("removing app archives", "path", archives)
+	if err := os.RemoveAll(archives); err != nil {
 		return err
 	}
 

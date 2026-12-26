@@ -307,6 +307,7 @@ const CHECK_ICONS: Record<Failure, Icon[]> = {
 	noFile: [FileCodeIcon],
 	badFile: [FileCodeIcon],
 	archive: [ArchiveIcon],
+	archiveGone: [ArchiveIcon],
 	disk: [HardDriveIcon],
 	target: [HardDrivesIcon],
 	targetBusy: [ArrowsClockwiseIcon],

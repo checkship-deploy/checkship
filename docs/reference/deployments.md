@@ -10,6 +10,10 @@ Deployments can be created from a number of sources.
 
 An archive containing your project files to be deployed.
 
+**checkship** keeps it in its data folder, in `<data>/archives/<application id>/` (`<data>` is [`DATA_PATH`](/guide/configuration)), because redeploying, promoting a deployment and saving the settings of an application use it again. It stays there when **checkship** is updated.
+
+The **10 most recent** archives of an application are kept, plus the ones its environments still need: what is live, and the latest deployment. Older ones are removed when you upload a new archive, and all of them when the application is deleted. Redeploying a deployment whose archive was removed fails with `open_archive_failed`: upload the archive again.
+
 ### Raw file
 
 A raw file. For example, a `compose.yml` content when using the [Docker provider](/reference/providers/docker).
