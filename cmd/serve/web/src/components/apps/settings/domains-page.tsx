@@ -113,6 +113,7 @@ function Domains({ environment }: { environment: Environment }) {
 
 	const { target } = app[environment];
 	const saved = app[environment].domains ?? {};
+	const others = app[environment === 'production' ? 'staging' : 'production'].domains ?? {};
 	const [domains, setDomains] = useState<DomainsByService>(saved);
 	const [extra, setExtra] = useState<string[]>([]);
 	const [removed, setRemoved] = useState<string>();
@@ -184,7 +185,8 @@ function Domains({ environment }: { environment: Environment }) {
 	};
 	/** Shows what the server refused, each under its domain. */
 	const explain = (error: ApiError) => {
-		const { '': whole, ...found } = refusedDomains(error, environment, filled(domains));
+		const sent = filled(domains);
+		const { '': whole, ...found } = refusedDomains(error, environment, sent, others);
 		setRefused(found);
 		const count = Object.keys(found).length;
 		if (count > 0) return text.refused(count);
@@ -275,7 +277,7 @@ function Domains({ environment }: { environment: Environment }) {
 									button={text.add}
 									problemOf={(typed) => {
 										const host = parseAddress(target.url ?? '')?.host;
-										const wrong = domainProblem(typed, service, domains, host);
+										const wrong = domainProblem(typed, service, domains, host, others);
 										return wrong && text.problems[wrong];
 									}}
 									onAdd={(typed) => {

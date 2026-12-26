@@ -76,6 +76,7 @@ func Handler(
 		// Custom domains: those given replace the environment's ones, omitted ones are kept.
 		// Both environments are checked every time, against the target each will run on, so a
 		// domain can't move twice into the application and a target change re-checks the domains.
+		// What an environment already serves on the same target is not checked against it again.
 		inputs := make([]create_app.DomainsInput, 0, 2)
 
 		for _, item := range []struct {
@@ -94,6 +95,16 @@ func Handler(
 
 				if raw, isSet := conf.Domains.TryGet(); isSet {
 					input.Raw = raw
+				}
+			}
+
+			if input.Target == current.Target() {
+				input.Kept = make(map[domain.Hostname]bool)
+
+				for _, hostnames := range current.Domains().Get(nil) {
+					for _, hostname := range hostnames {
+						input.Kept[hostname] = true
+					}
 				}
 			}
 

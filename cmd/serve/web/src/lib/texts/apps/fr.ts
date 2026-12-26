@@ -231,6 +231,8 @@ export const apps: Texts['apps'] = {
 			ip: 'Une adresse IP n’est pas un domaine.',
 			invalid: 'Ce n’est pas un nom de domaine valide.',
 			twice: 'Il est déjà dans cette liste.',
+			elsewhere:
+				'L’autre environnement de cette application l’a déjà. Retirez-le là-bas et enregistrez, puis ajoutez-le ici.',
 			tooMany: 'C’est trop : 20 par service, 50 par environnement.',
 			ofTarget:
 				'Les noms sous l’adresse de la cible sont donnés par checkship. Prenez un domaine en dehors.',
