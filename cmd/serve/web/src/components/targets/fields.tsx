@@ -12,6 +12,7 @@ import type { Target } from '@/lib/queries';
 import {
 	connection,
 	parseAddress,
+	openedAt,
 	readyMade,
 	type Draft,
 	type TargetField,
@@ -150,12 +151,14 @@ export function PrivateKey({ draft, problems, isBusy, onChange }: FieldsProps) {
 }
 
 type AddressProps = FieldsProps & {
-	/** A root address that needs no domain, if there is one for this server. */
+	/** A root address that fits this server, if one can be told. */
 	suggestion: string | null;
+	/** The one that was filled in before anything was typed. */
+	filledIn?: string | null;
 };
 
 /** Who sends visitors to the applications, and under which address. */
-export function Address({ draft, problems, isBusy, onChange, suggestion }: AddressProps) {
+export function Address({ draft, problems, isBusy, onChange, suggestion, filledIn }: AddressProps) {
 	const text = useTexts().targets;
 	const address = parseAddress(draft.url);
 	const made = readyMade(draft.url);
@@ -201,9 +204,16 @@ export function Address({ draft, problems, isBusy, onChange, suggestion }: Addre
 							)
 						}
 					/>
+					{filledIn && filledIn === draft.url && (
+						<p className="text-sm text-muted">
+							<Rich>{text.filledIn(openedAt())}</Rich>
+						</p>
+					)}
 					{suggestion && suggestion !== draft.url.trim() && (
 						<div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-muted">
-							<span>{text.noDomain}</span>
+							<span>
+								{readyMade(suggestion) ? text.noDomain : <Rich>{text.openedAt(openedAt())}</Rich>}
+							</span>
 							<Button size="compact" onClick={() => !isBusy && onChange({ url: suggestion })}>
 								<span className="[overflow-wrap:anywhere]">{text.use(suggestion)}</span>
 							</Button>

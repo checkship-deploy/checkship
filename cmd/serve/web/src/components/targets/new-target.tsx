@@ -33,6 +33,7 @@ import {
 	parseAddress,
 	refusedFields,
 	suggestAddress,
+	addressFrom,
 	type Draft,
 	type TargetField
 } from '@/lib/targets';
@@ -161,7 +162,9 @@ export function NewTarget({ targets }: { targets: Target[] }) {
 						{step === 1 && (
 							<Address
 								{...props}
-								suggestion={suggestAddress(draft.kind === 'ssh' ? draft.host : openedAt())}
+								suggestion={
+									draft.kind === 'ssh' ? suggestAddress(draft.host) : addressFrom(openedAt())
+								}
 							/>
 						)}
 						{step === 2 && (

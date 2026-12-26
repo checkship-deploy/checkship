@@ -53,17 +53,47 @@ export function readyMade(url?: string | null): 'sslip' | 'localhost' | null {
 	return host === 'localhost' || host.endsWith('.localhost') ? 'localhost' : null;
 }
 
+/** Names that many people share: what is in front of them isn't a domain of one's own. */
+const SHARED =
+	/(^|\.)(trycloudflare\.com|ts\.net|duckdns\.org|loca\.lt|nip\.io|ngrok\.(io|app|dev)|ngrok-free\.(app|dev))$/;
+/** Names that only a private network knows, where a name in front of them leads nowhere. */
+const INTERNAL = /(^|\.)(local|lan|home|internal|localdomain|arpa)$/;
+/** What domains are sold under in many countries, such as co.uk or com.au. */
+const SUFFIX = /^(com?|net|org|gov|edu|ac|or|ne|go|gob)\.[a-z]{2}$/;
+
 /**
- * The public address of this machine, when the root address was made from another one: the server
- * got a new address, or only knew its private one when checkship was installed.
+ * The root address that goes with the one checkship is opened at: panel.example.com gives
+ * example.com. Always http: checkship's own proxy can't be what serves the dashboard there, so
+ * what does also brings https, as a tunnel of Cloudflare.
  */
-export function movedTo(target: Target, opened: string): string | null {
-	const host = parseAddress(target.url ?? '')?.hostname ?? '';
-	const isOther = host !== `${opened}.sslip.io`;
-	const isPublic = IPV4.test(opened) && !PRIVATE.test(opened);
-	const isAutomatic = /^(\d+\.){4}sslip\.io$/.test(host);
-	return !connection(target) && isAutomatic && isPublic && isOther ? opened : null;
+export function addressFrom(opened: string): string | null {
+	const host = opened.trim().toLowerCase().replace(/\.$/, '');
+	if (host.endsWith('.sslip.io')) return `http://${host}`;
+	const isName = /^([a-z\d-]+\.)+[a-z][a-z\d-]*$/.test(host) && !host.endsWith('.localhost');
+	if (!isName) return suggestAddress(host);
+	if (SHARED.test(host) || INTERNAL.test(host)) return null;
+	const parent = host.slice(host.indexOf('.') + 1);
+	return `http://${parent.includes('.') && !SUFFIX.test(parent) ? parent : host}`;
 }
+
+/**
+ * A root address that fits this machine better than its own, seen from where checkship is opened:
+ * its own only opens on the machine itself or in its private network, or has an IP address that
+ * was replaced. Never for an address that someone chose.
+ */
+export function betterAddress(target: Target | undefined, opened: string): string | null {
+	const host = parseAddress(target?.url ?? '')?.hostname ?? '';
+	if (!target || connection(target) || isHere(opened)) return null;
+	const better = addressFrom(opened);
+	if (readyMade(target.url) === 'localhost') return better;
+	const ip = /^((?:\d+\.){3}\d+)\.sslip\.io$/.exec(host)?.[1];
+	if (!ip || !better || better === `http://${host}`) return null;
+	if (IPV4.test(opened)) return PRIVATE.test(opened) ? null : better;
+	return PRIVATE.test(ip) ? better : null;
+}
+
+const isHere = (host: string) =>
+	host === '' || host === 'localhost' || host.endsWith('.localhost') || host.startsWith('127.');
 
 /** What a failed setup is about, from the words of Docker. */
 export function setupProblem(error?: string | null): {

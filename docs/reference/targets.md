@@ -13,6 +13,8 @@ On first start, **checkship** creates a **This machine** target when one does no
 
 **checkship** never changes the URL of a target that exists, on an update or a restart.
 
+When that URL can't work from where you opened the dashboard, for example `http://docker.localhost` on a server you open at `https://panel.example.com`, the dashboard says so before you create an application, with the address that fits, here `http://example.com`. It is filled in for you in the target's **Settings**: check that `*.example.com` leads to the server, then save. It is `http` because something else, such as a [Cloudflare tunnel](/guide/cloudflare), already brings `https` there. An address you chose yourself is never questioned.
+
 ## Proxy configuration {#proxy}
 
 When declaring a target, you must choose how the proxy (needed to make your services available from the outside world) should be managed:

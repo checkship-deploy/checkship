@@ -27,7 +27,16 @@ export default defineConfig({
 		trace: 'retain-on-failure',
 		screenshot: 'only-on-failure'
 	},
-	projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+	projects: [
+		{
+			name: 'chromium',
+			use: {
+				...devices['Desktop Chrome'],
+				// Names that lead to the tested server, to open the dashboard elsewhere than at localhost
+				launchOptions: { args: ['--host-resolver-rules=MAP *.example.test 127.0.0.1'] }
+			}
+		}
+	],
 	webServer: {
 		// With a home of its own: for a remote target, checkship writes in ~/.ssh.
 		command:

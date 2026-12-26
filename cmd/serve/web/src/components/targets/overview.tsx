@@ -41,8 +41,6 @@ import {
 } from '@/lib/queries';
 import {
 	connection,
-	movedTo,
-	openedAt,
 	parseAddress,
 	readyMade,
 	setupProblem,
@@ -51,6 +49,7 @@ import {
 	type Use
 } from '@/lib/targets';
 import { useTexts } from '@/lib/texts';
+import { AddressNotice } from './address-notice';
 import { countEnvironments, usePercent } from './facts';
 
 export function TargetOverview({ target }: { target: Target }) {
@@ -67,6 +66,7 @@ export function TargetOverview({ target }: { target: Target }) {
 	return (
 		<>
 			{targetState(target) === 'failed' && <Problem target={target} />}
+			<AddressNotice target={target} />
 			{current && !isUnused && (
 				<Numbers
 					cells={[
@@ -117,7 +117,6 @@ function RootAddress({ target }: { target: Target }) {
 	const { targets: text } = useTexts();
 	const { root } = text.overviewAddress;
 	const made = readyMade(target.url);
-	const moved = movedTo(target, openedAt());
 	const address = target.url && parseAddress(target.url);
 	return (
 		<DetailSection label={text.address}>
@@ -128,10 +127,7 @@ function RootAddress({ target }: { target: Target }) {
 					value={
 						<Rich>
 							{address
-								? [
-										root(`${address.protocol}//<app>.${address.host}`),
-										moved ? text.overviewAddress.moved(moved) : made && text.rootMade[made]
-									]
+								? [root(`${address.protocol}//<app>.${address.host}`), made && text.rootMade[made]]
 										.filter(Boolean)
 										.join(' ')
 								: text.overviewAddress.none}

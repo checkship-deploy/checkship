@@ -1,10 +1,11 @@
-import { expect, test } from 'vitest';
+import { describe, expect, test } from 'vitest';
 import type { App, Target } from './queries';
 import {
+	addressFrom,
+	betterAddress,
 	checkTarget,
 	connection,
 	dockerOf,
-	movedTo,
 	parseAddress,
 	readyMade,
 	refusedFields,
@@ -94,18 +95,55 @@ test('a root address that needs no DNS', () => {
 	expect(readyMade(null)).toBeNull();
 });
 
-test('an automatic address that is not the one this machine is opened at', () => {
+test.each([
+	['panel.example.com', 'http://example.com'],
+	['Checkship.Apps.Example.com.', 'http://apps.example.com'],
+	['example.com', 'http://example.com'],
+	['panel.example.co.uk', 'http://example.co.uk'],
+	['example.co.uk', 'http://example.co.uk'],
+	['203.0.113.7', 'http://203.0.113.7.sslip.io'],
+	['203.0.113.7.sslip.io', 'http://203.0.113.7.sslip.io'],
+	['localhost', 'http://docker.localhost'],
+	['some-words.trycloudflare.com', null],
+	['server.tailnet.ts.net', null],
+	['nas.local', null],
+	['server', null],
+	['[::1]', null]
+])('checkship opened at %s', (opened, address) => {
+	expect(addressFrom(opened)).toBe(address);
+});
+
+describe('an address that does not fit where checkship is opened', () => {
 	const local = (url: string | null) => target({ url, provider: { kind: 'docker', data: {} } });
-	const automatic = local('http://10.0.0.5.sslip.io');
-	expect(movedTo(automatic, '203.0.113.7')).toBe('203.0.113.7');
-	expect(movedTo(local('http://203.0.113.7.sslip.io'), '203.0.113.7')).toBeNull();
-	// Through a VPN, a tunnel or a name: that says nothing of what visitors use.
-	for (const opened of ['192.168.1.2', '100.101.1.2', 'localhost', 'checkship.example.com']) {
-		expect(movedTo(automatic, opened)).toBeNull();
-	}
-	expect(movedTo(local('https://apps.example.com'), '203.0.113.7')).toBeNull();
-	expect(movedTo(local(null), '203.0.113.7')).toBeNull();
-	expect(movedTo(target({ url: 'http://10.0.0.5.sslip.io' }), '203.0.113.7')).toBeNull();
+
+	test('one that opens on the server only', () => {
+		const here = local('http://docker.localhost:8090');
+		expect(betterAddress(here, 'panel.example.com')).toBe('http://example.com');
+		expect(betterAddress(here, '203.0.113.7')).toBe('http://203.0.113.7.sslip.io');
+		expect(betterAddress(here, '192.168.1.2')).toBe('http://192.168.1.2.sslip.io');
+		for (const opened of ['localhost', '127.0.0.1', 'checkship.docker.localhost', 'server', '']) {
+			expect(betterAddress(here, opened)).toBeNull();
+		}
+	});
+
+	test('one made from an IP address that is private or was replaced', () => {
+		const inside = local('http://10.0.0.5.sslip.io');
+		expect(betterAddress(inside, '203.0.113.7')).toBe('http://203.0.113.7.sslip.io');
+		expect(betterAddress(inside, 'panel.example.com')).toBe('http://example.com');
+		// Through a VPN: that says nothing of what visitors use.
+		expect(betterAddress(inside, '100.101.1.2')).toBeNull();
+		const outside = local('http://203.0.113.7.sslip.io');
+		expect(betterAddress(outside, '203.0.113.8')).toBe('http://203.0.113.8.sslip.io');
+		expect(betterAddress(outside, '203.0.113.7')).toBeNull();
+		expect(betterAddress(outside, 'panel.example.com')).toBeNull();
+	});
+
+	test('never one that was chosen, nor one of another server', () => {
+		expect(betterAddress(local('https://apps.example.com'), 'panel.example.net')).toBeNull();
+		expect(betterAddress(local(null), 'panel.example.com')).toBeNull();
+		expect(betterAddress(target({ url: 'http://docker.localhost' }), '203.0.113.7')).toBeNull();
+		expect(betterAddress(undefined, '203.0.113.7')).toBeNull();
+	});
 });
 
 test.each([

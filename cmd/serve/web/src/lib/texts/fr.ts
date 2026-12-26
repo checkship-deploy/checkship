@@ -501,9 +501,7 @@ export const fr: Texts = {
 		overviewAddress: {
 			root: (address: string) => `Les applications s'ouvrent sur \`${address}\`.`,
 			none: "Les applications ne reçoivent pas d'adresse de checkship. Vous dirigez le trafic.",
-			set: 'Choisir une adresse',
-			moved: (ip: string) =>
-				`Mais vous avez ouvert checkship sur \`${ip}\` : si elles ne s'ouvrent pas, changez l'adresse pour celle-ci.`
+			set: 'Choisir une adresse'
 		},
 		proxies: {
 			checkship: ["checkship s'en charge", 'Une adresse par application.'],
@@ -518,6 +516,11 @@ export const fr: Texts = {
 				"sslip.io, un service gratuit, trouve le serveur grâce à l'adresse IP dans le nom. Sans chiffrement, donc certains navigateurs demandent confirmation avant de l'ouvrir. Utilisez votre propre domaine pour https.",
 			localhost: "Ne s'ouvre que dans un navigateur de cette même machine."
 		},
+		elsewhere: (host: string, opened: string) =>
+			`**Les applications ne s'ouvriront pas d'ici.** Leur nom vient devant \`${host}\`, mais vous avez ouvert checkship sur \`${opened}\`.`,
+		filledIn: (opened: string) =>
+			`Remplie pour vous, car vous avez ouvert checkship sur \`${opened}\`. Changez-la si vos visiteurs en utilisent une autre.`,
+		openedAt: (opened: string) => `Vous avez ouvert checkship sur \`${opened}\`.`,
 		noDomain: 'Pas de domaine ?',
 		use: (address: string) => `Utiliser ${address}`,
 		reconfigures: 'Reconfigure la cible. Les déploiements attendent.',
