@@ -18,6 +18,10 @@ The first update to a version with **Settings › Devices** signs every device o
 Versions that move backups to another storage have a new job, `deployment.command.move_backups`. It needs nothing from you, unless every runner in your configuration lists its `jobs`: add it to one of them, or **checkship** doesn't start. See [runners](/guide/configuration#runners).
 :::
 
+::: info
+Versions with Traefik v3 update the [proxy](/reference/targets#proxy) of each automatic target once, at the first start. Applications don't answer for a few seconds, and certificates are kept. The target needs Docker 19.03 or later. Router rules in your own Traefik labels keep the syntax of v2.
+:::
+
 ## With the install command {#one-command}
 
 Run it again. It downloads the latest version, or the one given with `--version`, and keeps your data, your domain and your port:

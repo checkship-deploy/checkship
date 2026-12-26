@@ -3,7 +3,7 @@
  * (internal/deployment/domain/hostname.go), so mistakes show while typing; the server stays the
  * authority. Also what a domain's check means for the person, and the DNS record to create.
  */
-import type { DomainStatus } from '@/lib/app-queries';
+import type { DomainsCheck, DomainStatus } from '@/lib/app-queries';
 
 export type HostnameError = 'required' | 'notAName' | 'wildcard' | 'ip' | 'invalid';
 
@@ -116,25 +116,67 @@ export const STATES = [
 	{ key: 'behind_cloudflare', tone: 'success' },
 	{ key: 'no_record', tone: 'warning' },
 	{ key: 'points_elsewhere', tone: 'danger' },
+	{ key: 'points_partly', tone: 'danger' },
 	{ key: 'unknown', tone: 'warning' },
 	{ key: 'default_certificate', tone: 'muted' },
+	{ key: 'certificate_expiring', tone: 'warning' },
 	{ key: 'caa_blocks', tone: 'danger' },
-	{ key: 'unreachable', tone: 'danger' }
+	{ key: 'caa_account', tone: 'warning' },
+	{ key: 'port_closed', tone: 'danger' },
+	{ key: 'unreachable', tone: 'danger' },
+	{ key: 'cloudflare_unreachable', tone: 'danger' }
 ] as const satisfies { key: string; tone: ChipTone }[];
 
 export type DomainState = (typeof STATES)[number];
 
 /** What a check says about a domain: its DNS first, then its certificate. */
 export function domainStates(status: DomainStatus | undefined, https: boolean): DomainState[] {
-	const keys: string[] = status ? [status.dns] : ['unchecked'];
-	if (status?.caa === 'caa_blocks') keys.push('caa_blocks');
-	if (https && status?.certificate) keys.push(status.certificate);
+	const keys: DomainState['key'][] = [];
+	const certificate = https ? status?.certificate : undefined;
+	const isValid = certificate === 'certificate_ok' || certificate === 'certificate_expiring';
+
+	if (!status) keys.push('unchecked');
+	else if (status.edge === 'unreachable') keys.push('cloudflare_unreachable');
 	// A certificate of Let's Encrypt already says that the name leads here.
-	const shown = keys.includes('certificate_ok')
-		? keys.filter((key) => key !== 'points_here')
-		: keys;
-	return shown.flatMap((key) => STATES.find((state) => state.key === key) ?? []);
+	else if (status.dns !== 'points_here' || !isValid) keys.push(status.dns);
+
+	if (status?.caa === 'caa_blocks') keys.push('caa_blocks');
+	else if (https && status?.caa_account && !isValid) keys.push('caa_account');
+	if (status?.http_port === 'closed') keys.push('port_closed');
+	// Nobody asked for a certificate yet when the name isn't saved.
+	if (certificate && (certificate !== 'default_certificate' || status?.service)) {
+		keys.push(certificate);
+	}
+
+	return keys.flatMap((key) => STATES.find((state) => state.key === key) ?? []);
 }
+
+/** Nothing about these domains is expected to change by itself or by what the person does next. */
+export const isSettled = ({ domains, https }: DomainsCheck) =>
+	domains.every(
+		(status) =>
+			!status.propagating && domainStates(status, https).every(({ tone }) => tone === 'success')
+	);
+
+/** States in which Let's Encrypt would refuse a certificate. */
+const NOT_READY: DomainState['key'][] = [
+	'no_record',
+	'points_elsewhere',
+	'points_partly',
+	'caa_blocks',
+	'port_closed'
+];
+
+/** The new names for which saving now would waste a try at Let's Encrypt. */
+export const notReady = ({ domains, https }: DomainsCheck) =>
+	domains
+		.filter(
+			(status) =>
+				https &&
+				!status.service &&
+				domainStates(status, https).some(({ key }) => NOT_READY.includes(key))
+		)
+		.map(({ hostname }) => hostname);
 
 export type DnsRecord = { hostname: string; type: 'CNAME' | 'A' | 'AAAA'; value: string };
 

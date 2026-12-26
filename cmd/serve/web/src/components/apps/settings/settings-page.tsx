@@ -236,8 +236,7 @@ function DomainNames({ environment }: { environment: Environment }) {
 	const { app } = useCurrentApp();
 	const { target, domains } = app[environment];
 	const names = Object.values(domains ?? {}).flat();
-	const hasCheck = names.length > 0 && Boolean(target.url);
-	const { data: check } = useDomainsCheck(app.id, environment, hasCheck);
+	const { data: check } = useDomainsCheck(app.id, environment, target.url ? names : []);
 	if (names.length === 0) return settings.noDomains;
 	return (
 		<span className="flex flex-wrap gap-x-5 gap-y-1">

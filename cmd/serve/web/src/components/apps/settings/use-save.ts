@@ -22,6 +22,7 @@ export function useSaveEnvironment(environment: Environment) {
 		} satisfies AppChange);
 		const before = app.latest_deployments[environment]?.deployment_number;
 		const last = saved.latest_deployments[environment];
+		void client.invalidateQueries({ queryKey: ['domains', app.id] });
 		await client.invalidateQueries({ queryKey: ['apps'] });
 		return last && last.deployment_number !== before ? last : undefined;
 	};

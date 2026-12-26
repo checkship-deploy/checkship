@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { domainStates, isUnder, parseHostname, recordsFor, unicodeOf } from './hostname';
+import {
+	domainStates,
+	isSettled,
+	isUnder,
+	notReady,
+	parseHostname,
+	recordsFor,
+	unicodeOf
+} from './hostname';
+import type { DomainStatus } from './app-queries';
 
 describe('parseHostname', () => {
 	it('normalizes valid hostnames', () => {
@@ -68,5 +77,64 @@ describe('helpers', () => {
 		]);
 		expect(states({ ...base, caa: 'caa_blocks' })).toEqual(['points_here', 'caa_blocks']);
 		expect(states({ ...base, dns: 'behind_cloudflare' })).toEqual(['behind_cloudflare']);
+		expect(states({ ...base, dns: 'behind_cloudflare', edge: 'unreachable' })).toEqual([
+			'cloudflare_unreachable'
+		]);
+		expect(states({ ...base, dns: 'points_partly', certificate: 'certificate_ok' })).toEqual([
+			'points_partly',
+			'certificate_ok'
+		]);
+		expect(states({ ...base, http_port: 'closed', certificate: 'certificate_ok' })).toEqual([
+			'port_closed',
+			'certificate_ok'
+		]);
+		expect(states({ ...base, certificate: 'certificate_expiring' })).toEqual([
+			'certificate_expiring'
+		]);
+		// One account may ask: only worth a word until it worked.
+		expect(states({ ...base, caa_account: true, certificate: 'default_certificate' })).toEqual([
+			'points_here',
+			'caa_account',
+			'default_certificate'
+		]);
+		expect(states({ ...base, caa_account: true, certificate: 'certificate_ok' })).toEqual([
+			'certificate_ok'
+		]);
+		// No certificate was asked for before it is saved.
+		expect(states({ ...base, service: '', certificate: 'default_certificate' })).toEqual([
+			'points_here'
+		]);
+	});
+
+	it('knows when to stop checking, and what is too early to save', () => {
+		const status = (more: Partial<DomainStatus>): DomainStatus => ({
+			service: '',
+			hostname: 'shop.example.com',
+			unicode: 'shop.example.com',
+			addresses: [],
+			dns: 'points_here',
+			caa: 'caa_ok',
+			...more
+		});
+		const check = (more: Partial<DomainStatus>, https = true) => ({
+			https,
+			expected: { host: '', addresses: [] },
+			domains: [status(more)]
+		});
+
+		expect(isSettled(check({}))).toBe(true);
+		expect(isSettled(check({ propagating: 60 }))).toBe(false);
+		expect(isSettled(check({ dns: 'no_record' }))).toBe(false);
+		expect(isSettled(check({ service: 'web', certificate: 'default_certificate' }))).toBe(false);
+		expect(isSettled(check({ service: 'web', certificate: 'certificate_ok' }))).toBe(true);
+
+		expect(notReady(check({}))).toEqual([]);
+		expect(notReady(check({ dns: 'no_record' }))).toEqual(['shop.example.com']);
+		expect(notReady(check({ http_port: 'closed' }))).toEqual(['shop.example.com']);
+		// DNS didn't answer: nothing is known to be wrong.
+		expect(notReady(check({ dns: 'unknown' }))).toEqual([]);
+		// Already saved, or no certificate to ask for.
+		expect(notReady(check({ service: 'web', dns: 'no_record' }))).toEqual([]);
+		expect(notReady(check({ dns: 'no_record' }, false))).toEqual([]);
 	});
 });

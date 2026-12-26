@@ -14,6 +14,10 @@ It installs Docker and its Compose plugin if they are missing, asks for the emai
 Whoever signs in to the dashboard controls Docker on the server, and port `8080` is not encrypted. In the firewall of your provider (the *security group* on AWS), open it to your own IP address only, or use a domain.
 :::
 
+::: warning `ufw` doesn't protect published ports
+Docker writes its own firewall rules, which come [before those of `ufw`](https://docs.docker.com/engine/network/packet-filtering-firewalls/#docker-and-ufw): a port published by a container is open even if `ufw` denies it. Use the firewall of your provider, which stands in front of the server.
+:::
+
 ### The address of your applications {#automatic-address}
 
 Every application gets a name in front of a root address, which an IP address alone can't have. Without a domain, the installer makes one from the address of the server: `http://203.0.113.7.sslip.io`, so applications open on `http://<app>.203.0.113.7.sslip.io`. Open port `80` to those who visit them.
@@ -67,7 +71,7 @@ Everything is in `/opt/checkship`: `compose.yml`, which each run replaces, and `
 
 Run the same command again to [update](/guide/updating#one-command). The domain, the address and the port are remembered.
 
-If you choose a Docker-based installation, you **must** have [Docker >= v18.0.9](https://docs.docker.com/get-docker/) installed (2019-09-03).
+If you choose a Docker-based installation, you **must** have [Docker >= v19.03](https://docs.docker.com/get-docker/) installed (2019-07-22).
 
 **Compose** and **Git** are packaged inside checkship itself so you don't have to bother with them.
 

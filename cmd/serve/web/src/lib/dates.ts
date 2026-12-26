@@ -27,6 +27,10 @@ export function formatDate(
 	);
 }
 
+/** 26 Mar 2027 */
+export const formatDay = (value: string, locale: string) =>
+	new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(new Date(value));
+
 /** 48 s, 1 min 12 s, 2 h 5 min. Rough keeps only the first part. */
 export function formatDuration(seconds: number, isRough = false) {
 	const total = Math.max(0, Math.round(seconds));

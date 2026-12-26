@@ -216,6 +216,13 @@ export const apps: Texts['apps'] = {
 		saveOnly: 'Enregistrer les domaines',
 		saving: (environment: string) =>
 			`Enregistrer redéploie ${environment}. Vérifiez d’abord le DNS : Let’s Encrypt accepte 5 essais ratés par domaine et par heure.`,
+		/** Saving before a name is ready. */
+		early: {
+			question: (names: string[]) =>
+				`**${names.join(', ')}** ${names.length === 1 ? 'n’est pas prêt' : 'ne sont pas prêts'} pour un certificat : la raison est ci-dessus. Si vous enregistrez maintenant, Let’s Encrypt refusera sans doute, et le proxy de checkship ne redemande pas seul une fois le problème corrigé.`,
+			confirm: 'Enregistrer quand même',
+			keep: 'Corriger d’abord'
+		},
 		/** What is wrong with a name, as typed or as the server says. */
 		problems: {
 			required: 'Saisissez un domaine, comme shop.example.com.',
@@ -246,29 +253,56 @@ export const apps: Texts['apps'] = {
 			behind_cloudflare: 'Derrière Cloudflare',
 			no_record: 'Pas d’enregistrement DNS',
 			points_elsewhere: 'Pointe vers un autre serveur',
+			points_partly: 'Pointe en partie ailleurs',
 			unknown: 'DNS non vérifié',
 			default_certificate: 'Certificat pas prêt',
+			certificate_expiring: 'Certificat pas renouvelé',
 			caa_blocks: 'CAA bloque le certificat',
-			unreachable: 'Pas de réponse sur le port 443'
+			caa_account: 'CAA autorise un seul compte',
+			port_closed: 'Pas de réponse sur le port 80',
+			unreachable: 'Pas de réponse sur le port 443',
+			cloudflare_unreachable: 'Injoignable par Cloudflare'
 		},
 		hints: {
-			unchecked: 'Il est vérifié une fois enregistré.',
+			unchecked: 'Il est vérifié dès que vous l’ajoutez.',
 			points_here: 'Les visiteurs arrivent sur cette cible. Prêt à enregistrer.',
 			certificate_ok: 'Le certificat vient de Let’s Encrypt et se renouvelle seul.',
 			behind_cloudflare:
 				'Normal avec Cloudflare. Si vous gérez l’enregistrement à la main, utilisez-y le mode Full (strict).',
-			no_record: 'Créez l’enregistrement ci-dessous, puis vérifiez.',
-			points_elsewhere: 'Changez l’enregistrement comme ci-dessous, puis vérifiez.',
+			no_record: 'Créez l’enregistrement ci-dessous. Il est revérifié toutes les 15 secondes.',
+			points_elsewhere:
+				'Changez l’enregistrement comme ci-dessous. Il est revérifié toutes les 15 secondes.',
+			points_partly:
+				'Certains enregistrements mènent à un autre serveur. Supprimez-les : Let’s Encrypt peut interroger n’importe lequel.',
 			unknown: 'Le DNS n’a pas répondu. Réessayez dans un instant.',
-			default_certificate: 'Visitez-le une fois, puis vérifiez.',
+			default_certificate:
+				'Il arrive environ une minute après l’enregistrement. Si le DNS ou un port était mauvais à ce moment, corrigez-le puis redémarrez le proxy de la cible : visiter le domaine ne redemande rien.',
+			certificate_expiring:
+				'Il aurait dû être renouvelé 30 jours avant sa fin. Vérifiez que le port 80 est ouvert et que le DNS ne mène qu’ici.',
 			caa_blocks:
 				'Un enregistrement CAA n’autorise que d’autres autorités. Ajoutez-en un pour letsencrypt.org.',
-			unreachable: 'Ouvrez le port dans le pare-feu de la cible.'
+			caa_account:
+				'Un enregistrement CAA nomme un seul compte Let’s Encrypt. Si ce n’est pas celui de cette cible, retirez-en accounturi.',
+			port_closed:
+				'Let’s Encrypt n’interroge que le port 80. Ouvrez-le dans le pare-feu de la cible.',
+			unreachable: 'Ouvrez le port dans le pare-feu de la cible.',
+			cloudflare_unreachable:
+				'Cloudflare répond aux visiteurs par une erreur. Vérifiez que le tunnel tourne, ou que la cible est allumée et ses ports ouverts.'
 		},
 		elsewhere: (found: string, here: string) =>
 			`Le DNS donne ${found}, cette cible est ${here}. Changez l’enregistrement comme ci-dessous.`,
+		partly: (others: string) =>
+			`${others} n’est pas cette cible. Supprimez cet enregistrement : Let’s Encrypt peut interroger n’importe lequel.`,
 		caaAllows: (issuers: string) =>
 			`Un enregistrement CAA n’autorise que ${issuers}. Ajoutez-en un pour letsencrypt.org.`,
+		caaMethods: (methods: string) =>
+			`Un enregistrement CAA n’autorise Let’s Encrypt que par ${methods}. Ajoutez http-01 à ses validationmethods.`,
+		certificate: (issuer: string, until: string) =>
+			`Certificat${issuer && ` de ${issuer}`}, jusqu’au ${until}. Il se renouvelle seul.`,
+		expiring: (until: string) =>
+			`Il se termine le ${until} et aurait déjà dû être renouvelé. Vérifiez que le port 80 est ouvert et que le DNS ne mène qu’ici.`,
+		propagating: (time: string) =>
+			`Le DNS a changé. Certains visiteurs peuvent encore recevoir l’ancienne réponse pendant ${time} au plus.`,
 		records: {
 			title: 'À créer chez votre fournisseur DNS',
 			name: 'Nom',
@@ -285,8 +319,10 @@ export const apps: Texts['apps'] = {
 			steps: (environment: string) => [
 				'Ajoutez le domaine sous le service qui doit répondre.',
 				'Créez l’enregistrement affiché ici chez votre fournisseur DNS. L’état passe à Pointe ici.',
-				`Enregistrez. ${environment} est redéployé avec, et HTTPS arrive à la première visite.`
-			]
+				`Enregistrez. ${environment} est redéployé avec, et HTTPS arrive environ une minute après.`
+			],
+			fromHere:
+				'checkship interroge directement les serveurs de noms du domaine, donc un changement se voit tout de suite. Il se connecte depuis son propre serveur : un pare-feu qui ne bloque que l’extérieur ne se voit pas ici, ouvrez donc aussi le domaine depuis un autre réseau.'
 		}
 	},
 	cloudflare: {

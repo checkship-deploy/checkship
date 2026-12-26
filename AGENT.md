@@ -12,7 +12,7 @@
 - **What it is:** a self-hosted PaaS ("deploy your `compose.yml` to your own servers"). It's an alternative
   to Heroku, Dokku, CapRover and Coolify. It ships as a **single Go binary** that embeds its **dashboard** (Next.js, see §9),
   stores everything in **SQLite**, and drives **Docker / Docker Compose** (locally or over **SSH**).
-  It also deploys a **Traefik v2.11** proxy per target so apps get subdomains and Let's Encrypt certificates automatically.
+  It also deploys a **Traefik v3** proxy per target so apps get subdomains and Let's Encrypt certificates automatically.
 - **Architecture:** DDD + CQRS + domain events + an in-process message **bus** + a persistent
   SQLite-backed **job scheduler** (background workers).
 - **Bounded contexts:** `internal/auth` (users, sessions, API key) and `internal/deployment`
@@ -72,7 +72,7 @@ File counts: ~1318 files, 127 Go test files, 45 dashboard test files.
 | Docker | docker/cli + docker/docker client + **docker/compose v2 as a library** + compose-spec/compose-go |
 | Git | go-git (pure Go clone/checkout; no git binary needed) |
 | SSH | system `ssh` (used by the docker CLI `ssh://` transport) + kevinburke/ssh_config to edit `~/.ssh/config` |
-| Proxy | Traefik `v2.11` (deployed as a compose project on each target) |
+| Proxy | Traefik `v3.8.3`, pinned (deployed as a compose project on each target) |
 | Frontend (`cmd/serve/web`) | Next.js 16 static export, React 19 with the React Compiler, TypeScript 6, Tailwind 4, Phosphor Icons, Geist, Vitest, Playwright |
 | Docs | VitePress 1.x |
 | Release | semantic-release → bumps `cmd/version/version.go`, builds multi-arch Docker image → GitHub Container Registry `ghcr.io/checkship-deploy/checkship` |
@@ -363,13 +363,15 @@ URL and provider changes trigger `reconfigure()`, i.e. a new version and a new c
 4. **Manual target:** `compose down` the proxy project (with volumes and images), and that's it.
 5. **Automatic:** build the proxy compose project `checkship-internal-<lower(targetID)>`:
    - network `default` named `checkship-gateway-<lower(targetID)>`, label `app.checkship.target=<id>`
-   - service `proxy`: image `traefik:v2.11`, restart unless-stopped, docker.sock bind-mounted, port 80
-   - flags: `--providers.docker`, `--providers.docker.network=<gateway>`,
+   - service `proxy`: image `proxyImage` (an exact `traefik:vX.Y.Z`: compose never pulls a tag it has, so a moving one gets no
+     security updates), restart unless-stopped, docker.sock bind-mounted, port 80; read-only root, all capabilities dropped but
+     `NET_BIND_SERVICE`, `no-new-privileges`. **To update it:** change `proxyImage` and raise `sqlite.ProxyRevision`.
+   - flags: `--core.defaultrulesyntax=v2` (labels people wrote for v2 keep working), `--providers.docker`, `--providers.docker.network=<gateway>`,
      constraints `(Label(app.checkship.target, <id>) && (Label(app.checkship.custom_entrypoints,true) || LabelRegex(app.checkship.subdomain,.+))) || Label(app.checkship.exposed,true)`,
      default rule `Host({{ subdomain label }}.<target host>)`, entrypoint `http` on `:80`.
    - **https url:** entrypoint `insecure :80` redirects to `http`, which now listens on `:443` with the ACME resolver
      `checkship-resolver-<id>` using the **HTTP-01** challenge on `insecure` (not TLS-ALPN-01, which can't pass Cloudflare's proxy),
-     storing to the `letsencrypt` volume (`<project>_letsencrypt`). `targets.proxy_revision` + `sqlite.ProxyRevision` (now 1):
+     storing to the `letsencrypt` volume (`<project>_letsencrypt`). `targets.proxy_revision` + `sqlite.ProxyRevision` (now 2):
      at startup `infra.ReconfigureOutdatedProxies` reconfigures once every automatic target below it. Bump it when a proxy change must
      reach existing targets; new targets are created at the current revision.
    - **Custom entrypoints:** known ports are added as `--entrypoints.<name>.address=:<port>/<proto>` + port mappings.
@@ -546,10 +548,15 @@ only if it changed. All registries are injected as docker auth for every deploym
   (`<entrypoint>-d<sha1[:4] hex>`, rule `Host(...)`, entrypoint `http`, service = the entrypoint's), so each domain gets its own
   certificate. Ignored domains (manual proxy, unknown service, no http port) are `[WARN]`ed in the deployment log. `Service.domains`
   is stored in `state_services`; `get_deployment` returns `domains` and `urls` (custom first, then default).
-- Check: `GET /apps/:id/domains/check` → `check_app_domains` → `infra/domaincheck`: A/AAAA/CNAME (system resolver, 3s), CAA via
-  `x/net/dns/dnsmessage` to `/etc/resolv.conf` nameservers (closest set up the tree), Cloudflare ranges (`cloudflare.go`, dated), and a
-  TLS handshake **only to an address the target's default host resolves to** (pinned IP, SNI = domain, no HTTP). Cached 30s; its own
-  limiter (2 per user). Front: `web/src/lib/{hostname,domains}.ts` (validation mirror, states, DNS records), `web/src/components/apps/settings/domains-page.tsx`.
+- Check: `GET /apps/:id/domains/check` (`&hostname=` repeated for names not saved yet) → `check_app_domains` → `infra/domaincheck`:
+  A/AAAA/CNAME (system resolver, 3s), then the zone's own nameservers (`authoritative.go`: authoritative answers only, **never a
+  private address**), which win unless the resolver failed (DNSSEC). They differ → `propagating`. CAA via `x/net/dns/dnsmessage` to
+  `/etc/resolv.conf` nameservers (closest set up the tree, `validationmethods` and `accounturi` read), Cloudflare ranges
+  (`cloudflare.go`, dated). Port 80 and a TLS handshake **only to addresses the target's default host resolves to** (pinned IP, SNI =
+  domain, no HTTP; the worst one counts); behind Cloudflare one `HEAD /` pinned to its ranges (`edge.go`: 520-526, 530 = unreachable).
+  Any signed-in user can ask for any name, so nothing in DNS may choose where it connects. Cached 5s; its own limiter (2 per user).
+  The page polls every 15s until `isSettled`. Traefik asks for a certificate when its configuration changes, never on a visit, and
+  doesn't retry by itself. checkship adds no HSTS: Traefik's header would replace the one of the application. Front: `web/src/lib/{hostname,domains}.ts` (validation mirror, states, DNS records), `web/src/components/apps/settings/domains-page.tsx`.
 - Connect Cloudflare (`domain/cloudflare.go`, `app/cloudflare_setup`, `infra/cloudflare` API v4 client, `cloudflare_connections` table):
   token from a pre-filled link (`web/src/lib/cloudflare.ts`: zone read, dns edit, argotunnel edit), `PUT/GET/DELETE /targets/:id/cloudflare`,
   `POST …/setup` (session only). Sync: tunnel `checkship-<target>` + ingress (final `http_status:404`), proxied CNAMEs with comment
@@ -584,7 +591,7 @@ error. A cancel button appears only for `Cancellable` jobs (`DELETE /jobs/:id`; 
 | POST/GET /registries, GET/PATCH/DELETE /registries/:id | cookie | registry CRUD |
 | GET /apps, POST /apps, PATCH /apps/:id, DELETE /apps/:id | cookie | get_apps/create/update/request_app_cleanup |
 | GET /apps/:id | cookie **or API key** | get_app_detail (env `domains` included) |
-| GET /apps/:id/domains/check ?environment | cookie or API key | check_app_domains (DNS, CAA, certificate; 429 when busy) |
+| GET /apps/:id/domains/check ?environment | cookie or API key | check_app_domains (DNS, CAA, port 80, certificate; `hostname` repeated for unsaved names; 429 when busy) |
 | POST /apps/:id/deployments | cookie or API key | queue_deployment (json or multipart) |
 | GET /apps/:id/deployments ?page&environment | cookie or API key | get_app_deployments (5/page) |
 | GET /apps/:id/deployments/:n | cookie or API key | get_deployment |

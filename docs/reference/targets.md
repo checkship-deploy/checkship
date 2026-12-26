@@ -32,6 +32,8 @@ It needs a name, since applications get theirs in front of it: `http://203.0.113
 
 Applications already deployed follow a new url at once, and stop answering at the old one, but variables that hold the old url have to be changed by hand. After going from a manual to an automatic proxy, or the other way around, deploy them again.
 
+The proxy is pinned to one exact Traefik version, and each checkship release brings the current one: at startup, checkship updates the proxy of every automatic target that is behind, once. Certificates are kept, and applications are away for a few seconds. The proxy runs with a read-only file system and without the privileges it doesn't need. Traefik v3 needs Docker 19.03 or later on the target; router rules in your own labels keep the syntax of v2.
+
 Only targets with an automatic proxy can serve [custom domains](/reference/applications#custom-domains).
 
 ### Cloudflare {#cloudflare}

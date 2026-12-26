@@ -18,8 +18,13 @@ type ErrorBody = { code?: string; detail?: Record<string, unknown> };
 let wasSignedIn = false;
 
 /** Calls the API of the Go server. Opens the sign-in page when this device isn't signed in. */
-export async function api<T = void>(method: string, path: string, body?: unknown): Promise<T> {
-	const response = await request(method, path, body);
+export async function api<T = void>(
+	method: string,
+	path: string,
+	body?: unknown,
+	signal?: AbortSignal
+): Promise<T> {
+	const response = await request(method, path, body, undefined, signal);
 	const text = await response.text().catch(() => '');
 	return read<T>(response.status, text, Number(response.headers.get('Retry-After')));
 }
@@ -91,7 +96,8 @@ async function request(
 	method: string,
 	path: string,
 	body?: unknown,
-	lastBytes?: number
+	lastBytes?: number,
+	signal?: AbortSignal
 ): Promise<Response> {
 	// The browser writes the header of a form with a file itself.
 	const isForm = body instanceof FormData;
@@ -103,7 +109,8 @@ async function request(
 		response = await fetch(`/api/v1${path}`, {
 			method,
 			headers,
-			body: isForm ? body : body ? JSON.stringify(body) : undefined
+			body: isForm ? body : body ? JSON.stringify(body) : undefined,
+			signal
 		});
 	} catch {
 		throw new ApiError('offline');
