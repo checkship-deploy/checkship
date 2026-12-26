@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/checkship-deploy/checkship/internal/deployment/domain"
 	"github.com/compose-spec/compose-go/v2/types"
@@ -26,7 +27,8 @@ const (
 	StorageSubdomain    = "s3"                // Route on the target's proxy: s3.<target host>
 	storagePort         = 7070
 	storageService      = "storage"
-	storagePortAttempts = 20 // Host ports tried, from storagePort up, when another program holds one
+	storagePortAttempts = 20              // Host ports tried, from storagePort up, when another program holds one
+	storageStartTimeout = 2 * time.Minute // A container that keeps restarting would be waited for without end
 )
 
 func storageProjectName(id domain.TargetID) string {
@@ -109,7 +111,8 @@ func upStorage(ctx context.Context, client *client, project *types.Project) erro
 			QuietPull:     true,
 		},
 		Start: api.StartOptions{
-			Wait: true,
+			Wait:        true,
+			WaitTimeout: storageStartTimeout,
 		},
 	})
 }

@@ -109,7 +109,7 @@ This is enough to undo mistakes, but if the server is lost its backups are lost 
 
 **checkship** runs an S3 server for you on one of your targets: [versitygw](https://github.com/versity/versitygw) (Versity S3 Gateway, Apache-2.0), with its POSIX backend. Every object it stores is a plain file in a folder, so archives stay readable even without the gateway.
 
-It is set up automatically the **first time checkship starts** when its Docker engine is available. If there is no local target yet, checkship creates one called **This machine** and runs the storage there. This does not depend on `EXPOSED_ON`; that setting is only needed if you also want checkship exposed through its proxy. If Docker is unavailable, checkship remains usable and backups stay in the data folder until storage can be configured.
+It is set up automatically the **first time checkship starts** when its Docker engine is available. If there is no local target yet, checkship creates one called **This machine** and runs the storage there. This does not depend on `EXPOSED_ON`; that setting is only needed if you also want checkship exposed through its proxy. If Docker is unavailable, checkship remains usable and backups stay in the data folder until storage can be configured. The [installer](/guide/installation#one-command) waits for it, and only says it is ready once **checkship** wrote a file there and read it back.
 
 What **checkship** does on the chosen target:
 
@@ -132,7 +132,15 @@ On this machine, the storage is not reachable from outside: only **checkship** i
 
 A remote target without a URL has the gateway on one port of its host, over plain HTTP. Give the target a URL with HTTPS, or keep that port inside a private network.
 
-A setup that failed says why on **Backups › Storage**, where **Try now** starts it again.
+A setup that failed, for example because the image could not be downloaded, says why on **Backups › Storage**. **checkship** tries again every few seconds until it works. Every minute, it also checks that the storage still answers, and starts it again if not, for example because someone removed its container. Its data is in the volume, so nothing is lost, and the backups made meanwhile are sent.
+
+To check it from the server, with a file written, read and deleted there:
+
+```sh
+docker exec checkship ./checkship -c /checkship/data/conf.yml backup-storage
+```
+
+`state=ready` means it works. With `--again`, **checkship** sets it up again.
 
 ::: tip Put it on another server
 On the server **checkship** runs on, the built-in storage protects your applications deployed elsewhere, but not **checkship** itself. The page warns you about it. Choose another target, so losing one server never loses both.
@@ -312,7 +320,7 @@ With a storage set, this is on by default: downloads and restores still work whe
 
 A backup is never lost because the storage doesn't answer. The file stays in the data folder, and the backup says **Only on this server** with the reason.
 
-**checkship** sends it again when it next reaches the storage. **Send again**, under **Needs attention** or on the page of the backup, doesn't wait for that (`deployment.command.store_backup`).
+**checkship** sends it again when it next reaches the storage. If it is the [built-in one](#builtin), it also starts it again. **Send again**, under **Needs attention** or on the page of the backup, doesn't wait for that (`deployment.command.store_backup`).
 
 
 ## Restoring {#restoring}

@@ -2,13 +2,15 @@ package startup
 
 import (
 	"context"
-	"github.com/checkship-deploy/checkship/internal/deployment/app/update_backup_storage"
+	"time"
 
 	"github.com/checkship-deploy/checkship/internal/auth/app/create_first_account"
 	"github.com/checkship-deploy/checkship/internal/auth/domain"
 	authinfra "github.com/checkship-deploy/checkship/internal/auth/infra"
 	authsqlite "github.com/checkship-deploy/checkship/internal/auth/infra/sqlite"
+	"github.com/checkship-deploy/checkship/internal/deployment/app/configure_storage"
 	"github.com/checkship-deploy/checkship/internal/deployment/app/expose_checkship_container"
+	"github.com/checkship-deploy/checkship/internal/deployment/app/update_backup_storage"
 	deploymentdomain "github.com/checkship-deploy/checkship/internal/deployment/domain"
 	deploymentinfra "github.com/checkship-deploy/checkship/internal/deployment/infra"
 	"github.com/checkship-deploy/checkship/pkg/apperr"
@@ -21,6 +23,8 @@ import (
 	"github.com/checkship-deploy/checkship/pkg/storage/sqlite"
 	"github.com/checkship-deploy/checkship/pkg/validate"
 )
+
+const storageCheckInterval = time.Minute
 
 type (
 	// Represents a services root containing every services used by a server.
@@ -55,6 +59,8 @@ type (
 		scheduler      bus.RunnableScheduler
 		live           *live.Hub
 		logSignals     *live.Signals
+		stopChecks     context.CancelFunc
+		checksStopped  chan struct{}
 	}
 )
 
@@ -156,13 +162,40 @@ func Server(options ServerOptions, logger log.Logger) (ServerRoot, error) {
 	}
 
 	s.scheduler.Start(runners...)
+	s.checkStorage()
 
 	return s, nil
+}
+
+// Looks at the built-in backup storage now and then, so it is ready before a backup needs it.
+func (s *serverRoot) checkStorage() {
+	ctx, cancel := context.WithCancel(context.Background())
+	s.stopChecks, s.checksStopped = cancel, make(chan struct{})
+
+	go func() {
+		defer close(s.checksStopped)
+
+		ticker := time.NewTicker(storageCheckInterval)
+		defer ticker.Stop()
+
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				if _, err := bus.Send(s.bus, ctx, configure_storage.CheckCommand{}); err != nil && ctx.Err() == nil {
+					s.logger.Errorw("could not check the backup storage", "error", err)
+				}
+			}
+		}
+	}()
 }
 
 func (s *serverRoot) Cleanup() error {
 	s.logger.Debug("cleaning server services")
 
+	s.stopChecks()
+	<-s.checksStopped
 	s.scheduler.Stop()
 
 	return s.db.Close()

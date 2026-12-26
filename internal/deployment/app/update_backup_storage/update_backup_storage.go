@@ -3,7 +3,6 @@ package update_backup_storage
 import (
 	"context"
 	"errors"
-	"time"
 
 	"github.com/checkship-deploy/checkship/internal/deployment/app/configure_storage"
 	"github.com/checkship-deploy/checkship/internal/deployment/app/local_target"
@@ -245,7 +244,7 @@ func EnsureHandler(
 
 			// Re-run setup at each start: besides recovering a failed gateway, this
 			// reconnects Checkship's container to the storage network after upgrades.
-			return bus.Unit, errors.Join(joinErr, queueSetup(ctx, scheduler, settings.Version()))
+			return bus.Unit, errors.Join(joinErr, configure_storage.Queue(ctx, scheduler, settings.Version()))
 		}
 
 		local, err := targets.GetLocalTarget(ctx)
@@ -272,7 +271,7 @@ func EnsureHandler(
 
 		// The storage-changed signal also queues this job in the application bus;
 		// queue explicitly so setup remains guaranteed for other handler adapters.
-		return bus.Unit, queueSetup(ctx, scheduler, settings.Version())
+		return bus.Unit, configure_storage.Queue(ctx, scheduler, settings.Version())
 	}
 }
 
@@ -292,12 +291,6 @@ func joinLocalTarget(ctx context.Context, targets domain.TargetsReader, provider
 	}
 
 	return provider.JoinLocal(ctx, local)
-}
-
-func queueSetup(ctx context.Context, scheduler bus.Scheduler, version time.Time) error {
-	return scheduler.Queue(ctx, configure_storage.Command{
-		Version: version,
-	}, bus.WithGroup("deployment.backup_storage"), bus.WithPolicy(bus.JobPolicyMerge))
 }
 
 // The Docker provider exposes its local configuration without requiring a

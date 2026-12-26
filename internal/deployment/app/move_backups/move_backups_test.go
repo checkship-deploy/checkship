@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	authfixture "github.com/checkship-deploy/checkship/internal/auth/fixture"
+	"github.com/checkship-deploy/checkship/internal/deployment/app/configure_storage"
 	"github.com/checkship-deploy/checkship/internal/deployment/app/move_backups"
 	"github.com/checkship-deploy/checkship/internal/deployment/app/store_backup"
 	"github.com/checkship-deploy/checkship/internal/deployment/domain"
@@ -114,6 +115,7 @@ func Test_MoveBackups(t *testing.T) {
 		files    domain.BackupFiles
 		all      map[domain.StorageID]*bucket
 		provider *provider
+		queue    *jobs
 		move     func() error
 		store    func(domain.BackupID) error
 	}
@@ -128,9 +130,10 @@ func Test_MoveBackups(t *testing.T) {
 		files := backupstore.New(options(t.TempDir()), remotes)
 		mover := move_backups.NewMover(settings, ctx.BackupsStore, ctx.BackupsStore, files, logger)
 		p := &provider{}
-		handler := move_backups.Handler(settings, settings, ctx.BackupsStore, ctx.TargetsStore, p, remotes, mover, logger)
+		queue := &jobs{}
+		handler := move_backups.Handler(settings, settings, ctx.BackupsStore, ctx.TargetsStore, p, remotes, mover, queue, logger)
 		store := store_backup.Handler(ctx.BackupsStore, mover, logger)
-		return env{ctx, settings, files, all, p, func() error {
+		return env{ctx, settings, files, all, p, queue, func() error {
 			_, err := handler(ctx.Context, move_backups.Command{})
 			return err
 		}, func(id domain.BackupID) error {
@@ -204,6 +207,7 @@ func Test_MoveBackups(t *testing.T) {
 		assert.Equal(t, builtin, ptr(reload(e, b)).Storage())
 		assert.Equal(t, 1, len(e.all[builtin].objects))
 		assert.HasLength(t, 0, e.provider.removed)
+		assert.HasLength(t, 0, e.queue.queued) // Not run by checkship
 		assert.Equal(t, "storage_credentials_refused", must.Panic(e.settings.GetProblem(e.ctx.Context, one)).MustGet())
 
 		e.all[one].err = nil
@@ -299,6 +303,20 @@ func Test_MoveBackups(t *testing.T) {
 				assert.Equal(t, string(b.ID()), job.ResourceID())
 			}
 		}
+	})
+
+	t.Run("should have the built-in storage set up again when it stops answering", func(t *testing.T) {
+		e := arrange(t)
+		use(t, e, builtin, true)
+		e.all[builtin].err = domain.ErrStorageUnreachable // Its container was removed
+		b := backup(t, e)
+		assert.True(t, b.StoreError().HasValue())
+
+		assert.ErrorIs(t, domain.ErrStorageUnreachable, e.move())
+
+		assert.HasLength(t, 1, e.queue.queued)
+		queued := assert.Is[configure_storage.Command](t, e.queue.queued[0])
+		assert.True(t, must.Panic(e.settings.Get(e.ctx.Context)).Version().Equal(queued.Version))
 	})
 
 	t.Run("should wait for the built-in storage to be set up", func(t *testing.T) {
