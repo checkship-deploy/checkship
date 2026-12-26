@@ -4,7 +4,7 @@ import { pathToFileURL } from 'node:url';
 export const VERSION = 2;
 
 export const answer = (env = process.env) => ({
-	app: 'broken',
+	app: 'ci-demo',
 	version: VERSION,
 	environment: env.DEMO_ENV ?? 'none'
 });
